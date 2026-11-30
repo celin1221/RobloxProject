@@ -30,6 +30,7 @@ local TypeChart = require(Data:WaitForChild("TypeChart"))
 local Benefits = require(Data:WaitForChild("Benefits"))
 local StageThemes = require(Data:WaitForChild("SummonStageThemes"))
 local BannerStage = require(ReplicatedStorage:WaitForChild("SummonBannerStage"))
+local SummonChamber = require(ReplicatedStorage:WaitForChild("SummonChamber"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
@@ -1493,140 +1494,106 @@ local function playShowcase(results)
 		return
 	end
 	local rCol = rarityColor(hero.Rarity)
-	local fxCol = if hero.Rarity == "Secreto" then Color3.fromRGB(228, 32, 62) else rCol
+	local fxCol = if hero.Rarity == "Secreto"
+		then Color3.fromRGB(228, 18, 42)
+		elseif hero.Rarity == "Epico" then Color3.fromRGB(255, 48, 58)
+		else rCol
 	local shiny = hero.Variant ~= nil
 	local tierIdx = table.find(Summon.RarityOrder, hero.Rarity) or 1
+	local def = Characters.Get(hero.CharacterId)
 
 	skipFlag = false
+	setWorldHudHidden(true)
 	showcase.Visible = true
+	-- Fundo 100% transparente para exibir a Camara de Invocacao 3D ao vivo no espaco!
 	showScrim.BackgroundTransparency = 1
 	showFlash.BackgroundTransparency = 1
 	showBurstBg.ImageTransparency = 1
-	showBurstBg.Rotation = 0
-	showBurstBg.ImageColor3 = if shiny then Color3.fromRGB(255, 240, 140) else fxCol
 	showRing.Visible = false
-	orbCore.Visible = true
-	orbCore.BackgroundColor3 = fxCol
-	orbScale.Scale = 0.1
-	heroHolder.Visible = true
-	heroScale.Scale = 0.01
-	showView.ImageTransparency = 1
+	orbCore.Visible = false
+	heroHolder.Visible = false
 	rarityBanner.Visible = false
 	nameBanner.Visible = false
 	skipBtn.Visible = false
 	UI.clear(showView)
 	UI.clear(fxLayer)
 
-	local def = Characters.Get(hero.CharacterId)
-	local modelName = hero.ModelName or (def and def.ModelName) or hero.CharacterId
-	local previewModel = clonePreviewModel(modelName)
-	local framing = nil
-	if previewModel then
-		previewModel.Parent = showView
-		framing = frameFullBodyCamera(showView, previewModel)
-		if framing then
-			local dir0 = framing.Front
-			framing.Cam.CFrame = CFrame.lookAt(framing.Target + dir0 * framing.Dist + Vector3.new(0, framing.Height * 0.08, 0), framing.Target)
-		end
-	end
-
-	TweenService:Create(showScrim, TweenInfo.new(0.25), { BackgroundTransparency = 0.16 }):Play()
-	TweenService:Create(orbScale, TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1.25 }):Play()
-	playControlledSfx("summon_charge")
-	playControlledSfx("summon_shimmer")
 	triggerWorldPortalBeam(hero.Rarity, shiny)
-
-	local t0 = os.clock()
-	while os.clock() - t0 < 0.40 and not skipFlag do
-		if os.clock() - t0 > 0.22 then
+	task.delay(0.24, function()
+		if showcase.Visible and not skipFlag then
 			skipBtn.Visible = true
 		end
-		task.wait()
-	end
+	end)
 
-	if not skipFlag then
-		orbCore.Visible = false
-		skipBtn.Visible = true
-		playControlledSfx("summon_reveal")
-		if tierIdx >= 4 or shiny then
-			playControlledSfx("summon_legendary")
-		elseif tierIdx == 3 then
-			playControlledSfx("summon_epic")
-		end
-
-		showFlash.BackgroundColor3 = if shiny then Color3.fromRGB(255, 250, 200) else fxCol:Lerp(Color3.new(1, 1, 1), 0.45)
-		showFlash.BackgroundTransparency = 0.22
-		TweenService:Create(showFlash, TweenInfo.new(0.36, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-
-		showRing.Visible = true
-		showRing.Size = UDim2.fromScale(0.2, 0.2)
-		showRingStroke.Color = fxCol
-		showRingStroke.Transparency = 0
-		TweenService:Create(showRing, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(0.9, 0.9) }):Play()
-		TweenService:Create(showRingStroke, TweenInfo.new(0.6), { Transparency = 1 }):Play()
-
-		showBurstBg.ImageTransparency = 0.18
-		showView.ImageTransparency = 0
-		showView.Size = UDim2.new(1, 1, 1, 1)
-		task.defer(function()
-			showView.Size = UDim2.fromScale(1, 1)
-		end)
-		heroScale.Scale = 0.14
-		TweenService:Create(heroScale, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-		spawnUiSparkles(fxCol, if tierIdx >= 3 or shiny then 16 else 10)
-
-		UI.paint(rarityBanner, hero.Rarity:lower())
-		UI.setIcon(rarityIconL, if shiny then "sparkle" else "star")
-		UI.setIcon(rarityIconR, if shiny then "sparkle" else "star")
-		rarityBannerLabel.Text = UI.upper(Summon.RarityName[hero.Rarity] or hero.Rarity) .. (if shiny then " BRILHANTE" else "")
-		rarityBanner.Visible = true
-
-		local animeName = Characters.AnimeDisplay(hero.Anime or (def and def.Anime) or "Generico")
-		heroNameLabel.Text = UI.upper(hero.Name)
-		heroSubLabel.Text = animeName .. " \u{b7} " .. UI.upper(typeName(hero.Type))
-		local metaTags = {}
-		if #results > 1 then
-			table.insert(metaTags, "DESTAQUE DE " .. #results .. " INVOCA\u{c7}\u{d5}ES")
-		end
-		if hero.New then
-			table.insert(metaTags, "NOVO NA COLE\u{c7}\u{c3}O!")
-		end
-		if hero.Banner then
-			table.insert(metaTags, "DESTAQUE DA ESTRELA")
-		end
-		heroTagsLabel.Text = table.concat(metaTags, "  \u{b7}  ")
-		nameBanner.Visible = true
-
-		local duration = if tierIdx >= 4 or shiny then 1.85 elseif tierIdx == 3 then 1.65 else 1.45
-		local spinStart = os.clock()
-		local spinConn = RunService.RenderStepped:Connect(function()
-			local elapsed = os.clock() - spinStart
-			showBurstBg.Rotation = (elapsed * 55) % 360
-			if framing then
-				local p = math.clamp(elapsed / 0.72, 0, 1)
-				local fastEase = 1 - (1 - p) ^ 3
-				local angle = fastEase * math.pi * 4 + elapsed * 1.35
-				local dir = CFrame.fromAxisAngle(Vector3.yAxis, angle) * framing.Front
-				local pos = framing.Target + dir * framing.Dist + Vector3.new(0, framing.Height * 0.08, 0)
-				framing.Cam.CFrame = CFrame.lookAt(pos, framing.Target)
+	SummonChamber.Play({
+		Hero = hero,
+		Results = results,
+		IsSkipRequested = function()
+			return skipFlag
+		end,
+		OnRevealMoment = function()
+			if skipFlag or not showcase.Visible then
+				return
 			end
-		end)
+			skipBtn.Visible = true
 
-		while os.clock() - spinStart < duration and not skipFlag do
-			task.wait()
-		end
-		spinConn:Disconnect()
-	end
+			showFlash.BackgroundColor3 = if hero.Rarity == "Secreto"
+				then Color3.fromRGB(228, 18, 42)
+				elseif shiny then Color3.fromRGB(255, 250, 200)
+				else fxCol:Lerp(Color3.new(1, 1, 1), 0.38)
+			showFlash.BackgroundTransparency = if hero.Rarity == "Secreto" then 0.08 else 0.22
+			TweenService:Create(showFlash, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				BackgroundTransparency = 1,
+			}):Play()
+
+			showRing.Visible = true
+			showRing.Size = UDim2.fromScale(0.18, 0.18)
+			showRingStroke.Color = fxCol
+			showRingStroke.Transparency = 0.08
+			TweenService:Create(showRing, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Size = UDim2.fromScale(0.92, 0.92),
+			}):Play()
+			TweenService:Create(showRingStroke, TweenInfo.new(0.65), { Transparency = 1 }):Play()
+
+			spawnUiSparkles(fxCol, if tierIdx >= 3 or shiny then 16 else 10)
+
+			local bannerTone = if hero.Rarity == "Epico" then "red" else hero.Rarity:lower()
+			UI.paint(rarityBanner, bannerTone)
+			local bannerStroke = rarityBannerFace:FindFirstChildOfClass("UIStroke")
+			if bannerStroke and hero.Rarity == "Secreto" then
+				bannerStroke.Color = Color3.fromRGB(228, 22, 46)
+			end
+			UI.setIcon(rarityIconL, if shiny then "sparkle" else "star")
+			UI.setIcon(rarityIconR, if shiny then "sparkle" else "star")
+			rarityBannerLabel.Text = UI.upper(Summon.RarityName[hero.Rarity] or hero.Rarity) .. (if shiny then " BRILHANTE" else "")
+			rarityBanner.Visible = true
+
+			local animeName = Characters.AnimeDisplay(hero.Anime or (def and def.Anime) or "Generico")
+			heroNameLabel.Text = UI.upper(hero.Name)
+			heroSubLabel.Text = animeName .. " \u{b7} " .. UI.upper(typeName(hero.Type))
+			heroSubLabel.TextColor3 = if hero.Rarity == "Secreto" then Color3.fromRGB(255, 82, 98) else T.Palette.gold
+			local metaTags = {}
+			if #results > 1 then
+				table.insert(metaTags, "DESTAQUE DE " .. #results .. " INVOCA\u{c7}\u{d5}ES")
+			end
+			if hero.New then
+				table.insert(metaTags, "NOVO NA COLE\u{c7}\u{c3}O!")
+			end
+			if hero.Banner then
+				table.insert(metaTags, "DESTAQUE DA ESTRELA")
+			end
+			heroTagsLabel.Text = table.concat(metaTags, "  \u{b7}  ")
+			nameBanner.Visible = true
+		end,
+	})
 
 	if skipFlag then
 		stopShowcaseSfx()
 	end
-	if previewModel then
-		previewModel:Destroy()
-	end
-	UI.clear(showView)
+	SummonChamber.Close()
 	UI.clear(fxLayer)
 	showcase.Visible = false
+	setWorldHudHidden(false)
 end
 
 --------------------------------------------------------------------
@@ -1803,7 +1770,9 @@ local function doSummon(count)
 	end
 	UI.play("purchase")
 	win.Close(true)
-	if not Benefits.Has(profile, "InvocacaoRapida") then
+	local topHero = pickShowcaseHero(res)
+	local highRarity = topHero ~= nil and (topHero.Rarity == "Lendario" or topHero.Rarity == "Secreto")
+	if not Benefits.Has(profile, "InvocacaoRapida") or highRarity then
 		playShowcase(res)
 	end
 	showCards(res)
@@ -2233,6 +2202,7 @@ local function openPortal(id, tab)
 	reveal.Close(true)
 	showcase.Visible = false
 	skipFlag = true
+	SummonChamber.Close()
 	updateBannerSelection()
 	win.Open()
 	selectTab(tab or "Portal")
@@ -2264,6 +2234,7 @@ UI.onBattle(function(inBattle)
 			releaseAllAlbumCards()
 		end
 		showcase.Visible = false
+		SummonChamber.Close()
 		BannerStage.Close()
 		win.Close(true)
 		reveal.Close(true)

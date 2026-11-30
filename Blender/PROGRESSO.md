@@ -1729,3 +1729,25 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - Teste ponta-a-ponta ao vivo (`Client → Server` com backup/restauração do perfil): `ToggleFavorite` ON/OFF, bloqueio em Time/Favorito/Desperto, venda individual de personagem passeando na Base (`+50g` + coleta automática de Gold da Base + remoção limpa de `Base.Active`), venda em massa `SellUnfavorited` preservando todos os protegidos e **`0` erros/avisos no Console**.
 - Auditoria geométrica ao vivo de bounding-boxes em todas as HUDs: **`HUD_AUDIT_PASS: 0 overlaps` no Desktop e `0 overlaps` no Mobile (`667x375`)**.
 - Place salvo no Roblox Studio na **versão 383** (`TeamCreate`).
+
+
+## Câmara de Invocação 3D Cinematográfica no Céu Noturno (`SummonChamber.luau`) (30/11/2026)
+
+**Feito**
+- **1. Santuário Flutuante no Céu Noturno (`src/shared/SummonChamber.luau`, `--!strict`):**
+  - Construído em espaço 3D isolado (`CHAMBER_ORIGIN = 0, 1480, -1480`), com domo enorme de céu estrelado (`132` estrelas cintilantes + `StarFlare` 3D), mar de nuvens em arco abaixo da ilha, plataforma de pedra antiga 100% opaca (`Transparency = 0`, zero falha de Z-sorting) com malha de veios rúnicos radiais/ramificados, círculo mágico duplo giratório e **8 pilares quebrados articulados** ao redor.
+  - Backup e restauração determinística de `Camera`, `Lighting`, `Atmosphere` (`Density/Haze = 0` durante a câmara), `PostEffect`s e `SoundService.Musica` (zero vazamentos no `Close()` ou no botão `PULAR`).
+- **2. Coreografia Completa de Carga + Escalada nas 5 Raridades (`RenderStepped` + `dt`):**
+  - **Carga (Todos):** estrela cadente despenca diagonalmente do céu estrelado com rastro luminoso e crava no centro da plataforma, acendendo e girando o círculo mágico.
+  - **Comum:** pulso prateado-estelar limpo e abertura da estrela revelando o personagem 3D no altar.
+  - **Raro:** energia fica azul intensa, **8 colunas de luz azul** sobem dos pilares quebrados e a estrela se abre expelindo **14 cristais azuis 3D lapidados** em coroa.
+  - **Épico:** passa pelo azul (*fake-out* Raro) -> plataforma e pedras flutuantes tremem -> energia vira vermelha intensa -> a estrela racha com fissuras vermelhas e **explode em fogo volumétrico de 4 camadas**.
+  - **Lendário:** silêncio súbito -> o **céu inteiro vira dourado** -> um **selo mágico gigante (`78 studs`)** se desenha nas nuvens e no céu -> os **8 pilares quebrados viram ouro reluzente (`Metal`)** -> explosão com **chuva de partículas douradas**.
+  - **Secreto:** começa exatamente como Lendário -> **o dourado é "engolido"** pela escuridão -> **a música corta a zero** -> **o céu racha** com fendas escarlates 3D -> **tudo fica preto com veios vermelho-sangue brilhando** -> **os 8 pilares desabam** no abismo -> um **Olho Vermelho colossal (`35 studs`)** se abre no céu encarando o altar antes da revelação 3D!
+- **3. Integração ao `SummonClient.client.luau` & `Test 24`:**
+  - Conectado em `playShowcase(results)` com ocultação limpa das HUDs de mundo, botão `PULAR`, banners de raridade/nome sem sobreposição, suporte a variantes (`VariantController.Apply`) e preservação de Lendário/Secreto mesmo com `InvocacaoRapida`.
+  - Adicionado **Test 24 (`SummonChamber5Tiers`)** em `scripts/sync_studio.py` validando todas as 5 raridades, opacidade da plataforma, colapso dos pilares, Olho Vermelho e limpeza absoluta.
+
+**Testado**
+- `python scripts/sync_studio.py status` (`100% in sync` nos **119 scripts**) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24`).
+- Inspecionadas capturas visuais no Roblox Studio (`Raro`, `Lendario` e `Secreto`) confirmando contraste HDR limpo, selo gigante dourado, cristais azuis 3D e Olho Vermelho colossal no céu rachado.

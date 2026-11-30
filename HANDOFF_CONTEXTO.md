@@ -11,9 +11,9 @@
 * **Open Cloud Creator UserId (conta logada no MCP):** `12009032821` *(usar `userId: "12009032821"` ao fazer upload via `open_cloud_invoke` e inserir via `insert_asset`)*.
 * **Blender:** `D:\Blender\blender.exe` (versão **5.3.0**, usado em modo `--background --python ...`).
 * **Sincronizador Disk-First (`src/` <-> Studio):**
-  * `python scripts/sync_studio.py status` — valida se os 114 scripts em `src/` estão 100% em sync.
+  * `python scripts/sync_studio.py status` — valida se os 119 scripts em `src/` estão 100% em sync.
   * `python scripts/sync_studio.py push` — envia alterações de `src/` para o Studio.
-  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..17`: `DamageCalc`, `BattleEngine` 1x1/2x2, Classes, Ginásios, Treino, Progressão, `AccountLevel`, `HollowPurple`, `Secreto/Sukuna`, `Domain/Fuga` e `JujutsuBanner`).
+  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..24`).
 
 ---
 
@@ -109,6 +109,9 @@ Consulte o detalhamento completo em [`Blender/PROGRESSO.md`](./Blender/PROGRESSO
 * **Filas PvP Competitiva & Casual (1x1/2x2), Matchmaking Global Híbrido, Revisão de BSTs Estilo Pokémon & Quadro 3D de Ranking (26/11/2026 · Place v374):**
   * **Revisão Completa dos BSTs (34 personagens) + Crescimento Proporcional (`Characters.luau`, `Progression.luau`, `BattleEngine.luau`):** arquétipos de alto contraste preservados até o Nv. 50 (`levelFactor = 0.55 + 0.045 * level`), com Comuns/Raros especialistas batendo Lendários em seu atributo extremo (`Kuririn` VEL `38` > `Setero` `37`; `Chad` DEF `35` > `Setero` `25`; `Vegeta` ATQ `40` >= `Byakuya` `39`; `BarbaBranca` maior HP `80`). Escala de **`+5%` por coleção** no PvE/Casual (`Naruto 1.00× -> DragonBall 1.20×`) e **normalização `1.00×`** na Ranqueada (com `Secreto` normalizado para `170` = Lendário). Planilhas Excel regeneradas (`34` ativos + `2` protótipos).
   * **Filas Competitiva & Casual (`PvPRank.luau`, `PvPService.luau`, `PvPClient.client.luau`, `HudClient.client.luau`, `TowerClient.client.luau`, `VipTagClient.client.luau`):** pareamento local instantâneo + global entre servidores (`MemoryStoreService` + `TeleportService:ReserveServer`), regras VGC (Nv. 50, Estrelas/Variantes/`+10%` Despertar apenas visuais, Genética/Treino/Passiva Secreta ativos, Species Clause, máx. `1 Secreto` e `2 Lendários`), ELO e placares globais independentes (`PvPRank1x1_v1` / `PvPRank2x2_v1`), `leaderstats` nativo (`ELO` primeiro -> PlayerList ordena automaticamente por ELO + `Patente`), Temporada Mensal com Gemas enxutas (`15..110`) e tags `[Lenda PvP]` / `[Top 100 PvP]`, Quadro 3D `Workspace.Map.PvPBoardMonument` em `(-38, 8.32, 33)`, botão discreto `PVP` no HUD e Hub Arena PvP completo (`Test 20` PASS).
+* **Câmara de Invocação 3D no Céu Noturno (`src/shared/SummonChamber.luau` + `SummonClient.client.luau`, 30/11/2026):**
+  * Santuário flutuante em `(0, 1480, -1480)` com céu estrelado enorme escuro de propósito, mar de nuvens embaixo, círculo mágico em plataforma de pedra opaca (`Transparency = 0`) e 8 pilares quebrados articulados.
+  * 5 progressões completas em `RenderStepped` (`dt`): **Carga** (estrela despenca com rastro e crava girando o círculo), **Comum** (luz prateada), **Raro** (colunas de luz azul nos pilares + cristais azuis 3D lapidados), **Épico** (passa pelo azul -> plataforma treme -> energia vermelha -> estrela racha e explode em fogo), **Lendário** (silêncio -> céu dourado -> selo gigante nas nuvens -> pilares viram ouro -> chuva dourada) e **Secreto** (começa como Lendário -> dourado engolido -> música corta -> céu racha -> preto com veios vermelho-sangue -> pilares desabam -> Olho Vermelho colossal se abre no céu antes da revelação 3D). **119 scripts** sincronizados (`Test 24` PASS).
 
 ---
 
