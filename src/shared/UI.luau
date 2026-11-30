@@ -238,7 +238,11 @@ local function applyMetrics(c)
 	end
 	for sh in pairs(reg.Shadows) do
 		if sh.Parent then
-			sh.Position = UDim2.new(0, 0, 0, shadowPxFor(h))
+			if sh.AnchorPoint.Y == 0.5 then
+				sh.Position = UDim2.new(0.5, 0, 0.5, shadowPxFor(h))
+			else
+				sh.Position = UDim2.new(0, 0, 0, shadowPxFor(h))
+			end
 		else
 			reg.Shadows[sh] = nil
 		end
@@ -259,7 +263,11 @@ local function register(obj, kind, key, value)
 				key.MaxTextSize = math.clamp(math.floor(h * r.Scale + 0.5), r.Min, r.Max)
 				key.MinTextSize = math.min(r.Min, key.MaxTextSize)
 			else
-				key.Position = UDim2.new(0, 0, 0, shadowPxFor(h))
+				if key.AnchorPoint.Y == 0.5 then
+					key.Position = UDim2.new(0.5, 0, 0.5, shadowPxFor(h))
+				else
+					key.Position = UDim2.new(0, 0, 0, shadowPxFor(h))
+				end
 			end
 			return true
 		end
@@ -629,8 +637,22 @@ function UI.button(parent, p)
 		min.MinSize = Vector2.new(T.TouchMin, T.TouchMin)
 		min.Parent = holder
 	end
-	local scale = Instance.new("UIScale")
-	scale.Parent = holder
+	-- Escala visual aplicada APENAS em Face/Shadow (NUNCA no TextButton holder),
+	-- mantendo a hitbox 100% estavel nas bordas para que cliques na borda sempre funcionem!
+	face.AnchorPoint = Vector2.new(0.5, 0.5)
+	face.Position = UDim2.fromScale(0.5, 0.5)
+	local faceScale = Instance.new("UIScale")
+	faceScale.Parent = face
+
+	local sh = holder:FindFirstChild("Shadow")
+	local shScale: UIScale? = nil
+	if sh and sh:IsA("GuiObject") then
+		sh.AnchorPoint = Vector2.new(0.5, 0.5)
+		sh.Position = UDim2.new(0.5, 0, 0.5, shadowPxFor(UI.height(holder)))
+		local s = Instance.new("UIScale")
+		s.Parent = sh
+		shScale = s
+	end
 
 	local layout = p.Layout or (if p.Icon and p.Text then "row" elseif p.Icon then "icon" else "text")
 	if p.Icon then
@@ -659,12 +681,16 @@ function UI.button(parent, p)
 
 	local hovering = false
 	local function tween(s, t, style)
-		TweenService:Create(scale, TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = s }):Play()
+		local ti = TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		TweenService:Create(faceScale, ti, { Scale = s }):Play()
+		if shScale then
+			TweenService:Create(shScale, ti, { Scale = s }):Play()
+		end
 	end
 	local function pressFace(down: boolean)
 		local yOff = if down then 2 else 0
 		TweenService:Create(face, TweenInfo.new(if down then T.Motion.PressTime else T.Motion.ReleaseTime, if down then Enum.EasingStyle.Quad else T.Motion.ReleaseStyle, Enum.EasingDirection.Out), {
-			Position = UDim2.new(0, 0, 0, yOff),
+			Position = UDim2.new(0.5, 0, 0.5, yOff),
 		}):Play()
 	end
 	holder.MouseEnter:Connect(function()

@@ -1768,3 +1768,28 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 
 **Testado**
 - `python scripts/sync_studio.py status` (`100% in sync` nos **119 scripts**) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24` + asserções `DevInfinite`).
+
+
+## Iluminação Equilibrada, Polimento da Revelação Gacha, Modo Vender 3D na Equipe, Retratos em Repetidos e Fix Global de Botões (30/11/2026)
+
+**Feito**
+- **1. Iluminação do Mapa Equilibrada (`Lighting` no Studio):**
+  - Removidos `_ChamberBloom` e `_ChamberCC` residuais que haviam ficado no `Lighting` em modo Edit com `ClockTime = 0` e `Brightness = 0.96`.
+  - Restaurada iluminação diurna clara e equilibrada (`ClockTime = 14.2`, `Brightness = 2.35`, `ExposureCompensation = 0.10`, `Ambient = (118,124,146)`, `OutdoorAmbient = (134,144,168)`, `Bloom` suave `Intensity = 0.16 / Threshold = 1.65`, `SunRays = 0.06`, `ColorCorrection` limpo e `Atmosphere` leve).
+- **2. Correção Global de Clique na Borda em Todos os Botões (`src/shared/UI.luau`):**
+  - Movido `UIScale` do `TextButton` (`holder`) para os filhos visuais (`Face` e `Shadow` centralizados em `(0.5, 0.5)`), mantendo a hitbox do `TextButton` 100% imóvel ao passar o mouse ou pressionar — elimina cliques perdidos na borda em todas as HUDs do jogo.
+- **3. Revelação de Gacha Mais Lenta, Luz Equilibrada, Idle Real e Botão de Saída (`src/shared/SummonChamber.luau` + `src/client/Gui/SummonGui/SummonClient.client.luau`):**
+  - Luz no momento da revelação equilibrada (sem estourar brancos): `AltarLight = 0.72` (`1.05` Secreto), `MoonLight = 0.65`, `HeroKeyLight = 0.55`, `OuterCircleGui/InnerCircleGui = 1.25/1.35`, `chamberBloom.Intensity = 0.10 / Threshold = 2.85`, `ExposureCompensation = -0.06` e `showFlash` suavizado (`0.52`).
+  - Personagem revelado agora roda a animação **Idle** real via `Humanoid/Animator` (mantendo apenas `HumanoidRootPart` ancorado em runtime, com fallback procedural preservado para snapshots em Edit Mode).
+  - Ritmo da animação desacelerado (`PLAYBACK_SPEED = 0.65`, ~1.54x mais pausado) mantendo 100% compatibilidade com `Test 24`.
+  - Adicionado botão central inferior **`CONTINUAR`** (`ExitShowcase` em `(0.5, 0.945)`) com suporte a `WaitForExit` no `SummonChamber`, mantendo a câmera orbitando e o personagem em Idle até o jogador clicar para sair.
+- **4. Modo Vender Integrado ao HUD de Equipe com Avatares 3D (`src/client/Gui/EquipeGui/EquipeClient.client.luau`):**
+  - Clicar em `VENDER` (ou abrir via `UI.open("Equipe", "Sell")`) ativa o **Modo Vender** dentro da própria grade 3D da `Equipe`, alterando o cabeçalho e a borda da janela para **vermelho** (`"VENDER PERSONAGENS"`), e para **azul-turquesa** (`"VER ATRIBUTOS"`) ao ativar `VER INFO`.
+  - Barra contextual vermelha (`SellModeBar`) com `VOLTAR`, resumo de capacidade/seleção, botão `FAV` (marca/desmarca favorito direto na grade 3D), seleção múltipla + `VENDER (N)` e `NÃO-FAV (M)` com modal de confirmação (`EquipeSellAllModal`).
+- **5. Retratos 3D na Aba `Repetidos` (`src/client/Gui/SummonGui/SummonClient.client.luau`):**
+  - Adicionado retrato 3D (`TeamCards.new(..., { CompactPortrait = true })`) em cada linha da aba `Repetidos` com limpeza automática (`releaseAllDupeCards`) ao trocar de aba, fechar ou entrar em batalha.
+
+**Testado (Play Mode ao vivo + Suíte GDD)**
+- `python scripts/sync_studio.py status` (`119/119 scripts 100% in sync`) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24`).
+- Verificação ao vivo no Play Mode (`Desktop` e `Mobile 667x375`): `Lighting(14.2/2.35)`, 46 botões verificados com `0` `UIScale` no `holder`, `Equipe` Modo Vender (cabeçalho vermelho + `SellModeBar` + `EquipeSellAllModal`), retratos 3D na aba `Repetidos`, botão `ExitShowcase` no centro inferior sem colidir com `NameBanner`, **`0` sobreposições** e **`0` erros/avisos no Console**.
+- Place salvo no Roblox Studio (`TeamCreate`).

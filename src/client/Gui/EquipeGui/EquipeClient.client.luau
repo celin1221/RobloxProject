@@ -20,6 +20,8 @@ local gui = script.Parent
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data:WaitForChild("Characters"))
+local Summon = require(Data:WaitForChild("Summon"))
+local Benefits = require(Data:WaitForChild("Benefits"))
 local Genetics = require(Data:WaitForChild("Genetics"))
 local CharacterFilter = require(ReplicatedStorage:WaitForChild("CharacterFilter"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
@@ -32,6 +34,10 @@ local profile = nil
 local picker = nil -- modo seletor visual para maquinas/base/mochila (UI.pickCharacter)
 local pickerUid = nil
 local pickerBusy = false
+local sellMode = false
+local sellSelected: { [string]: boolean } = {}
+local sellFocusUid: string? = nil
+local sellBusy = false
 
 local canvas = UI.screen(gui)
 gui.DisplayOrder = 8
@@ -52,12 +58,17 @@ local win = UI.window(canvas, {
 })
 local body = win.Body
 
-local function applyHeader(title: string, color: string, iconName: string)
+local function applyHeader(title: string, color: string, iconName: string, borderColor: Color3?)
 	win.Title.Text = title
 	UI.paint(win.Header, color)
 	local hi = win.Header:FindFirstChild("Icon")
 	if hi and hi:IsA("ImageLabel") then
 		UI.setIcon(hi, iconName)
+	end
+	local pFace = win.Panel and win.Panel:FindFirstChild("Face")
+	local st = pFace and pFace:FindFirstChildOfClass("UIStroke")
+	if st then
+		st.Color = borderColor or T.Outline
 	end
 end
 
@@ -81,6 +92,176 @@ local pickerActionBtn = UI.button(pickerFace, {
 		end
 	end,
 })
+
+-- topo (modo vender): barra contextual vermelha para selecionar multiplos, favoritar e vender nao-favoritos
+local sellBar, sellBarFace = UI.panel(body, { Name = "SellModeBar", Color = "slot", Corner = 0.22, Shadow = false, StrokeColor = T.Palette.red, StrokeMult = 1.1, Visible = false, ZIndex = 4 })
+local onExitSellMode, onToggleFocusFav, onSellSelected, onOpenSellAllModal
+local sellBackBtn = UI.button(sellBarFace, {
+	Name = "SellBack", Text = "VOLTAR", Color = "grey", Role = "Small", Corner = 0.28, ZIndex = 5,
+	OnClick = function()
+		if onExitSellMode then
+			onExitSellMode()
+		end
+	end,
+})
+local sellInfoLbl = UI.text(sellBarFace, "", { Name = "SellInfo", Role = "Small", Rich = true, AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.45, ZIndex = 5 })
+sellInfoLbl.TextWrapped = false
+local sellFavBtn = UI.button(sellBarFace, {
+	Name = "SellFavBtn", Text = "FAV", Icon = "heart", Layout = "row", Color = "panelAlt", Role = "Small", Corner = 0.28, Sound = false, ZIndex = 5,
+	OnClick = function()
+		if onToggleFocusFav then
+			onToggleFocusFav()
+		end
+	end,
+})
+local sellSelectedBtn = UI.button(sellBarFace, {
+	Name = "SellSelectedBtn", Text = "VENDER (0)", Icon = "coin", Layout = "row", Color = "red", Role = "Small", Corner = 0.28, Sound = false, ZIndex = 5,
+	OnClick = function()
+		if onSellSelected then
+			onSellSelected()
+		end
+	end,
+})
+local sellAllUnfavBtn = UI.button(sellBarFace, {
+	Name = "SellAllUnfavBtn", Text = "N\u{c3}O-FAV (0)", Icon = "coin", Layout = "row", Color = "orange", Role = "Small", Corner = 0.28, Sound = false, ZIndex = 5,
+	OnClick = function()
+		if onOpenSellAllModal then
+			onOpenSellAllModal()
+		end
+	end,
+})
+for _, sb in ipairs({ sellBackBtn, sellFavBtn, sellSelectedBtn, sellAllUnfavBtn }) do
+	local sc = sb:FindFirstChildOfClass("UISizeConstraint")
+	if sc then
+		sc.MinSize = Vector2.new(60, 36)
+	end
+end
+
+-- Modal de confirmacao de venda em lote dentro do proprio HUD de Equipe
+local sellAllOverlay = Instance.new("TextButton")
+sellAllOverlay.Name = "EquipeSellAllModal"
+sellAllOverlay.Size = UDim2.fromScale(1, 1)
+sellAllOverlay.BackgroundColor3 = Color3.fromRGB(6, 8, 22)
+sellAllOverlay.BackgroundTransparency = 0.3
+sellAllOverlay.Text = ""
+sellAllOverlay.AutoButtonColor = false
+sellAllOverlay.Visible = false
+sellAllOverlay.ZIndex = 30
+sellAllOverlay.Parent = body
+UI.corner(sellAllOverlay, 0.04)
+
+local sellModalCard, sellModalFace = UI.panel(sellAllOverlay, {
+	Name = "Card",
+	Size = UDim2.fromScale(0.80, 0.84),
+	Position = UDim2.fromScale(0.5, 0.5),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	MaxSize = Vector2.new(540, 310),
+	Color = "panel",
+	Corner = 0.09,
+	ZIndex = 31,
+})
+UI.stroke(sellModalFace, T.Palette.red, 1.35)
+UI.icon(sellModalFace, "coin", {
+	Name = "Icon",
+	Size = UDim2.fromScale(0.11, 0.14),
+	Position = UDim2.fromScale(0.04, 0.04),
+	AspectAxis = Enum.DominantAxis.Height,
+	ZIndex = 32,
+})
+UI.text(sellModalFace, "VENDER N\u{c3}O-FAVORITOS", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.78, 0.14),
+	Position = UDim2.fromScale(0.16, 0.04),
+	Role = "Heading",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	ZIndex = 32,
+})
+local sellModalSummary = UI.text(sellModalFace, "", {
+	Name = "Summary",
+	Size = UDim2.fromScale(0.92, 0.14),
+	Position = UDim2.fromScale(0.04, 0.20),
+	Role = "Body",
+	Color = "onDark",
+	Rich = true,
+	AlignX = Enum.TextXAlignment.Left,
+	ZIndex = 32,
+})
+local sellModalBreakdown = UI.text(sellModalFace, "", {
+	Name = "Breakdown",
+	Size = UDim2.fromScale(0.92, 0.11),
+	Position = UDim2.fromScale(0.04, 0.35),
+	Role = "Small",
+	Color = "inkSoft",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.4,
+	ZIndex = 32,
+})
+local sellModalWarn = UI.text(sellModalFace, "", {
+	Name = "Warning",
+	Size = UDim2.fromScale(0.92, 0.10),
+	Position = UDim2.fromScale(0.04, 0.47),
+	Role = "Small",
+	Color = "hpLow",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.45,
+	ZIndex = 32,
+})
+UI.text(sellModalFace, "Protegidos: Time, Favoritos, Treino e Despertos (sempre sobra ao menos 1).", {
+	Name = "ProtectNote",
+	Size = UDim2.fromScale(0.92, 0.10),
+	Position = UDim2.fromScale(0.04, 0.58),
+	Role = "Small",
+	Color = "inkSoft",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.35,
+	ZIndex = 32,
+})
+local sellModalCancelBtn = UI.button(sellModalFace, {
+	Name = "CancelSellAll",
+	Text = "CANCELAR",
+	Color = "grey",
+	Size = UDim2.fromScale(0.42, 0.17),
+	Position = UDim2.fromScale(0.04, 0.96),
+	AnchorPoint = Vector2.new(0, 1),
+	Corner = 0.24,
+	Role = "Small",
+	ZIndex = 33,
+	OnClick = function()
+		sellAllOverlay.Visible = false
+	end,
+})
+local onConfirmSellAll
+local sellModalConfirmBtn = UI.button(sellModalFace, {
+	Name = "ConfirmSellAll",
+	Text = "CONFIRMAR VENDA",
+	Icon = "coin",
+	Layout = "row",
+	Color = "red",
+	Size = UDim2.fromScale(0.48, 0.17),
+	Position = UDim2.fromScale(0.96, 0.96),
+	AnchorPoint = Vector2.new(1, 1),
+	Corner = 0.24,
+	Role = "Small",
+	Sound = false,
+	ZIndex = 33,
+	OnClick = function()
+		if onConfirmSellAll then
+			onConfirmSellAll()
+		end
+	end,
+})
+for _, mb in ipairs({ sellModalCancelBtn, sellModalConfirmBtn }) do
+	local mc = mb:FindFirstChildOfClass("UISizeConstraint")
+	if mc then
+		mc.MinSize = Vector2.new(100, 32)
+	end
+end
+sellAllOverlay.Activated:Connect(function()
+	if not sellBusy then
+		sellAllOverlay.Visible = false
+	end
+end)
 
 -- topo: 6 espacos
 local slotsRow = UI.frame(body, { Name = "Slots" })
@@ -135,7 +316,7 @@ end
 -- Layout
 --------------------------------------------------------------------
 local updateGrid
-local lastLayoutW, lastLayoutH, lastLayoutPicker = 0, 0, nil
+local lastLayoutW, lastLayoutH, lastLayoutMode = 0, 0, nil
 local function layout(forceLayout)
 	local rawW, rawH = UI.unscaledSize(body)
 	local W, H = math.floor(rawW + 0.5), math.floor(rawH + 0.5)
@@ -143,10 +324,12 @@ local function layout(forceLayout)
 		return
 	end
 	local isPick = picker ~= nil
-	if not forceLayout and W == lastLayoutW and H == lastLayoutH and lastLayoutPicker == isPick then
+	local isSell = (not isPick) and sellMode
+	local modeKey = if isPick then "pick" elseif isSell then "sell" else "team"
+	if not forceLayout and W == lastLayoutW and H == lastLayoutH and lastLayoutMode == modeKey then
 		return
 	end
-	lastLayoutW, lastLayoutH, lastLayoutPicker = W, H, isPick
+	lastLayoutW, lastLayoutH, lastLayoutMode = W, H, modeKey
 	local twoRows = W < 820
 	local g = math.max(4, math.floor(W * 0.01))
 	local bh = T.TouchMin
@@ -154,6 +337,7 @@ local function layout(forceLayout)
 
 	if isPick then
 		slotsRow.Visible = false
+		sellBar.Visible = false
 		pickerBar.Visible = true
 		local pbh = math.max(bh, math.min(54, math.floor(H * 0.14)))
 		pickerBar.Size = UDim2.fromOffset(W, pbh)
@@ -170,8 +354,48 @@ local function layout(forceLayout)
 		pickerInfo.Position = UDim2.fromOffset(ix, 2)
 		pickerInfo.Size = UDim2.fromOffset(math.max(60, W - ix - actW - 12), pbh - 4)
 		fy = pbh + g
+	elseif isSell then
+		slotsRow.Visible = false
+		pickerBar.Visible = false
+		sellBar.Visible = true
+		local pbh = math.max(46, math.min(56, math.floor(H * 0.145)))
+		sellBar.Size = UDim2.fromOffset(W, pbh)
+		sellBar.Position = UDim2.fromOffset(0, 0)
+		local sbh = math.max(36, pbh - 8)
+		local by = math.floor((pbh - sbh) / 2)
+		local padX = 6
+		local sg = 6
+		local backW = math.clamp(math.floor(W * 0.115), 64, 92)
+		local favW = math.clamp(math.floor(W * 0.115), 66, 94)
+		local selW = math.clamp(math.floor(W * 0.20), 104, 166)
+		local allW = math.clamp(math.floor(W * 0.21), 108, 178)
+
+		sellBackBtn.Position = UDim2.fromOffset(padX, by)
+		sellBackBtn.Size = UDim2.fromOffset(backW, sbh)
+
+		local rx = W - padX
+		sellAllUnfavBtn.AnchorPoint = Vector2.new(1, 0)
+		sellAllUnfavBtn.Position = UDim2.fromOffset(rx, by)
+		sellAllUnfavBtn.Size = UDim2.fromOffset(allW, sbh)
+		rx -= allW + sg
+
+		sellSelectedBtn.AnchorPoint = Vector2.new(1, 0)
+		sellSelectedBtn.Position = UDim2.fromOffset(rx, by)
+		sellSelectedBtn.Size = UDim2.fromOffset(selW, sbh)
+		rx -= selW + sg
+
+		sellFavBtn.AnchorPoint = Vector2.new(1, 0)
+		sellFavBtn.Position = UDim2.fromOffset(rx, by)
+		sellFavBtn.Size = UDim2.fromOffset(favW, sbh)
+		rx -= favW + sg
+
+		local ix = padX + backW + sg
+		sellInfoLbl.Position = UDim2.fromOffset(ix, 2)
+		sellInfoLbl.Size = UDim2.fromOffset(math.max(50, rx - ix), pbh - 4)
+		fy = pbh + g
 	else
 		pickerBar.Visible = false
+		sellBar.Visible = false
 		slotsRow.Visible = true
 		local s = math.min(math.floor(H * (if twoRows then 0.29 else 0.28)), math.floor((W - g * (MAX - 1)) / MAX))
 		s = math.max(s, if twoRows then 64 else T.TouchMin)
@@ -406,6 +630,32 @@ updateGrid = function(force)
 			end
 			card.SetDimmed(not eligible)
 			card.SetSelected(pickerUid == uid)
+		elseif sellMode then
+			local m = profile.Collection[uid]
+			local def = m and Characters.Get(m.CharacterId)
+			local prot = nil
+			if m then
+				if table.find(profile.Team, uid) ~= nil then
+					prot = "TIME"
+				elseif profile.TrainingMachine and profile.TrainingMachine.Job and profile.TrainingMachine.Job.Uid == uid then
+					prot = "TREINO"
+				elseif m.Favorite == true then
+					prot = "FAV"
+				elseif m.Awakened == true then
+					prot = "DESPERTO"
+				end
+			end
+			if prot then
+				card.SetBadge(prot, if prot == "FAV" then "purple" else "slot")
+				card.SetDimmed(true)
+				card.SetSelected(sellFocusUid == uid)
+			else
+				local price = (def and Summon.SellPrice[def.Rarity]) or Summon.SellPrice.Comum or 50
+				local isSel = sellSelected[uid] == true
+				card.SetBadge("+" .. UI.fmt(price), if isSel then "red" else "slot")
+				card.SetDimmed(false)
+				card.SetSelected(isSel)
+			end
 		else
 			card.SetDimmed(false)
 			card.SetInTeam(table.find(profile.Team, uid) ~= nil)
@@ -473,6 +723,106 @@ local function refreshPickerBar()
 	end
 end
 
+local function sellProtectReason(m, uid: string): string?
+	if not profile or not m then
+		return "BLOQ."
+	end
+	if table.find(profile.Team, uid) ~= nil then
+		return "TIME"
+	end
+	if profile.TrainingMachine and profile.TrainingMachine.Job and profile.TrainingMachine.Job.Uid == uid then
+		return "TREINO"
+	end
+	if m.Favorite == true then
+		return "FAV"
+	end
+	if m.Awakened == true then
+		return "DESPERTO"
+	end
+	return nil
+end
+
+local function computeSellSummary()
+	local totalCount, favCount = 0, 0
+	local sellable = {}
+	if profile and typeof(profile.Collection) == "table" then
+		for uid, m in pairs(profile.Collection) do
+			totalCount += 1
+			if m.Favorite == true then
+				favCount += 1
+			end
+			if sellProtectReason(m, uid) == nil then
+				local def = Characters.Get(m.CharacterId)
+				if def then
+					table.insert(sellable, { Uid = uid, Member = m, Def = def })
+				end
+			end
+		end
+	end
+	if #sellable >= totalCount and #sellable > 0 then
+		table.remove(sellable)
+	end
+	local allGold, highWarn = 0, 0
+	local byRarity = { Comum = 0, Raro = 0, Epico = 0, Lendario = 0, Secreto = 0 }
+	for _, e in ipairs(sellable) do
+		local r = e.Def.Rarity or "Comum"
+		byRarity[r] = (byRarity[r] or 0) + 1
+		allGold += Summon.SellPrice[r] or Summon.SellPrice.Comum or 50
+		if r == "Lendario" or r == "Secreto" or e.Member.Variant == "Brilhante" then
+			highWarn += 1
+		end
+	end
+	local selCount, selGold = 0, 0
+	for uid in pairs(sellSelected) do
+		local m = profile and profile.Collection and profile.Collection[uid]
+		local def = m and Characters.Get(m.CharacterId)
+		if m and def and sellProtectReason(m, uid) == nil then
+			selCount += 1
+			selGold += Summon.SellPrice[def.Rarity] or Summon.SellPrice.Comum or 50
+		else
+			sellSelected[uid] = nil
+		end
+	end
+	return {
+		TotalCount = totalCount,
+		MaxCap = if profile then Benefits.CollectionMax(profile) else Benefits.CollectionBase,
+		FavCount = favCount,
+		AllCount = #sellable,
+		AllGold = allGold,
+		ByRarity = byRarity,
+		HighWarn = highWarn,
+		SelCount = selCount,
+		SelGold = selGold,
+	}
+end
+
+local function refreshSellBar()
+	if not sellMode or not profile then
+		return
+	end
+	local sum = computeSellSummary()
+	if sellFocusUid and not profile.Collection[sellFocusUid] then
+		sellFocusUid = nil
+	end
+	if sum.SelCount > 0 then
+		sellInfoLbl.Text = string.format("<b>%d/%d</b>  \u{b7}  Sel: <b>%d</b> (<font color='#FFD154'>+%s</font>)", sum.TotalCount, sum.MaxCap, sum.SelCount, UI.fmt(sum.SelGold))
+	else
+		sellInfoLbl.Text = string.format("<b>%d/%d</b>  \u{b7}  Fav: %d  \u{b7}  Toque para selecionar", sum.TotalCount, sum.MaxCap, sum.FavCount)
+	end
+	sellInfoLbl.TextColor3 = T.Palette.onDark
+
+	local focusM = sellFocusUid and profile.Collection[sellFocusUid]
+	local focusIsFav = focusM ~= nil and focusM.Favorite == true
+	UI.setText(sellFavBtn, if focusIsFav then "FAV: ON" else "FAV")
+	UI.setDisabled(sellFavBtn, focusM == nil or sellBusy, if focusIsFav then "purple" else "panelAlt")
+
+	UI.setText(sellSelectedBtn, string.format("VENDER (%d)", sum.SelCount))
+	UI.setDisabled(sellSelectedBtn, sum.SelCount <= 0 or sellBusy, "red")
+
+	UI.setText(sellAllUnfavBtn, string.format("N\u{c3}O-FAV (%d)", sum.AllCount))
+	UI.setDisabled(sellAllUnfavBtn, sum.AllCount <= 0 or sellBusy, "orange")
+end
+
 local function refreshSlots()
 	if not profile then
 		return
@@ -484,6 +834,15 @@ local function refreshSlots()
 		removeBtn.Visible = false
 		inspectSlotBtn.Visible = false
 		refreshPickerBar()
+		return
+	end
+	if sellMode then
+		for i = 1, MAX do
+			slots[i].Clear()
+		end
+		removeBtn.Visible = false
+		inspectSlotBtn.Visible = false
+		refreshSellBar()
 		return
 	end
 	for i = 1, MAX do
@@ -639,6 +998,33 @@ onCardTap = function(uid)
 	if not profile then
 		return
 	end
+	if sellMode then
+		local m = profile.Collection[uid]
+		if not m then
+			return
+		end
+		sellFocusUid = uid
+		local prot = sellProtectReason(m, uid)
+		if prot then
+			UI.play("click")
+			if prot == "FAV" then
+				setMessage("Favorito protegido. Use FAV para desmarcar.", true)
+			else
+				setMessage("Protegido (" .. prot .. ").", false)
+			end
+		else
+			UI.play("click")
+			if sellSelected[uid] then
+				sellSelected[uid] = nil
+			else
+				sellSelected[uid] = true
+			end
+			setMessage("")
+		end
+		refreshSellBar()
+		updateGrid(false)
+		return
+	end
 	if inspectMode then
 		UI.play("click")
 		UI.open("CharacterDetail", uid)
@@ -782,7 +1168,7 @@ beginTrack = function(kind: string, value, input: InputObject, rootObj: GuiObjec
 	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
 		return
 	end
-	if not profile or pending or picker then
+	if not profile or pending or picker or sellMode then
 		return
 	end
 	local pos = Vector2.new(input.Position.X, input.Position.Y)
@@ -948,22 +1334,210 @@ local function updateInspectBtn()
 	inspectBtn:SetAttribute("BaseColor", c)
 	UI.setText(inspectBtn, if inspectMode then "INFO: ON" else "VER INFO")
 end
+local function updateSellModeBtn()
+	local c = if sellMode then "orange" else "red"
+	UI.paint(sellBagBtn, c)
+	sellBagBtn:SetAttribute("BaseColor", c)
+	UI.setText(sellBagBtn, if sellMode then "SAIR VENDA" else "VENDER")
+end
+local function syncHeaderForMode()
+	if picker then
+		return
+	end
+	if sellMode then
+		applyHeader("VENDER PERSONAGENS", "red", "coin", T.Palette.red)
+	elseif inspectMode then
+		applyHeader("VER ATRIBUTOS", "teal", "star", T.Palette.teal)
+	else
+		applyHeader("EQUIPE", "blue", "team", nil)
+	end
+end
+
+onExitSellMode = function()
+	sellMode = false
+	table.clear(sellSelected)
+	sellFocusUid = nil
+	sellAllOverlay.Visible = false
+	updateSellModeBtn()
+	syncHeaderForMode()
+	setMessage("")
+	layout(true)
+	refreshAll()
+end
+
+onToggleFocusFav = function()
+	if sellBusy or not sellFocusUid or not profile then
+		return
+	end
+	sellBusy = true
+	refreshSellBar()
+	local rf = Remotes:FindFirstChild("ToggleFavorite")
+	local callOk, srvOk, srvVal = false, false, nil
+	if rf and rf:IsA("RemoteFunction") then
+		callOk, srvOk, srvVal = pcall(function()
+			return rf:InvokeServer(sellFocusUid)
+		end)
+	end
+	sellBusy = false
+	if callOk and srvOk then
+		if srvVal then
+			sellSelected[sellFocusUid] = nil
+		end
+		UI.play("click")
+		setMessage(if srvVal then "Marcado como Favorito!" else "Removido dos Favoritos.", true)
+	else
+		UI.play("error")
+		setMessage(tostring(srvVal or "N\u{e3}o foi poss\u{ed}vel favoritar."), false)
+	end
+	refreshSellBar()
+	updateGrid(false)
+end
+
+onSellSelected = function()
+	if sellBusy or not profile then
+		return
+	end
+	local uids = {}
+	for uid in pairs(sellSelected) do
+		if profile.Collection[uid] and sellProtectReason(profile.Collection[uid], uid) == nil then
+			table.insert(uids, uid)
+		end
+	end
+	if #uids == 0 then
+		UI.play("error")
+		setMessage("Selecione ao menos 1 personagem.", false)
+		return
+	end
+	sellBusy = true
+	refreshSellBar()
+	local rf = Remotes:FindFirstChild("SellCharacter")
+	local soldCount, lastErr = 0, nil
+	if rf and rf:IsA("RemoteFunction") then
+		for _, uid in ipairs(uids) do
+			local callOk, srvOk, srvMsg = pcall(function()
+				return rf:InvokeServer(uid)
+			end)
+			if callOk and srvOk then
+				soldCount += 1
+				sellSelected[uid] = nil
+			else
+				lastErr = srvMsg
+			end
+		end
+	end
+	sellBusy = false
+	if soldCount > 0 then
+		UI.play("coin")
+		setMessage(string.format("%d %s!", soldCount, if soldCount == 1 then "personagem vendido" else "personagens vendidos"), true)
+	else
+		UI.play("error")
+		setMessage(tostring(lastErr or "N\u{e3}o foi poss\u{ed}vel vender."), false)
+	end
+	refreshAll()
+end
+
+onOpenSellAllModal = function()
+	if sellBusy or not profile then
+		return
+	end
+	local sum = computeSellSummary()
+	if sum.AllCount <= 0 then
+		UI.play("error")
+		setMessage("Nenhum personagem eleg\u{ed}vel para vender.", false)
+		return
+	end
+	sellModalSummary.Text = string.format(
+		"Vender <b>%d %s</b> por <font color='#FFD154'><b>+%s Gold</b></font>?",
+		sum.AllCount,
+		if sum.AllCount == 1 then "personagem" else "personagens",
+		UI.fmt(sum.AllGold)
+	)
+	local parts = {}
+	for _, r in ipairs(Summon.RarityOrder) do
+		local n = sum.ByRarity[r] or 0
+		if n > 0 then
+			table.insert(parts, string.format("%s: %d", Summon.RarityName[r] or r, n))
+		end
+	end
+	sellModalBreakdown.Text = table.concat(parts, "  \u{b7}  ")
+	if sum.HighWarn > 0 then
+		sellModalWarn.Visible = true
+		sellModalWarn.Text = string.format("ATEN\u{c7}\u{c3}O: inclui %d Lend\u{e1}rio/Secreto/Brilhante sem Favorito!", sum.HighWarn)
+	else
+		sellModalWarn.Visible = false
+		sellModalWarn.Text = ""
+	end
+	UI.setText(sellModalConfirmBtn, "VENDER (+" .. UI.fmt(sum.AllGold) .. ")")
+	sellAllOverlay.Visible = true
+	UI.play("open")
+end
+
+onConfirmSellAll = function()
+	if sellBusy then
+		return
+	end
+	sellBusy = true
+	UI.setDisabled(sellModalConfirmBtn, true, "red")
+	local rf = Remotes:FindFirstChild("SellUnfavorited")
+	local callOk, srvOk, srvMsg = false, false, "Servi\u{e7}o indispon\u{ed}vel."
+	if rf and rf:IsA("RemoteFunction") then
+		callOk, srvOk, srvMsg = pcall(function()
+			return rf:InvokeServer()
+		end)
+	end
+	sellBusy = false
+	UI.setDisabled(sellModalConfirmBtn, false, "red")
+	sellAllOverlay.Visible = false
+	table.clear(sellSelected)
+	sellFocusUid = nil
+	if callOk and srvOk then
+		UI.play("coin")
+		setMessage(tostring(srvMsg or "Personagens vendidos!"), true)
+	else
+		UI.play("error")
+		setMessage(tostring(srvMsg or "N\u{e3}o foi poss\u{ed}vel vender."), false)
+	end
+	refreshAll()
+end
+
 inspectBtn = UI.button(filterRow, { Name = "InspectMode", Text = "VER INFO", Icon = "star", Layout = "row", Color = "panelAlt", Size = UDim2.fromOffset(96, T.TouchMin), Role = "Small",
 	OnClick = function()
+		if sellMode then
+			sellMode = false
+			table.clear(sellSelected)
+			sellFocusUid = nil
+			sellAllOverlay.Visible = false
+			updateSellModeBtn()
+		end
 		inspectMode = not inspectMode
 		pickedUid = nil
 		selectSlot(nil)
 		updateInspectBtn()
+		syncHeaderForMode()
 		setMessage(if inspectMode then "Toque para ver atributos." else "")
-		updateGrid(false)
+		layout(true)
+		refreshAll()
 	end,
 })
 sellBagBtn = UI.button(filterRow, { Name = "SellBagButton", Text = "VENDER", Icon = "coin", Layout = "row", Color = "red", Size = UDim2.fromOffset(96, T.TouchMin), Role = "Small",
 	OnClick = function()
-		win.Close(true)
-		task.defer(function()
-			UI.open("Bag", "Personagens")
-		end)
+		if sellMode then
+			onExitSellMode()
+			return
+		end
+		inspectMode = false
+		updateInspectBtn()
+		sellMode = true
+		table.clear(sellSelected)
+		sellFocusUid = nil
+		sellAllOverlay.Visible = false
+		pickedUid = nil
+		selectedSlot = nil
+		updateSellModeBtn()
+		syncHeaderForMode()
+		setMessage("Selecione personagens para vender.")
+		layout(true)
+		refreshAll()
 	end,
 })
 do
@@ -978,6 +1552,10 @@ end
 --------------------------------------------------------------------
 onWindowClose = function(silent)
 	selectedSlot, pickedUid = nil, nil
+	sellMode = false
+	table.clear(sellSelected)
+	sellFocusUid = nil
+	sellAllOverlay.Visible = false
 	if picker then
 		local activePicker = picker
 		picker = nil
@@ -1003,19 +1581,25 @@ UI.onOpen("Equipe", function(slot)
 	if UI.inBattle() then
 		return
 	end
-	if win.IsOpen() and slot == nil and not picker then
+	local wantSell = slot == "Sell"
+	if win.IsOpen() and slot == nil and not picker and not sellMode then
 		win.Close()
 		return
 	end
 	picker = nil
 	pickerUid = nil
 	pickerBusy = false
-	applyHeader("EQUIPE", "blue", "team")
+	sellMode = wantSell
+	table.clear(sellSelected)
+	sellFocusUid = nil
+	sellAllOverlay.Visible = false
 	pickedUid = nil
 	inspectMode = false
 	updateInspectBtn()
+	updateSellModeBtn()
+	syncHeaderForMode()
 	selectedSlot = if typeof(slot) == "number" and slot >= 1 and slot <= MAX then slot else nil
-	setMessage(if selectedSlot then "Escolha um personagem da cole\u{e7}\u{e3}o." else "")
+	setMessage(if wantSell then "Selecione personagens para vender." elseif selectedSlot then "Escolha um personagem da cole\u{e7}\u{e3}o." else "")
 	if not win.IsOpen() then
 		win.Open()
 	end
@@ -1035,13 +1619,18 @@ UI.onPickCharacter(function(opts)
 	picker = opts
 	pickerUid = if typeof(opts.SelectedUid) == "string" and profile.Collection[opts.SelectedUid] then opts.SelectedUid else nil
 	pickerBusy = false
+	sellMode = false
+	table.clear(sellSelected)
+	sellFocusUid = nil
+	sellAllOverlay.Visible = false
 	selectedSlot, pickedUid = nil, nil
 	inspectMode = false
 	updateInspectBtn()
+	updateSellModeBtn()
 	if searchBox and searchBox.Get() ~= "" then
 		searchBox.Clear()
 	end
-	applyHeader(opts.Title or "ESCOLHER PERSONAGEM", opts.HeaderColor or "teal", opts.Icon or "team")
+	applyHeader(opts.Title or "ESCOLHER PERSONAGEM", opts.HeaderColor or "teal", opts.Icon or "team", nil)
 	setMessage("")
 	grid.CanvasPosition = Vector2.zero
 	if not win.IsOpen() then

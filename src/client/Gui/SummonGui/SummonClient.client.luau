@@ -86,7 +86,7 @@ gui.DisplayOrder = 9
 local bannerHud: Frame
 local nameplateConn: RBXScriptConnection? = nil
 local currentTab = "Portal"
-local refreshMain, refreshAlbum, refreshDupes, releaseAllAlbumCards, refreshSlotNameplates, startNameplateSync
+local refreshMain, refreshAlbum, refreshDupes, releaseAllAlbumCards, releaseAllDupeCards, refreshSlotNameplates, startNameplateSync
 
 local function stopNameplateSync()
 	if nameplateConn then
@@ -131,6 +131,9 @@ local win = UI.window(canvas, {
 		stopNameplateSync()
 		if releaseAllAlbumCards then
 			releaseAllAlbumCards()
+		end
+		if releaseAllDupeCards then
+			releaseAllDupeCards()
 		end
 		if bannerHud then
 			bannerHud.Visible = false
@@ -183,6 +186,9 @@ selectTab = UI.tabs(body, {
 	end
 	if id ~= "Album" and releaseAllAlbumCards then
 		releaseAllAlbumCards()
+	end
+	if id ~= "Dupes" and releaseAllDupeCards then
+		releaseAllDupeCards()
 	end
 	syncPortalStageMode()
 	refreshMain()
@@ -1361,7 +1367,7 @@ local rarityIconL = UI.icon(rarityBannerFace, "star", { Name = "IconL", Size = U
 local rarityIconR = UI.icon(rarityBannerFace, "star", { Name = "IconR", Size = UDim2.fromScale(0.12, 0.78), Position = UDim2.fromScale(0.95, 0.5), AnchorPoint = Vector2.new(1, 0.5), AspectAxis = Enum.DominantAxis.Height, ZIndex = 47 })
 local rarityBannerLabel = UI.text(rarityBannerFace, "", { Name = "Text", Size = UDim2.fromScale(0.68, 0.78), Position = UDim2.fromScale(0.16, 0.11), Role = "Heading", ZIndex = 47 })
 
-local nameBanner = UI.frame(showcase, { Name = "NameBanner", Size = UDim2.fromScale(0.68, 0.22), Position = UDim2.fromScale(0.5, 0.84), AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, ZIndex = 46 })
+local nameBanner = UI.frame(showcase, { Name = "NameBanner", Size = UDim2.fromScale(0.68, 0.17), Position = UDim2.fromScale(0.5, 0.76), AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, ZIndex = 46 })
 local heroNameLabel = UI.text(nameBanner, "", { Name = "HeroName", Size = UDim2.fromScale(1, 0.44), Position = UDim2.fromScale(0, 0), Role = "Title", Color = "onDark", ZIndex = 47 })
 local heroSubLabel = UI.text(nameBanner, "", { Name = "HeroMeta", Size = UDim2.fromScale(1, 0.28), Position = UDim2.fromScale(0, 0.46), Role = "Body", Color = "gold", ZIndex = 47 })
 local heroTagsLabel = UI.text(nameBanner, "", { Name = "HeroTags", Size = UDim2.fromScale(1, 0.22), Position = UDim2.fromScale(0, 0.76), Role = "Small", Color = "inkSoft", ZIndex = 47 })
@@ -1377,6 +1383,7 @@ showFlash.ZIndex = 48
 showFlash.Parent = showcase
 
 local skipFlag = false
+local exitShowcaseFlag = false
 local skipBtn = UI.button(showcase, {
 	Name = "SkipShowcase",
 	Text = "PULAR",
@@ -1391,6 +1398,23 @@ local skipBtn = UI.button(showcase, {
 	Visible = false,
 	OnClick = function()
 		skipFlag = true
+	end,
+})
+local exitShowcaseBtn = UI.button(showcase, {
+	Name = "ExitShowcase",
+	Text = "CONTINUAR",
+	Icon = "tick",
+	Layout = "row",
+	Color = "green",
+	Size = UDim2.fromScale(0.24, 0.085),
+	Position = UDim2.fromScale(0.5, 0.945),
+	AnchorPoint = Vector2.new(0.5, 1),
+	MaxSize = Vector2.new(240, 52),
+	Role = "Body",
+	ZIndex = 50,
+	Visible = false,
+	OnClick = function()
+		exitShowcaseFlag = true
 	end,
 })
 
@@ -1503,6 +1527,7 @@ local function playShowcase(results)
 	local def = Characters.Get(hero.CharacterId)
 
 	skipFlag = false
+	exitShowcaseFlag = false
 	setWorldHudHidden(true)
 	showcase.Visible = true
 	-- Fundo 100% transparente para exibir a Camara de Invocacao 3D ao vivo no espaco!
@@ -1515,12 +1540,13 @@ local function playShowcase(results)
 	rarityBanner.Visible = false
 	nameBanner.Visible = false
 	skipBtn.Visible = false
+	exitShowcaseBtn.Visible = false
 	UI.clear(showView)
 	UI.clear(fxLayer)
 
 	triggerWorldPortalBeam(hero.Rarity, shiny)
 	task.delay(0.24, function()
-		if showcase.Visible and not skipFlag then
+		if showcase.Visible and not skipFlag and not exitShowcaseBtn.Visible then
 			skipBtn.Visible = true
 		end
 	end)
@@ -1531,18 +1557,22 @@ local function playShowcase(results)
 		IsSkipRequested = function()
 			return skipFlag
 		end,
+		WaitForExit = function()
+			return exitShowcaseFlag
+		end,
 		OnRevealMoment = function()
 			if skipFlag or not showcase.Visible then
 				return
 			end
-			skipBtn.Visible = true
+			skipBtn.Visible = false
+			exitShowcaseBtn.Visible = true
 
 			showFlash.BackgroundColor3 = if hero.Rarity == "Secreto"
 				then Color3.fromRGB(228, 18, 42)
-				elseif shiny then Color3.fromRGB(255, 250, 200)
-				else fxCol:Lerp(Color3.new(1, 1, 1), 0.38)
-			showFlash.BackgroundTransparency = if hero.Rarity == "Secreto" then 0.08 else 0.22
-			TweenService:Create(showFlash, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				elseif shiny then Color3.fromRGB(255, 246, 200)
+				else fxCol:Lerp(Color3.new(1, 1, 1), 0.25)
+			showFlash.BackgroundTransparency = if hero.Rarity == "Secreto" then 0.42 else 0.52
+			TweenService:Create(showFlash, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 				BackgroundTransparency = 1,
 			}):Play()
 
@@ -2019,7 +2049,16 @@ local dupPage = page("Dupes")
 UI.text(dupPage, string.format("%d c\u{f3}pias iguais viram +1 estrela (at\u{e9} %d, +%d%% de atributos cada). C\u{f3}pias no time n\u{e3}o s\u{e3}o usadas.", Summon.Stars.CopiesPerStar, Summon.Stars.Max, Summon.Stars.BonusPerStar * 100), { Name = "Help", Size = UDim2.fromScale(1, 0.08), Position = UDim2.fromScale(0, 0), Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.4 })
 local dupList = UI.scroll(dupPage, { Name = "List", Size = UDim2.fromScale(1, 0.90), Position = UDim2.fromScale(0, 0.10), Gap = 0.028, Flat = true })
 
+local dupeCards = {}
+releaseAllDupeCards = function()
+	for _, c in ipairs(dupeCards) do
+		c.Clear()
+	end
+	table.clear(dupeCards)
+end
+
 refreshDupes = function()
+	releaseAllDupeCards()
 	if not profile then
 		UI.clear(dupList)
 		return
@@ -2028,11 +2067,15 @@ refreshDupes = function()
 	for uid, m in pairs(profile.Collection) do
 		local g = groups[m.CharacterId]
 		if not g then
-			g = { Count = 0, Stars = 0, InTeam = 0 }
+			g = { Count = 0, Stars = 0, InTeam = 0, SampleUid = uid, Sample = m }
 			groups[m.CharacterId] = g
 		end
 		g.Count += 1
-		g.Stars = math.max(g.Stars, m.Stars or 0)
+		if (m.Stars or 0) > g.Stars then
+			g.Stars = m.Stars or 0
+			g.SampleUid = uid
+			g.Sample = m
+		end
 		if table.find(profile.Team, uid) then
 			g.InTeam += 1
 		end
@@ -2060,9 +2103,24 @@ refreshDupes = function()
 				accent.Parent = face
 				UI.corner(accent, 0.5)
 
-				UI.text(face, string.format("%s  x%d", def.Name, g.Count), { Name = "Name", Size = UDim2.fromScale(0.28, 0.44), Position = UDim2.fromScale(0.04, 0.10), Role = "Body", AlignX = Enum.TextXAlignment.Left })
+				-- Retrato 3D do personagem na aba Repetidos
+				local thumb = TeamCards.new(face, {
+					Name = "Portrait",
+					CompactPortrait = true,
+					Size = UDim2.fromScale(0.088, 0.84),
+					Position = UDim2.fromScale(0.024, 0.08),
+					Aspect = 1,
+					AspectAxis = Enum.DominantAxis.Height,
+					ZIndex = 4,
+				})
+				thumb.Root.Active = false
+				thumb.Root.Selectable = false
+				thumb.Set(g.SampleUid or ("dupe_" .. id), g.Sample)
+				table.insert(dupeCards, thumb)
+
+				UI.text(face, string.format("%s  x%d", def.Name, g.Count), { Name = "Name", Size = UDim2.fromScale(0.24, 0.44), Position = UDim2.fromScale(0.125, 0.10), Role = "Body", AlignX = Enum.TextXAlignment.Left })
 				if g.Stars > 0 then
-					local starsRow = UI.frame(face, { Name = "StarsRow", Size = UDim2.fromScale(0.16, 0.36), Position = UDim2.fromScale(0.325, 0.14) })
+					local starsRow = UI.frame(face, { Name = "StarsRow", Size = UDim2.fromScale(0.125, 0.36), Position = UDim2.fromScale(0.37, 0.14) })
 					for sIdx = 1, math.min(5, g.Stars) do
 						UI.icon(starsRow, "star", {
 							Name = "S" .. sIdx,
@@ -2072,7 +2130,7 @@ refreshDupes = function()
 						})
 					end
 				end
-				UI.text(face, string.format("%s \u{b7} %d no time", Summon.RarityName[def.Rarity], g.InTeam), { Name = "Info", Size = UDim2.fromScale(0.44, 0.30), Position = UDim2.fromScale(0.04, 0.58), Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.4 })
+				UI.text(face, string.format("%s \u{b7} %d no time", Summon.RarityName[def.Rarity], g.InTeam), { Name = "Info", Size = UDim2.fromScale(0.36, 0.30), Position = UDim2.fromScale(0.125, 0.58), Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.4 })
 				local canFuse = g.Count >= Summon.Stars.CopiesPerStar
 				local canSell = g.Count >= 2
 				UI.button(face, {
@@ -2232,6 +2290,9 @@ UI.onBattle(function(inBattle)
 		stopNameplateSync()
 		if releaseAllAlbumCards then
 			releaseAllAlbumCards()
+		end
+		if releaseAllDupeCards then
+			releaseAllDupeCards()
 		end
 		showcase.Visible = false
 		SummonChamber.Close()

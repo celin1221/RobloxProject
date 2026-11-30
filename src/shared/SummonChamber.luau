@@ -131,6 +131,7 @@ export type PlayOptions = {
 	Hero: { [string]: any },
 	Results: { { [string]: any } }?,
 	IsSkipRequested: (() -> boolean)?,
+	WaitForExit: (() -> boolean)?,
 	OnRevealMoment: (() -> ())?,
 	EditModelProvider: ((string) -> Model?)?,
 	SnapshotTargetTime: number?,
@@ -519,14 +520,24 @@ local function spawnRevealedHeroOnAltar(
 	local finalName = "SummonedHero_" .. tostring(hero.CharacterId or "Hero")
 	model.Name = if preStageHidden then ("_PrestageHero_" .. tostring(hero.CharacterId or "Hero")) else finalName
 
+	local isLiveRuntime = RunService:IsRunning() and RunService:IsClient()
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	local useLiveIdle = isLiveRuntime and hrp ~= nil and hrp:IsA("BasePart") and hum ~= nil
+
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
-			d.Anchored = true
+			d.Anchored = if useLiveIdle then (d == hrp) else true
 			d.CanCollide = false
 			d.CanQuery = false
 			d.CanTouch = false
 		elseif d:IsA("Humanoid") then
 			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+			d.AutoRotate = false
+			pcall(function()
+				d:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+				d:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+			end)
 		end
 	end
 
@@ -587,8 +598,35 @@ local function spawnRevealedHeroOnAltar(
 		end
 	end
 
+	local liveIdleTrack: AnimationTrack? = nil
+	if useLiveIdle and hum then
+		pcall(function()
+			local animator = hum:FindFirstChildOfClass("Animator")
+			if not animator then
+				animator = Instance.new("Animator")
+				animator.Parent = hum
+			end
+			local animFolder = model:FindFirstChild("Animations")
+			local idleAnim = animFolder and animFolder:FindFirstChild("Idle")
+			local animObj: Animation
+			if idleAnim and idleAnim:IsA("Animation") and idleAnim.AnimationId ~= "" then
+				animObj = idleAnim
+			else
+				animObj = Instance.new("Animation")
+				animObj.Name = "_ChamberIdle"
+				animObj.AnimationId = "rbxassetid://95978454415689"
+				animObj.Parent = model
+			end
+			local track = animator:LoadAnimation(animObj)
+			track.Looped = true
+			track.Priority = Enum.AnimationPriority.Idle
+			track:Play(0.15)
+			liveIdleTrack = track
+		end)
+	end
+
 	local function stepPose(t: number)
-		if not model.Parent then
+		if not model.Parent or liveIdleTrack ~= nil then
 			return
 		end
 		local breath = math.sin(t * 2.3)
@@ -1942,7 +1980,8 @@ function SummonChamber.Play(opts: PlayOptions)
 	playChamberSfx(SFX_IDS.Shimmer, 0.45, 1.10)
 
 	local function stepChamber(dt: number)
-		local stepDt = math.clamp(dt, 0.0001, 0.25)
+		local speedMult = if opts.SnapshotTargetTime ~= nil then 1.0 else 0.65
+		local stepDt = math.clamp(dt, 0.0001, 0.25) * speedMult
 		elapsed += stepDt
 		trauma = math.max(0, trauma - stepDt * 1.45)
 
@@ -2393,10 +2432,15 @@ function SummonChamber.Play(opts: PlayOptions)
 					playChamberSfx(SFX_IDS.CrystalBurst, 0.74, if rarity == "Raro" then 1.08 else 1.0)
 				end
 
-				-- Suaviza o brilho de baixo para valorizar as cores/textura do personagem 3D sem estourar brancos no Level21!
-				scene.AltarLight.Brightness = if rarity == "Secreto" then 2.2 else 1.45
-				scene.MoonLight.Brightness = 1.15
-				chamberBloom.Intensity = 0.20
+				-- Equilibra a iluminacao final para destacar o personagem 3D sem estourar brancos nem ofuscar!
+				scene.AltarLight.Brightness = if rarity == "Secreto" then 1.05 else 0.72
+				scene.AltarLight.Range = 20
+				scene.MoonLight.Brightness = 0.65
+				scene.OuterCircleGui.Brightness = 1.25
+				scene.InnerCircleGui.Brightness = 1.35
+				chamberBloom.Intensity = 0.10
+				chamberBloom.Threshold = 2.85
+				Lighting.ExposureCompensation = -0.06
 
 				-- Move instantaneamente o personagem ja pre-carregado na GPU para o centro do Circulo Magico (0.00s pop-in)!
 				if revealPreStagedNow then
@@ -2405,12 +2449,12 @@ function SummonChamber.Play(opts: PlayOptions)
 					revealedHeroModel, stepRevealedPose = spawnRevealedHeroOnAltar(root, hero, floorTopY, opts.EditModelProvider, false)
 				end
 
-				-- Luz frontal equilibrada para destacar o rosto e a malha 3D com nitidez maxima sem superexposicao!
+				-- Luz frontal suave e equilibrada para destacar o rosto e a malha 3D sem superexposicao
 				local keyCarrier = makeCarrier(root, CFrame.new(ORIGIN + Vector3.new(2.8, 5.8, 8.5)), "HeroKeyLight")
 				local keyLight = Instance.new("PointLight")
-				keyLight.Color = Color3.fromRGB(255, 250, 244)
-				keyLight.Brightness = 0.85
-				keyLight.Range = 24
+				keyLight.Color = Color3.fromRGB(246, 244, 240)
+				keyLight.Brightness = 0.55
+				keyLight.Range = 22
 				keyLight.Shadows = false
 				keyLight.Parent = keyCarrier
 
@@ -2532,11 +2576,18 @@ function SummonChamber.Play(opts: PlayOptions)
 
 	stepChamber(0.016)
 
-	while elapsed < TOTAL_DURATION do
+	while true do
 		if opts.IsSkipRequested and opts.IsSkipRequested() then
 			break
 		end
 		if not root.Parent then
+			break
+		end
+		if opts.WaitForExit then
+			if firedReveal and opts.WaitForExit() then
+				break
+			end
+		elseif elapsed >= TOTAL_DURATION then
 			break
 		end
 		task.wait()
