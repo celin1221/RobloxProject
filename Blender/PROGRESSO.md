@@ -1793,3 +1793,27 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - `python scripts/sync_studio.py status` (`119/119 scripts 100% in sync`) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24`).
 - Verificação ao vivo no Play Mode (`Desktop` e `Mobile 667x375`): `Lighting(14.2/2.35)`, 46 botões verificados com `0` `UIScale` no `holder`, `Equipe` Modo Vender (cabeçalho vermelho + `SellModeBar` + `EquipeSellAllModal`), retratos 3D na aba `Repetidos`, botão `ExitShowcase` no centro inferior sem colidir com `NameBanner`, **`0` sobreposições** e **`0` erros/avisos no Console**.
 - Place salvo no Roblox Studio (`TeamCreate`).
+
+
+## Revisão Geral da Raid Global 4x1: Seletor 3D Unificado, Aviso de Recompensa, Câmera Cinematográfica Sem Inclinação, Indicador de Turno e Timer de 30s (30/11/2026)
+
+**Feito**
+- **1. Correção do Bug de Seleção de Lutador na 2ª Entrada + Seletor 3D Unificado (`src/client/Gui/RaidGui/RaidClient.client.luau`):**
+  - Removido o antigo `FighterPicker` (que gerava caixa amarela vazia por usar chave de cor inválida `"onLight"` e espremia os botões).
+  - Substituído pelo card `SelectedFighterBox` com retrato 3D (`TeamCards.new(..., { CompactPortrait = true })`), nome/nível/classe e botão **`TROCAR`** (`ChangeFighterBtn`) integrado ao seletor unificado **`UI.pickCharacter`** da HUD de `Equipe` (`ReturnTo = "RaidLobby"`), permitindo escolher qualquer personagem da coleção com avatares 3D e retornar ao lobby automaticamente.
+- **2. Aviso de Alta Visibilidade de "Recompensa Já Resgatada" (`RaidClient.client.luau`):**
+  - Quando `globalStatus.Claimed == true`, o painel `RewardsBox` muda para fundo **vermelho com borda dourada grossa**, título `"AVISO: RECOMPENSA DESTA HORA JA RESGATADA!"` e explicação explícita de que não haverá Gold, XP, Minérios nem Captura até a próxima hora (além da mensagem em vermelho destacado no rodapé do lobby).
+- **3. Correção da Câmera Caindo/Girando + Jogo de Câmera Dinâmico (`RaidClient.client.luau`):**
+  - Substituído o `CFrame` estático por controlador dedicado em `RunService.RenderStepped` usando `CFrame.lookAt(finalPos, finalLook, Vector3.yAxis)` — garante **0,0° de inclinação/roll acumulado** ao longo de todo o combate, mesmo com tremores de impacto (`VfxController`).
+  - Adicionados cortes suaves de câmera durante o turno: **Plano Aberto** (`TurnPrompt`), **Over-the-Shoulder no Aliado** (`Move` de aliado), **Plano Heroico do Boss** (`Move` do Boss, `ShieldUp`, `ShieldBreak`, `PhasePulse`) e kick de impacto com decaimento limpo.
+- **4. Indicador Claro de Quando Clicar no Ataque (`TurnPhaseBanner` em `RaidClient.client.luau`):**
+  - Adicionada faixa `TurnPhaseBanner` logo acima da grade `MovesGrid` (e `RaidLog` alinhado acima de `AllyGrid`), indicando claramente os 5 estados do turno: **`SUA VEZ! CLIQUE EM UM GOLPE (Xs)`** (verde + borda dourada), **`GOLPE ESCOLHIDO! AGUARDANDO ALIADOS (Xs)`** (azul), **`EXECUTANDO ATAQUES DO TURNO...`** (roxo ao receber `TurnResolving`), **`DESMAIADO - VOLTA EM XT`** (dourado) e **`SEM VIDAS (0/2)`** (vermelho).
+- **5. Timer de 30s + Resolução Simultânea + Golpe Aleatório por Timeout (`src/shared/Data/Raids.luau`, `src/server/World/RaidService.luau`, `scripts/sync_studio.py`):**
+  - `Raids.TurnTimer` aumentado de `20s` para **`30s`**.
+  - Os ataques só disparam após todos os jogadores vivos confirmarem ou ao expirar os 30s; jogadores vivos que não escolherem a tempo recebem automaticamente um **golpe válido aleatório** (`Pp > 0`) no servidor.
+  - Servidor envia `TurnResolving` antes da sequência de eventos (`BattleEvent`) e ritmo `eventPaceDelay` calibrado para acompanhar os cortes dinâmicos de câmera.
+
+**Testado (Play Mode ao vivo + Suíte GDD)**
+- `python scripts/sync_studio.py status` (`119/119 scripts 100% in sync`) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24` com `Test 19` validando `TurnTimer == 30`).
+- Verificação ao vivo no Play Mode: `SelectedFighterBox=true`, `ChangeFighterBtn=true`, `OldPickerGone=true`, `TurnPhaseBanner=true`, **`0` sobreposições** entre `RaidLog`, `TurnPhaseBanner`, `AllyGrid` e `MovesGrid`, e **`0` erros no Console**.
+- Place salvo no Roblox Studio na **versão 397** (`TeamCreate`).

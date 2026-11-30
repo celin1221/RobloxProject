@@ -21,7 +21,7 @@ Raids.AnnounceLeadSeconds = 120 -- banner de contagem regressiva quando faltar <
 -- Regras de combate cooperativo 4x1
 Raids.MaxPlayers = 4
 Raids.MaxTurns = 10
-Raids.TurnTimer = 20 -- segundos por turno
+Raids.TurnTimer = 30 -- segundos por turno (se nao escolher, usa golpe aleatorio)
 Raids.LobbyCountdown = 30 -- segundos de espera no lobby antes de iniciar sozinho
 Raids.CaptureWindowSeconds = 40 -- tempo maximo na tela de captura pos-raid antes de voltar a praca
 Raids.PlayerLives = 2 -- vidas individuais por jogador humano (2/2 -> 1/2 -> 0/2)

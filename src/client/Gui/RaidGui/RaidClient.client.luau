@@ -71,16 +71,154 @@ local function tierColor(stars: number): Color3
 	return if stars == 6 then t.AccentColor else t.Color
 end
 
+local camLoopConn: RBXScriptConnection? = nil
+local camGoalPos: Vector3? = nil
+local camGoalLook: Vector3? = nil
+local camGoalFov = 54
+local camCurPos: Vector3? = nil
+local camCurLook: Vector3? = nil
+local camCurFov = 54
+local camKick = 0
+local camSwayT = 0
+
+local function stopRaidCameraLoop()
+	if camLoopConn then
+		camLoopConn:Disconnect()
+		camLoopConn = nil
+	end
+	camGoalPos = nil
+	camGoalLook = nil
+	camCurPos = nil
+	camCurLook = nil
+	camKick = 0
+end
+
+local function modelCenter(m: Model?): Vector3?
+	if not m or not m.Parent then
+		return nil
+	end
+	local hrp = m:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		return hrp.Position
+	end
+	local ok, cf = pcall(function()
+		return m:GetBoundingBox()
+	end)
+	return if ok and cf then cf.Position else nil
+end
+
+local function setCameraTarget(pos: Vector3, look: Vector3, fov: number?, snap: boolean?)
+	camGoalPos = pos
+	camGoalLook = look
+	camGoalFov = fov or 54
+	if snap or not camCurPos or not camCurLook then
+		camCurPos = pos
+		camCurLook = look
+		camCurFov = camGoalFov
+	end
+end
+
+local function setCameraOverview(snap: boolean?)
+	if not activeRaid or not activeRaid.BaseCamPos or not activeRaid.BaseCamLook then
+		return
+	end
+	setCameraTarget(activeRaid.BaseCamPos, activeRaid.BaseCamLook, 54, snap)
+end
+
+local function setCameraAllyShot(slotIdx: number?)
+	if not activeRaid then
+		return
+	end
+	local bossPos = modelCenter(activeRaid.BossModel)
+	local allyModel = slotIdx and activeRaid.AllyModels and activeRaid.AllyModels["Slot" .. tostring(slotIdx)]
+	local allyPos = modelCenter(allyModel)
+	if not bossPos or not allyPos then
+		setCameraOverview(false)
+		return
+	end
+	local flat = Vector3.new(bossPos.X - allyPos.X, 0, bossPos.Z - allyPos.Z)
+	if flat.Magnitude < 0.5 then
+		setCameraOverview(false)
+		return
+	end
+	local dir = flat.Unit
+	local sideSign = if (slotIdx or 1) % 2 == 0 then 1 else -1
+	local right = Vector3.new(-dir.Z, 0, dir.X) * sideSign
+	local pos = allyPos - dir * 8.5 + right * 5.2 + Vector3.new(0, 4.4, 0)
+	local look = bossPos:Lerp(allyPos, 0.22) + Vector3.new(0, 2.8, 0)
+	setCameraTarget(pos, look, 48, false)
+end
+
+local function setCameraBossShot()
+	if not activeRaid then
+		return
+	end
+	local bossPos = modelCenter(activeRaid.BossModel)
+	if not bossPos or not activeRaid.BaseCamPos then
+		setCameraOverview(false)
+		return
+	end
+	local toBase = Vector3.new(activeRaid.BaseCamPos.X - bossPos.X, 0, activeRaid.BaseCamPos.Z - bossPos.Z)
+	local dir = if toBase.Magnitude > 0.5 then toBase.Unit else Vector3.new(0, 0, 1)
+	local right = Vector3.new(-dir.Z, 0, dir.X)
+	local pos = bossPos + dir * 18.5 + right * 4.5 + Vector3.new(0, 4.0, 0)
+	local look = bossPos + Vector3.new(0, 4.2, 0)
+	setCameraTarget(pos, look, 50, false)
+end
+
+local function startRaidCameraLoop(baseCF: CFrame)
+	stopRaidCameraLoop()
+	local basePos = baseCF.Position
+	local bossPos = activeRaid and modelCenter(activeRaid.BossModel)
+	local baseLook = if bossPos then (bossPos + Vector3.new(0, 2.6, 0)) else (basePos + baseCF.LookVector * 30)
+	if activeRaid then
+		activeRaid.BaseCamPos = basePos
+		activeRaid.BaseCamLook = baseLook
+	end
+	setCameraTarget(basePos, baseLook, 54, true)
+	camSwayT = 0
+	camLoopConn = RunService.RenderStepped:Connect(function(dt: number)
+		local cam = workspace.CurrentCamera
+		if not cam or not activeRaid or not camGoalPos or not camGoalLook then
+			return
+		end
+		camSwayT += dt
+		local alpha = 1 - math.exp(-math.clamp(dt, 0, 0.1) * 6.5)
+		camCurPos = (camCurPos or camGoalPos):Lerp(camGoalPos, alpha)
+		camCurLook = (camCurLook or camGoalLook):Lerp(camGoalLook, alpha)
+		camCurFov += (camGoalFov - camCurFov) * alpha
+
+		-- Respiracao horizontal leve (0 graus de roll acumulado!) + kick de impacto decaindo a zero
+		local swayX = math.sin(camSwayT * 0.55) * 0.45
+		local swayY = math.cos(camSwayT * 0.40) * 0.18
+		local kickVec = Vector3.zero
+		if camKick > 0.01 then
+			kickVec = Vector3.new(
+				(math.noise(camSwayT * 45, 1.3, 0)) * camKick,
+				(math.noise(camSwayT * 45, 7.1, 0)) * camKick * 0.75,
+				0
+			)
+			camKick = math.max(0, camKick - dt * 2.8)
+		end
+
+		local finalPos = (camCurPos :: Vector3) + Vector3.new(swayX, swayY, 0) + kickVec
+		local finalLook = (camCurLook :: Vector3) + kickVec * 0.35
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.FieldOfView = camCurFov
+		-- Up-vector sempre Vector3.yAxis: garante 0.0 graus de inclinacao/queda da tela ao longo dos turnos!
+		cam.CFrame = CFrame.lookAt(finalPos, finalLook, Vector3.yAxis)
+	end)
+end
+
 local function setBattleCamera(cf: CFrame?)
 	local cam = workspace.CurrentCamera
 	if not cam then
 		return
 	end
 	if cf then
-		cam.CameraType = Enum.CameraType.Scriptable
-		cam.FieldOfView = 54
-		cam.CFrame = cf
+		startRaidCameraLoop(cf)
 	else
+		stopRaidCameraLoop()
 		cam.CameraType = Enum.CameraType.Custom
 		cam.FieldOfView = 70
 	end
@@ -211,6 +349,7 @@ local rewardBox, rewardFace = UI.panel(leftFace, {
 	Color = "slot",
 	Corner = T.Corner.Card,
 })
+local rewardBoxStroke = UI.stroke(rewardFace, T.Palette.blue, 1.0)
 local rewardTitleLbl = UI.text(rewardFace, "RECOMPENSAS (+25% GOLD/XP PARA MVP)", {
 	Name = "Title",
 	Size = UDim2.fromScale(0.94, 0.30),
@@ -226,6 +365,7 @@ local rewardBodyLbl = UI.text(rewardFace, "", {
 	Role = "Small",
 	Color = "onDark",
 	AlignX = Enum.TextXAlignment.Left,
+	Wrap = true,
 })
 
 local sealBox, sealFace = UI.panel(leftFace, {
@@ -261,7 +401,7 @@ local lobbyStatusLbl = UI.text(rightFace, "FENDA ABERTA", {
 	Color = "gold",
 	AlignX = Enum.TextXAlignment.Left,
 })
-local lobbyRuleLbl = UI.text(rightFace, "1 personagem por jogador | 2 vidas (volta em 2 turnos) | 10 turnos | Timer 20s", {
+local lobbyRuleLbl = UI.text(rightFace, "1 personagem por jogador | 2 vidas (volta em 2 turnos) | 10 turnos | Timer 30s", {
 	Name = "Rules",
 	Size = UDim2.fromScale(0.94, 0.06),
 	Position = UDim2.fromScale(0.03, 0.10),
@@ -314,7 +454,7 @@ for i = 1, 4 do
 	lobbySlotCards[i] = { Card = card, Face = face, Owner = title, Fighter = fighter, Sub = sub }
 end
 
--- Seletor rapido de 1 personagem (Scroll horizontal/vertical compacto)
+-- Lutador escolhido para esta Raid (avatar 3D + botao TROCAR usando o HUD unificado da Equipe!)
 local pickerTitle = UI.text(rightFace, "SEU LUTADOR PARA ESTA RAID:", {
 	Name = "PickerTitle",
 	Size = UDim2.fromScale(0.94, 0.055),
@@ -324,15 +464,66 @@ local pickerTitle = UI.text(rightFace, "SEU LUTADOR PARA ESTA RAID:", {
 	AlignX = Enum.TextXAlignment.Left,
 	Visible = false,
 })
-local pickerScroll = UI.scroll(rightFace, {
-	Name = "FighterPicker",
-	Size = UDim2.fromScale(0.94, 0.165),
+local selectedFighterBox, selFighterFace = UI.panel(rightFace, {
+	Name = "SelectedFighterBox",
+	Size = UDim2.fromScale(0.94, 0.18),
 	Position = UDim2.fromScale(0.03, 0.68),
-	Columns = 3,
-	CellAspect = 2.4,
+	Color = "slot",
+	Corner = T.Corner.Card,
+	Shadow = false,
+	StrokeColor = T.Palette.gold,
+	StrokeMult = 1.0,
 	Visible = false,
 })
-local lastPickerKey = ""
+local selectedFighterCard = TeamCards.new(selFighterFace, {
+	Name = "Portrait",
+	CompactPortrait = true,
+	Size = UDim2.fromScale(0.16, 0.86),
+	Position = UDim2.fromScale(0.02, 0.07),
+	Aspect = 1,
+	AspectAxis = Enum.DominantAxis.Height,
+	ZIndex = 4,
+})
+selectedFighterCard.Root.Active = false
+selectedFighterCard.Root.Selectable = false
+local selFighterNameLbl = UI.text(selFighterFace, "Escolha seu lutador", {
+	Name = "Name",
+	Size = UDim2.fromScale(0.43, 0.44),
+	Position = UDim2.fromScale(0.20, 0.08),
+	Role = "Body",
+	Color = "onDark",
+	AlignX = Enum.TextXAlignment.Left,
+	ZIndex = 4,
+})
+local selFighterMetaLbl = UI.text(selFighterFace, "Toque em TROCAR para escolher na Equipe 3D", {
+	Name = "Meta",
+	Size = UDim2.fromScale(0.43, 0.38),
+	Position = UDim2.fromScale(0.20, 0.54),
+	Role = "Small",
+	Color = "inkSoft",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.4,
+	ZIndex = 4,
+})
+local changeFighterBtn = UI.button(selFighterFace, {
+	Name = "ChangeFighterBtn",
+	Text = "TROCAR",
+	Icon = "team",
+	Layout = "row",
+	Color = "blue",
+	Size = UDim2.fromScale(0.33, 0.76),
+	Position = UDim2.fromScale(0.98, 0.5),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Corner = 0.26,
+	Role = "Small",
+	ZIndex = 5,
+})
+local cfMin = changeFighterBtn:FindFirstChildOfClass("UISizeConstraint")
+if cfMin then
+	cfMin.MinSize = Vector2.new(90, 34)
+end
+local lastSelectedFighterKey = ""
+local currentLobbyMyUid: string? = nil
 
 local lobbyMsgLbl = UI.text(rightFace, "", {
 	Name = "Message",
@@ -441,9 +632,9 @@ local function layoutLobbyRight()
 	pickerTitle.Size = UDim2.fromOffset(innerW, pTitleH)
 	y += pTitleH + 2
 
-	local pickH = math.max(36, msgY - y - gap)
-	pickerScroll.Position = UDim2.fromOffset(padX, y)
-	pickerScroll.Size = UDim2.fromOffset(innerW, pickH)
+	local pickH = math.max(44, msgY - y - gap)
+	selectedFighterBox.Position = UDim2.fromOffset(padX, y)
+	selectedFighterBox.Size = UDim2.fromOffset(innerW, pickH)
 end
 rightFace:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutLobbyRight)
 task.defer(layoutLobbyRight)
@@ -536,15 +727,15 @@ for i = 1, 7 do
 	shieldSegments[i] = seg
 end
 
--- Log narrativo centralizado acima dos controles inferiores
+-- Log narrativo alinhado acima dos 4 Aliados (coluna esquerda)
 local logHolder, logFace = UI.panel(battleRoot, {
 	Name = "RaidLog",
-	Size = UDim2.fromScale(0.56, 0.068),
-	Position = UDim2.fromScale(0.5, 0.635),
-	AnchorPoint = Vector2.new(0.5, 0),
+	Size = UDim2.fromScale(0.46, 0.064),
+	Position = UDim2.fromScale(0.02, 0.72),
+	AnchorPoint = Vector2.new(0, 1),
 	Color = "panel",
 	Corner = T.Corner.Pill,
-	MaxSize = Vector2.new(720, 46),
+	MaxSize = Vector2.new(560, 42),
 })
 local logText = UI.text(logFace, "A Raid come\u{e7}ou! Escolha seu golpe.", {
 	Name = "Text",
@@ -552,6 +743,36 @@ local logText = UI.text(logFace, "A Raid come\u{e7}ou! Escolha seu golpe.", {
 	Position = UDim2.fromScale(0.03, 0.10),
 	Role = "Small",
 	Color = "onDark",
+})
+
+-- Banner claro de status do turno alinhado acima dos 4 Golpes (coluna direita)
+local turnPhaseHolder, turnPhaseFace = UI.panel(battleRoot, {
+	Name = "TurnPhaseBanner",
+	Size = UDim2.fromScale(0.47, 0.064),
+	Position = UDim2.fromScale(0.98, 0.72),
+	AnchorPoint = Vector2.new(1, 1),
+	Color = "green",
+	Corner = T.Corner.Pill,
+	MaxSize = Vector2.new(580, 42),
+})
+local turnPhaseStroke = UI.stroke(turnPhaseFace, T.Palette.gold, 1.4)
+local turnPhaseIcon = UI.icon(turnPhaseFace, "sword", {
+	Name = "Icon",
+	Size = UDim2.fromScale(0.08, 0.72),
+	Position = UDim2.fromScale(0.03, 0.5),
+	AnchorPoint = Vector2.new(0, 0.5),
+	AspectAxis = Enum.DominantAxis.Height,
+	ZIndex = 4,
+})
+local turnPhaseText = UI.text(turnPhaseFace, "SUA VEZ! ESCOLHA UM GOLPE (30s)", {
+	Name = "Label",
+	Size = UDim2.fromScale(0.84, 0.80),
+	Position = UDim2.fromScale(0.12, 0.10),
+	Role = "Small",
+	Color = "onDark",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.55,
+	ZIndex = 4,
 })
 
 -- 4 Cards dos Aliados (canto inferior esquerdo, grade 2x2)
@@ -892,62 +1113,83 @@ local function refreshHudBanner()
 	end
 end
 
-local function populateFighterPicker(selectedUid: string?, forceRebuild: boolean?)
+local function updateSelectedFighterCard(selectedUid: string?, forceRebuild: boolean?)
+	currentLobbyMyUid = selectedUid
+	if not profile or typeof(profile.Collection) ~= "table" then
+		selectedFighterCard.Clear()
+		selFighterNameLbl.Text = "Escolha seu lutador"
+		selFighterMetaLbl.Text = "Toque em TROCAR para escolher na Equipe 3D"
+		return
+	end
+	local uid = selectedUid
+	local m = if uid then profile.Collection[uid] else nil
+	if not m and typeof(profile.Team) == "table" and profile.Team[1] then
+		uid = profile.Team[1]
+		m = profile.Collection[uid]
+	end
+	if not m then
+		for k, entry in pairs(profile.Collection) do
+			uid = k
+			m = entry
+			break
+		end
+	end
+	if not uid or not m then
+		selectedFighterCard.Clear()
+		selFighterNameLbl.Text = "Nenhum lutador disponivel"
+		selFighterMetaLbl.Text = "Voce precisa de pelo menos 1 personagem"
+		return
+	end
+	local def = Characters.Get(m.CharacterId)
+	local charName = (def and def.Name) or m.CharacterId
+	local className = (def and def.Type) or "Lutador"
+	local key = string.format("%s:%s:%d:%s", uid, tostring(m.CharacterId), m.Level or 1, tostring(m.Variant or ""))
+	if forceRebuild or key ~= lastSelectedFighterKey then
+		lastSelectedFighterKey = key
+		selectedFighterCard.Set(uid, m)
+	end
+	selFighterNameLbl.Text = string.format("%s (Nv. %d)", charName, m.Level or 1)
+	selFighterMetaLbl.Text = string.format("%s | Toque em TROCAR para mudar na Equipe 3D", className)
+end
+
+local function openRaidFighterPicker()
 	if not profile or typeof(profile.Collection) ~= "table" then
 		return
 	end
-	local list = {}
-	for uid, m in pairs(profile.Collection) do
-		table.insert(list, { Uid = uid, Member = m })
-	end
-	local key = tostring(selectedUid or "") .. ":" .. tostring(#list)
-	if not forceRebuild and key == lastPickerKey then
-		return
-	end
-	lastPickerKey = key
-
-	for _, ch in ipairs(pickerScroll:GetChildren()) do
-		if ch:IsA("GuiObject") then
-			ch:Destroy()
-		end
-	end
-	table.sort(list, function(a, b)
-		if (a.Member.Level or 1) ~= (b.Member.Level or 1) then
-			return (a.Member.Level or 1) > (b.Member.Level or 1)
-		end
-		return a.Uid < b.Uid
-	end)
-	for idx, entry in ipairs(list) do
-		local m = entry.Member
-		local def = Characters.Get(m.CharacterId)
-		local chosen = entry.Uid == selectedUid
-		local b, bf = UI.button(pickerScroll, {
-			Name = "Pick_" .. entry.Uid,
-			Color = if chosen then "gold" else "slot",
-			LayoutOrder = idx,
-			Corner = T.Corner.Card,
-			Sound = false,
-			OnClick = function()
-				local res = RaidActionRF:InvokeServer("SelectFighter", entry.Uid)
-				if res and res.Ok and res.Data then
-					globalStatus = res.Data
-					lastStatusAt = os.clock()
-					lastPickerKey = ""
-					UI.play("click")
-				elseif res and res.Message then
-					lobbyMsgLbl.Text = res.Message
-					UI.play("error")
-				end
-			end,
-		})
-		UI.text(bf, (def and def.Name or m.CharacterId) .. "\nNv. " .. tostring(m.Level or 1), {
-			Name = "Lbl",
-			Size = UDim2.fromScale(0.92, 0.88),
-			Position = UDim2.fromScale(0.04, 0.06),
-			Role = "Small",
-			Color = if chosen then "onLight" else "onDark",
-		})
-	end
+	lobbyWin.Close(true)
+	UI.pickCharacter({
+		Title = "ESCOLHER LUTADOR DA RAID",
+		HeaderColor = "purple",
+		Icon = "sword",
+		Subtitle = "Escolha 1 personagem da sua cole\u{e7}\u{e3}o para entrar na Raid Global 4x1",
+		ActionLabel = "USAR NA RAID",
+		ActionColor = "gold",
+		ReturnTo = "RaidLobby",
+		SelectedUid = currentLobbyMyUid,
+		GetBadge = function(uid, _m, _def, prof)
+			if uid == currentLobbyMyUid then
+				return "NA RAID", "gold"
+			end
+			if typeof(prof.Team) == "table" and table.find(prof.Team, uid) ~= nil then
+				return "NO TIME", "green"
+			end
+			return nil, nil
+		end,
+		OnPick = function(uid)
+			local res = RaidActionRF:InvokeServer("SelectFighter", uid)
+			if res and res.Ok and res.Data then
+				globalStatus = res.Data
+				lastStatusAt = os.clock()
+				lastSelectedFighterKey = ""
+				lobbyMsgLbl.Text = ""
+				UI.play("click")
+				return true, nil, true
+			end
+			local msg = (res and res.Message) or "N\u{e3}o foi poss\u{ed}vel selecionar este lutador."
+			UI.play("error")
+			return false, msg, false
+		end,
+	})
 end
 
 local lastPortraitBossId = ""
@@ -971,13 +1213,29 @@ local function refreshLobbyWindow()
 	bossLvLbl.Text = string.format("Boss Nv. %d | Recomendado: Nv. %d+ (Entrada Livre)", globalStatus.BossLevel or 25, globalStatus.RecommendedLevel or 20)
 
 	local rw = globalStatus.Rewards or {}
-	rewardBodyLbl.Text = string.format(
-		"%s Gold | +%d XP Conta | +%d XP Lutador | +%d de cada Min\u{e9}rio de Treino",
-		UI.fmt(rw.Gold or 0),
-		rw.AccountXp or 0,
-		rw.CharXp or 0,
-		rw.OrePerStat or 0
-	)
+	if globalStatus.Claimed then
+		UI.paint(rewardBox, "red")
+		rewardBoxStroke.Color = T.Palette.gold
+		rewardBoxStroke.Thickness = 2.0
+		rewardTitleLbl.Text = "AVISO: RECOMPENSA DESTA HORA JA RESGATADA!"
+		rewardTitleLbl.TextColor3 = T.Palette.gold
+		rewardBodyLbl.Text = "Sem Gold, XP, Min\u{e9}rios ou Captura nesta Raid at\u{e9} a pr\u{f3}xima hora. Voc\u{ea} ainda pode entrar para ajudar amigos!"
+		rewardBodyLbl.TextColor3 = T.Palette.onDark
+	else
+		UI.paint(rewardBox, "slot")
+		rewardBoxStroke.Color = T.Palette.blue
+		rewardBoxStroke.Thickness = 1.0
+		rewardTitleLbl.Text = "RECOMPENSAS (+25% GOLD/XP PARA MVP)"
+		rewardTitleLbl.TextColor3 = T.Palette.gold
+		rewardBodyLbl.Text = string.format(
+			"%s Gold | +%d XP Conta | +%d XP Lutador | +%d de cada Min\u{e9}rio de Treino",
+			UI.fmt(rw.Gold or 0),
+			rw.AccountXp or 0,
+			rw.CharXp or 0,
+			rw.OrePerStat or 0
+		)
+		rewardBodyLbl.TextColor3 = T.Palette.onDark
+	end
 
 	local seals = globalStatus.Seals or { SeloContrato = 0, SeloSuperior = 0 }
 	local cap = globalStatus.Capture or {}
@@ -1020,8 +1278,10 @@ local function refreshLobbyWindow()
 	end
 
 	if globalStatus.Claimed then
-		lobbyMsgLbl.Text = "Recompensa desta hora j\u{e1} resgatada (voc\u{ea} ainda pode entrar para ajudar amigos)."
-		lobbyMsgLbl.TextColor3 = T.Palette.inkSoft
+		lobbyMsgLbl.Text = "ATEN\u{c7}\u{c3}O: VOC\u{ca} J\u{c1} PEGOU A RECOMPENSA DESTA HORA (MODO AJUDA - SEM PR\u{ca}MIO)."
+		lobbyMsgLbl.TextColor3 = Color3.fromRGB(255, 115, 115)
+	else
+		lobbyMsgLbl.TextColor3 = T.Palette.gold
 	end
 
 	-- Preenche os 4 slots do grupo
@@ -1053,18 +1313,75 @@ local function refreshLobbyWindow()
 	startNowBtn.Visible = inLobby
 	leaveLobbyBtn.Visible = inLobby
 	pickerTitle.Visible = inLobby
-	pickerScroll.Visible = inLobby
+	selectedFighterBox.Visible = inLobby
 
 	if inLobby then
 		startNowBtn:SetAttribute("Disabled", not isLeader)
 		UI.paint(startNowBtn, if isLeader then "gold" else "slot")
-		populateFighterPicker(myUid, false)
+		updateSelectedFighterCard(myUid, false)
+	else
+		selectedFighterCard.Clear()
+		lastSelectedFighterKey = ""
 	end
 end
 
 --------------------------------------------------------------------
 -- RENDERIZACAO DO COMBATE 4x1
 --------------------------------------------------------------------
+local function updateTurnPhaseBanner()
+	if not activeRaid or not activeRaid.State then
+		return
+	end
+	local st = activeRaid.State
+	local mySlotState = st.Slots and st.Slots[activeRaid.MySlot]
+	local phase = activeRaid.Phase or "Input"
+	local left = math.max(0, math.ceil((activeRaid.TurnEndsAt or 0) - os.clock()))
+	local canAct = mySlotState ~= nil
+		and (mySlotState.Hp or 0) > 0
+		and not mySlotState.Out
+		and not activeRaid.MoveSent
+		and st.State == "WaitingForInput"
+		and phase ~= "Resolving"
+
+	if phase == "Resolving" or st.State ~= "WaitingForInput" then
+		UI.paint(turnPhaseHolder, "purple")
+		turnPhaseStroke.Color = T.Palette.purple
+		UI.setIcon(turnPhaseIcon, "sparkle")
+		turnPhaseText.Text = "EXECUTANDO ATAQUES DO TURNO..."
+		turnPhaseText.TextColor3 = T.Palette.onDark
+	elseif mySlotState and mySlotState.Out then
+		UI.paint(turnPhaseHolder, "red")
+		turnPhaseStroke.Color = T.Palette.hpLow
+		UI.setIcon(turnPhaseIcon, "close")
+		turnPhaseText.Text = "SEM VIDAS (0/2) - ASSISTINDO O GRUPO"
+		turnPhaseText.TextColor3 = T.Palette.onDark
+	elseif mySlotState and (mySlotState.Hp or 0) <= 0 then
+		UI.paint(turnPhaseHolder, "gold")
+		turnPhaseStroke.Color = T.Palette.gold
+		UI.setIcon(turnPhaseIcon, "sparkle")
+		turnPhaseText.Text = string.format("DESMAIADO - VOLTA EM %d TURNO(S)", mySlotState.RespawnIn or 2)
+		turnPhaseText.TextColor3 = T.Palette.onDark
+	elseif activeRaid.MoveSent then
+		UI.paint(turnPhaseHolder, "blue")
+		turnPhaseStroke.Color = T.Palette.blue
+		UI.setIcon(turnPhaseIcon, "tick")
+		turnPhaseText.Text = string.format("GOLPE ESCOLHIDO! AGUARDANDO ALIADOS (%ds)", left)
+		turnPhaseText.TextColor3 = T.Palette.onDark
+	elseif canAct then
+		UI.paint(turnPhaseHolder, "green")
+		turnPhaseStroke.Color = if left <= 5 then T.Palette.hpLow else T.Palette.gold
+		UI.setIcon(turnPhaseIcon, "sword")
+		turnPhaseText.Text = string.format("SUA VEZ! CLIQUE EM UM GOLPE (%ds)", left)
+		turnPhaseText.TextColor3 = T.Palette.onDark
+	else
+		UI.paint(turnPhaseHolder, "slot")
+		turnPhaseStroke.Color = T.Outline
+		UI.setIcon(turnPhaseIcon, "sword")
+		turnPhaseText.Text = "AGUARDANDO PROXIMO TURNO..."
+		turnPhaseText.TextColor3 = T.Palette.inkSoft
+	end
+end
+
 local function refreshBattleHud()
 	if not activeRaid or not activeRaid.State then
 		return
@@ -1150,7 +1467,12 @@ local function refreshBattleHud()
 	end
 
 	-- 4 Golpes do jogador (SOMENTE golpes — zero Mochila e zero Torcida!)
-	local canAct = mySlotState ~= nil and (mySlotState.Hp or 0) > 0 and not mySlotState.Out and not activeRaid.MoveSent and st.State == "WaitingForInput"
+	local canAct = mySlotState ~= nil
+		and (mySlotState.Hp or 0) > 0
+		and not mySlotState.Out
+		and not activeRaid.MoveSent
+		and st.State == "WaitingForInput"
+		and (activeRaid.Phase or "Input") ~= "Resolving"
 	for i = 1, 4 do
 		local mb = moveButtons[i]
 		local mv = mySlotState and mySlotState.Moves and mySlotState.Moves[i]
@@ -1175,6 +1497,7 @@ local function refreshBattleHud()
 			mb.Btn.Visible = false
 		end
 	end
+	updateTurnPhaseBanner()
 end
 
 local function populateResultRanking(ranking, mvpSlot: number?)
@@ -1230,15 +1553,29 @@ end
 --------------------------------------------------------------------
 -- EVENTOS DE BOTAO
 --------------------------------------------------------------------
-hudBannerBtn.Activated:Connect(function()
+local function reopenRaidLobby()
+	if inBattleLock or UI.inBattle() then
+		return
+	end
 	local res = RaidActionRF:InvokeServer("GetStatus")
 	if res and res.Ok and res.Data then
 		globalStatus = res.Data
 		lastStatusAt = os.clock()
 	end
-	lastPickerKey = ""
+	lastSelectedFighterKey = ""
 	refreshLobbyWindow()
 	lobbyWin.Open()
+	task.defer(layoutLobbyRight)
+end
+
+UI.onOpen("RaidLobby", reopenRaidLobby)
+
+changeFighterBtn.Activated:Connect(function()
+	openRaidFighterPicker()
+end)
+
+hudBannerBtn.Activated:Connect(function()
+	reopenRaidLobby()
 end)
 
 teleportBtn.Activated:Connect(function()
@@ -1262,8 +1599,9 @@ joinBtn.Activated:Connect(function()
 		globalStatus = res.Data
 		lastStatusAt = os.clock()
 		lobbyMsgLbl.Text = ""
-		lastPickerKey = ""
+		lastSelectedFighterKey = ""
 		refreshLobbyWindow()
+		task.defer(layoutLobbyRight)
 		UI.play("open")
 	elseif res and res.Message then
 		lobbyMsgLbl.Text = res.Message
@@ -1276,7 +1614,9 @@ leaveLobbyBtn.Activated:Connect(function()
 	if res and res.Ok and res.Data then
 		globalStatus = res.Data
 		lastStatusAt = os.clock()
+		lastSelectedFighterKey = ""
 		refreshLobbyWindow()
+		task.defer(layoutLobbyRight)
 		UI.play("close")
 	end
 end)
@@ -1410,6 +1750,8 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 	elseif kind == "BattleStart" then
 		lobbyWin.Close()
 		resultWin.Close()
+		selectedFighterCard.Clear()
+		lastSelectedFighterKey = ""
 		UI.closeAllWindows()
 		activeRaid = {
 			RaidId = payload.RaidId,
@@ -1420,6 +1762,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			AllyModels = payload.AllyModels or {},
 			MySlot = payload.MySlot,
 			State = payload.State,
+			Phase = "Input",
 			TurnEndsAt = os.clock() + Raids.TurnTimer,
 			MoveSent = false,
 			ReadySlots = {},
@@ -1436,17 +1779,26 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			return
 		end
 		activeRaid.State = payload.State
+		activeRaid.Phase = "Input"
 		activeRaid.TurnEndsAt = os.clock() + (payload.TurnDuration or Raids.TurnTimer)
 		activeRaid.MoveSent = false
 		activeRaid.ReadySlots = {}
+		setCameraOverview(false)
 		local mySlot = activeRaid.State.Slots[activeRaid.MySlot]
 		if mySlot and mySlot.Out then
 			logText.Text = "Voc\u{ea} esgotou suas 2 vidas. Assistindo o restante do grupo..."
 		elseif mySlot and (mySlot.Hp or 0) <= 0 then
 			logText.Text = string.format("Aguardando reviver (%d turno(s))...", mySlot.RespawnIn or 2)
 		else
-			logText.Text = "Escolha 1 dos seus 4 golpes antes do tempo zerar!"
+			logText.Text = "Sua vez! Escolha 1 dos 4 golpes antes dos 30s (se zerar, vai um golpe aleat\u{f3}rio)."
 		end
+		refreshBattleHud()
+	elseif kind == "TurnResolving" then
+		if not activeRaid or activeRaid.RaidId ~= payload.RaidId then
+			return
+		end
+		activeRaid.Phase = "Resolving"
+		logText.Text = "Todos escolheram! Executando ataques do turno..."
 		refreshBattleHud()
 	elseif kind == "SlotReady" then
 		if activeRaid and activeRaid.RaidId == payload.RaidId and payload.Slot then
@@ -1464,6 +1816,11 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		end
 		if ev.Kind == "Move" then
 			logText.Text = string.format("%s usou %s!", ev.ActorName or "?", ev.MoveName or ev.MoveId)
+			if ev.ActorKind == "Ally" then
+				setCameraAllyShot(ev.Slot)
+			elseif ev.ActorKind == "Boss" then
+				setCameraBossShot()
+			end
 			-- Dispara animacao e VFX fluidos reais no cliente (sem travar turno se algo falhar)
 			task.spawn(function()
 				pcall(function()
@@ -1494,6 +1851,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 				end)
 			end)
 		elseif ev.Kind == "Damage" then
+			camKick = math.max(camKick, if ev.Crit then 0.72 else 0.36)
 			if ev.TargetKind == "Boss" then
 				activeRaid.State.Boss.Hp = ev.Hp
 				if ev.AttackerSlot and activeRaid.State.Slots[ev.AttackerSlot] then
@@ -1512,6 +1870,8 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		elseif ev.Kind == "ShieldUp" then
 			activeRaid.State.Boss.Shield = ev.Shield
 			activeRaid.State.Boss.MaxShield = ev.MaxShield
+			setCameraBossShot()
+			camKick = math.max(camKick, 0.55)
 			logText.Text = ev.Text or "O Boss ergueu um Escudo de Fase!"
 			UI.play("open")
 			refreshBattleHud()
@@ -1522,11 +1882,15 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			activeRaid.State.Boss.Shield = 0
 			activeRaid.State.Boss.Stunned = true
 			activeRaid.State.Boss.Hp = ev.Hp
+			setCameraBossShot()
+			camKick = math.max(camKick, 0.85)
 			logText.Text = ev.Text or "ESCUDO QUEBRADO! Boss atordoado!"
 			pcall(VfxController.CritFlash)
 			UI.play("reward")
 			refreshBattleHud()
 		elseif ev.Kind == "PhasePulse" then
+			setCameraBossShot()
+			camKick = math.max(camKick, 0.65)
 			logText.Text = ev.Text or "Pulso de Anulacao do Boss!"
 			UI.play("error")
 		elseif ev.Kind == "BossStunned" then
@@ -1559,6 +1923,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			refreshBattleHud()
 		end
 	elseif kind == "BattleVictory" then
+		setCameraOverview(false)
 		battleRoot.Visible = false
 		lastVictoryPayload = payload
 		resultWin.Title.Text = "VITORIA NA RAID!"
@@ -1590,6 +1955,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		task.defer(layoutCapturePanel)
 		UI.play("reward")
 	elseif kind == "BattleDefeat" then
+		setCameraOverview(false)
 		battleRoot.Visible = false
 		lastVictoryPayload = nil
 		resultWin.Title.Text = "RAID FRACASSADA"
@@ -1643,9 +2009,15 @@ task.spawn(function()
 			refreshLobbyWindow()
 		end
 		if activeRaid and battleRoot.Visible then
-			local left = math.max(0, math.ceil((activeRaid.TurnEndsAt or 0) - os.clock()))
-			bTopTimer.Text = tostring(left) .. "s"
-			bTopTimer.TextColor3 = if left <= 5 then T.Palette.hpLow else T.Palette.gold
+			if activeRaid.Phase == "Resolving" then
+				bTopTimer.Text = "..."
+				bTopTimer.TextColor3 = T.Palette.purple
+			else
+				local left = math.max(0, math.ceil((activeRaid.TurnEndsAt or 0) - os.clock()))
+				bTopTimer.Text = tostring(left) .. "s"
+				bTopTimer.TextColor3 = if left <= 5 then T.Palette.hpLow else T.Palette.gold
+			end
+			updateTurnPhaseBanner()
 		end
 	end
 end)

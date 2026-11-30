@@ -488,21 +488,21 @@ local function eventPaceDelay(ev): number
 	if k == "Move" then
 		local mv = ev.MoveId and Moves.Get(ev.MoveId)
 		if mv and mv.Timing and typeof(mv.Timing.Impact) == "number" then
-			return math.clamp(mv.Timing.Impact, 0.25, 0.72)
+			return math.clamp(mv.Timing.Impact + 0.22, 0.55, 0.95)
 		end
-		return 0.40
+		return 0.65
 	elseif k == "Damage" then
-		return if ev.TargetKind == "Boss" then 0.22 else 0.10
+		return if ev.TargetKind == "Boss" then 0.30 else 0.22
 	elseif k == "ShieldHit" then
-		return 0.08
+		return 0.14
 	elseif k == "PhasePulse" or k == "ShieldUp" or k == "ShieldBreak" then
-		return 0.70
+		return 0.85
 	elseif k == "AllyFaint" or k == "AllyRevive" or k == "BossStunned" then
-		return 0.50
+		return 0.60
 	elseif k == "TurnStart" then
-		return 0.18
+		return 0.25
 	end
-	return 0.16
+	return 0.20
 end
 
 local function runRaidLoop(raid)
@@ -547,6 +547,28 @@ local function runRaidLoop(raid)
 		raid.AwaitingInput = false
 		if raid.Cleaned then
 			return
+		end
+
+		-- Para humanos vivos que nao escolheram dentro dos 30s, sorteia um golpe aleatorio valido!
+		for slotIdx, p in pairs(raid.HumanBySlot) do
+			local s = engine.Slots[slotIdx]
+			if s and not s.ConvertedToAi and s.Hp > 0 and not s.Out and not raid.TurnActions[slotIdx] then
+				local valid = {}
+				for mIdx, mv in ipairs(s.Moves or {}) do
+					if (mv.Pp or 0) > 0 then
+						table.insert(valid, mIdx)
+					end
+				end
+				local pickIdx = if #valid > 0 then valid[rng:NextInteger(1, #valid)] else 1
+				raid.TurnActions[slotIdx] = { MoveIndex = pickIdx, AutoRandom = true }
+			end
+		end
+
+		-- Avisa clientes que todos escolheram (ou timer zerou) e os ataques vao sair agora!
+		for _, p in pairs(raid.HumanBySlot) do
+			if playerRaid[p] == raid and p.Parent then
+				RaidStateRE:FireClient(p, "TurnResolving", { RaidId = raid.Id })
+			end
 		end
 
 		-- Resolve turno no RaidEngine puro

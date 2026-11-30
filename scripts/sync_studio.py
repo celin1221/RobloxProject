@@ -847,7 +847,7 @@ assert(codesMod.DRAGONBALL and codesMod.DBZ and codesMod.PICCOLO and codesMod.KU
 local Raids = require(dataClone:WaitForChild("Raids"))
 local RaidEngine = require(coreClone:WaitForChild("RaidEngine"))
 assert(Raids.IntervalSeconds == 3600 and Raids.OpenDurationSeconds == 900, "Expected 1h UTC Raid interval & 15m open window")
-assert(Raids.PlayerLives == 2 and Raids.RespawnTurns == 2 and Raids.MaxTurns == 10 and Raids.TurnTimer == 20, "Expected Raid 2 lives, 2t respawn, 10 turns, 20s timer")
+assert(Raids.PlayerLives == 2 and Raids.RespawnTurns == 2 and Raids.MaxTurns == 10 and Raids.TurnTimer == 30, "Expected Raid 2 lives, 2t respawn, 10 turns, 30s timer")
 local stOpenA = Raids.StateAt(1700002800) -- exact :00 UTC
 local stOpenB = Raids.StateAt(1700002800)
 local stClosed = Raids.StateAt(1700002800 + 905) -- :15:05 UTC
