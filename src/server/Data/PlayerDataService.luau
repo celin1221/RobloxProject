@@ -34,6 +34,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data:WaitForChild("Characters"))
+local Benefits = require(Data:WaitForChild("Benefits"))
 local Genetics = require(Data:WaitForChild("Genetics"))
 local Training = require(Data:WaitForChild("Training"))
 local Awakening = require(Data:WaitForChild("Awakening"))
@@ -232,9 +233,30 @@ local function cleanNumber(v, max)
 	return math.clamp(math.floor(v), 0, max or 1e12)
 end
 
+local function enforceDevInfinite(player: Player?, data)
+	if typeof(data) ~= "table" then
+		return
+	end
+	if data.DevInfinite == nil and player ~= nil then
+		if Benefits.DevUserIds[player.UserId] == true or (RunService:IsStudio() and player.Name == "jhoniz1312") then
+			data.DevInfinite = true
+		end
+	end
+	if data.DevInfinite == true then
+		data.Gold = Benefits.DevInfiniteCurrency
+		data.Gems = Benefits.DevInfiniteCurrency
+	end
+end
+
 local function sanitize(data)
 	data.Gold = cleanNumber(data.Gold)
 	data.Gems = cleanNumber(data.Gems)
+	if data.DevInfinite == true then
+		data.Gold = Benefits.DevInfiniteCurrency
+		data.Gems = Benefits.DevInfiniteCurrency
+	elseif data.DevInfinite ~= false then
+		data.DevInfinite = nil
+	end
 	data.Ore = cleanNumber(data.Ore)
 	data.TrainingOres = Training.SanitizeOres(data.TrainingOres, Training.MaxOrePerType)
 	data.Materials = Awakening.SanitizeMaterials(data.Materials)
@@ -560,6 +582,10 @@ function PlayerDataService.OnChanged(fn: (Player) -> ())
 end
 
 function PlayerDataService.MarkChanged(player: Player)
+	local raw = PlayerDataService.Get(player)
+	if raw then
+		enforceDevInfinite(player, raw)
+	end
 	local view = PlayerDataService.PublicView(player)
 	if view then
 		ProfileUpdatedRE:FireClient(player, view)
@@ -597,6 +623,7 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	profiles[player] = { Data = data, Key = keyFor(player) }
+	enforceDevInfinite(player, data)
 	loadedEvent:Fire(player, data)
 	PlayerDataService.MarkChanged(player)
 end

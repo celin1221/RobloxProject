@@ -256,6 +256,20 @@ return {
 		Repeatable = true,
 	},
 
+	-- Codigos de Dev para modo sandbox de testes (Ouro infinito, Gemas infinitas e 99.999 vagas de personagens)
+	INFINITO = {
+		DevInfinite = true,
+		Repeatable = true,
+	},
+	DEVINFINITO = {
+		DevInfinite = true,
+		Repeatable = true,
+	},
+	DEVNORMAL = {
+		DevInfinite = false,
+		Repeatable = true,
+	},
+
 	-- Codigo de Dev para receber todos os personagens principais de uma vez
 	DEVALL = {
 		Characters = {

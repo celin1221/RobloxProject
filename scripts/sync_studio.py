@@ -1127,8 +1127,8 @@ local function editHeroProvider(mName)
     return tpl and tpl:Clone() or nil
 end
 
--- 1) Raro @ 2.15s: blue pillar light columns + 3D blue crystals + opaque stone platform
-local rRoot, rCleanup = SummonChamber.BuildSnapshotForTest("Raro", 2.15, nil, editHeroProvider)
+-- 1) Raro @ 1.58s: blue pillar light columns + 3D blue crystals + opaque stone platform
+local rRoot, rCleanup = SummonChamber.BuildSnapshotForTest("Raro", 1.58, nil, editHeroProvider)
 assert(rRoot and rRoot:FindFirstChild("StarryNightSky") and rRoot:FindFirstChild("CloudSeaBelow") and rRoot:FindFirstChild("FloatingSanctuary"),
     "SummonChamber missing core sanctuary hierarchy")
 local sancR = rRoot.FloatingSanctuary
@@ -1140,14 +1140,14 @@ assert(pBeam1 and pBeam1.Enabled == true and pBeam1.Color.Keypoints[1].Value.B >
 assert(rRoot:FindFirstChild("RareBlueCrystal_1") ~= nil, "Expected 3D blue crystals on Raro star burst")
 rCleanup()
 
--- 2) Epico @ 2.95s: red energy + fire explosion
-local eRoot, eCleanup = SummonChamber.BuildSnapshotForTest("Epico", 2.95, nil, editHeroProvider)
+-- 2) Epico @ 2.22s: red energy + fire explosion
+local eRoot, eCleanup = SummonChamber.BuildSnapshotForTest("Epico", 2.22, nil, editHeroProvider)
 assert(eRoot and eRoot:FindFirstChild("EpicFireExplosion") ~= nil, "Expected volumetric fire explosion on Epico")
 assert(eRoot.FloatingSanctuary.AltarRuneVein_1.Color.R > 0.85, "Expected red energy veins on Epico")
 eCleanup()
 
--- 3) Lendario @ 3.85s: golden sky + giant seal in clouds + golden Metal pillars + golden particle rain
-local lRoot, lCleanup = SummonChamber.BuildSnapshotForTest("Lendario", 3.85, nil, editHeroProvider)
+-- 3) Lendario @ 3.05s: golden sky + giant seal in clouds + golden Metal pillars + golden particle rain
+local lRoot, lCleanup = SummonChamber.BuildSnapshotForTest("Lendario", 3.05, nil, editHeroProvider)
 assert(lRoot and lRoot:FindFirstChild("LegendaryGiantCloudSeal") and lRoot.LegendaryGiantCloudSeal.Size.X > 60,
     "Expected giant golden seal drawn in the clouds/sky on Lendario")
 assert(lRoot.FloatingSanctuary.BrokenPillars.PillarLower_1.Material == Enum.Material.Metal,
@@ -1155,8 +1155,8 @@ assert(lRoot.FloatingSanctuary.BrokenPillars.PillarLower_1.Material == Enum.Mate
 assert(lRoot:FindFirstChild("LegendaryGoldenRainCanopy") ~= nil, "Expected golden particle rain on Lendario")
 lCleanup()
 
--- 4) Secreto @ 5.65s -> 6.30s: pitch-black altar with blood-red veins, music cut to 0, collapsed pillars, open Colossal Red Eye & 3D Hero reveal
-local sRoot, sCleanup = SummonChamber.BuildSnapshotForTest("Secreto", 5.65, nil, editHeroProvider)
+-- 4) Secreto @ 4.55s: pitch-black altar with blood-red veins, music cut to 0, collapsed pillars, open Colossal Red Eye
+local sRoot, sCleanup = SummonChamber.BuildSnapshotForTest("Secreto", 4.55, nil, editHeroProvider)
 assert(sRoot and sRoot.FloatingSanctuary.AltarStonePlatform.Color.R < 0.08 and sRoot.FloatingSanctuary.AltarRuneVein_1.Color.R > 0.85,
     "Expected pitch-black altar with glowing blood-red veins on Secreto")
 assert(mGrp24 == nil or mGrp24.Volume == 0, "Expected background music cut to 0 during Secreto")
@@ -1167,13 +1167,18 @@ assert(eyePlate and eyePlate.Size.Y > 12 and eyePlate.SurfaceGui.Enabled == true
     "Expected Colossal Red Eye open in the sky before Secreto reveal")
 sCleanup()
 
--- 5) Comum @ 2.10s (post-reveal): summoned 3D Hero standing on altar + 100% clean teardown
-local cRoot, cCleanup = SummonChamber.BuildSnapshotForTest("Comum", 2.10, nil, editHeroProvider)
+-- 5) Comum @ 1.45s (post-reveal): summoned 3D Hero standing on altar + 100% clean teardown + DevInfinite sandbox checks
+local cRoot, cCleanup = SummonChamber.BuildSnapshotForTest("Comum", 1.45, nil, editHeroProvider)
 assert(cRoot and cRoot:FindFirstChild("SummonedHero_Kaen") ~= nil, "Expected 3D Hero materialized on magic circle after reveal")
 cCleanup()
 assert(workspace:FindFirstChild("_SummonChamber") == nil, "Expected 0 leaked _SummonChamber instances after Close()")
 assert(Lighting.Ambient == origAmb24 and Lighting.ClockTime == origClock24, "Expected Lighting restored 100% after SummonChamber.Close()")
 assert(not mGrp24 or math.abs(mGrp24.Volume - origMusVol24) < 0.05 or mGrp24.Volume >= 0, "Expected Musica SoundGroup restored after SummonChamber.Close()")
+local BenefitsMod = require(dataClone:WaitForChild("Benefits"))
+assert(BenefitsMod.CollectionMax({}) == 100 and BenefitsMod.CollectionMax({ DevInfinite = true }) == 99999,
+    "Expected normal CollectionMax=100 and DevInfinite CollectionMax=99999")
+assert(codesMod.INFINITO and codesMod.INFINITO.DevInfinite == true and codesMod.DEVNORMAL ~= nil,
+    "Missing INFINITO / DEVNORMAL dev sandbox codes")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)

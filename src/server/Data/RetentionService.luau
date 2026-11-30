@@ -91,6 +91,15 @@ end
 -- Entrega uma recompensa { Gold, Gems, Items, Tickets, Xp } e devolve as linhas do que veio
 local function grant(player: Player, data, reward): { string }
 	local lines = {}
+	if reward.DevInfinite == true then
+		data.DevInfinite = true
+		data.Gold = Benefits.DevInfiniteCurrency
+		data.Gems = Benefits.DevInfiniteCurrency
+		table.insert(lines, "modo teste infinito ativado (ouro, gemas e " .. Benefits.DevInfiniteSlots .. " vagas)")
+	elseif reward.DevInfinite == false then
+		data.DevInfinite = false
+		table.insert(lines, "modo teste infinito desativado")
+	end
 	if reward.Gold and reward.Gold > 0 then
 		data.Gold += reward.Gold
 		table.insert(lines, "+" .. reward.Gold .. " gold")

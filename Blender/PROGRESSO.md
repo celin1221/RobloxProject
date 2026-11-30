@@ -1751,3 +1751,20 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 **Testado**
 - `python scripts/sync_studio.py status` (`100% in sync` nos **119 scripts**) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24`).
 - Inspecionadas capturas visuais no Roblox Studio (`Raro`, `Lendario` e `Secreto`) confirmando contraste HDR limpo, selo gigante dourado, cristais azuis 3D e Olho Vermelho colossal no céu rachado.
+
+
+## Polimento da Câmara de Invocação (Luar Nítido + Zero Pop-In 3D), Gráficos `Level21` no Studio e Modo Dev Infinito (30/11/2026)
+
+**Feito**
+- **1. Modo Sandbox de Testes (`DevInfinite`) para Desenvolvedor (`Benefits.luau`, `PlayerDataService.luau`, `SummonService.luau`, `Codes.luau`, `RetentionService.luau`):**
+  - Ativado automaticamente para `jhoniz1312` (`UserId = 5565234433`) e também via código repetível `INFINITO` / `DEVINFINITO` (com `DEVNORMAL` para desligar quando quiser testar economia normal): **Ouro infinito (`999.999.999` recarregado continuamente)**, **Gemas infinitas (`999.999.999`)** e **`99.999` vagas de personagens** em `Benefits.CollectionMax`, sem alterar nenhum valor da economia padrão nem quebrar testes do GDD.
+- **2. Qualidade Gráfica `Level21` (Ultra) Desbloqueada no Roblox Studio:**
+  - `settings().Rendering.QualityLevel` e `EditQualityLevel` estavam travados em `Automatic` com `MeshPartDetailLevel = DistanceBased` (bloqueando o controle de gráficos no menu ESC em Play Mode e rebaixando luzes/partículas/malhas). Reconfigurados no Studio para **`Enum.QualityLevel.Level21`** e **`Enum.MeshPartDetailLevel.Level04`**.
+- **3. Iluminação Lunar desde `0.00s`, Ritmo Ágil e Pré-Carregamento Instantâneo dos Modelos 3D (`SummonChamber.luau`, `SummonBannerStage.luau`, `SummonClient.client.luau`):**
+  - Enquadramento inicial (`0.00s..0.55s`) ajustado para mostrar desde o primeiro frame o santuário de pedra banhado pelo luar, o círculo mágico aceso e os 8 pilares quebrados enquanto a estrela despenca do céu estrelado escuro.
+  - Pré-instanciação oculta do personagem 3D sob a ilha opaca em `t = 0.00s` (`_PreloadStage` + `ContentProvider:PreloadAsync`) + pré-carregamento em lotes de `SummonShowcaseModels` e `CharacterPreviews` no cliente, eliminando o atraso de aparição dos personagens (`0.00s` de pop-in na revelação e abertura imediata do 1º card em `RevealWindow`).
+  - Coroa de cristais azuis 3D do `Raro` reposicionada em arco lateral/traseiro (`-135°..+135°`) para deixar o corredor frontal da câmera 100% livre, `BloomEffect.Threshold = 2.45` e luz frontal equilibrada (`HeroKeyLight = 0.85`) para zero superexposição em `Level21`.
+  - Cadência enxugada (`Comum = 1.18s`, `Raro = 1.78s`, `Epico = 2.45s`, `Lendario = 3.35s`, `Secreto = 4.85s`) e `Test 24` atualizado em `scripts/sync_studio.py`.
+
+**Testado**
+- `python scripts/sync_studio.py status` (`100% in sync` nos **119 scripts**) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24` + asserções `DevInfinite`).

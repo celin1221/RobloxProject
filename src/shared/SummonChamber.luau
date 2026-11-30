@@ -24,6 +24,7 @@
 	    colossal se abre no ceu encarando o altar antes da revelacao!
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -64,12 +65,12 @@ local SFX_IDS = {
 
 local COLORS = {
 	NightSkyTop = Color3.fromRGB(3, 5, 14),
-	NightSkyMid = Color3.fromRGB(7, 11, 26),
-	NightSkyHorizon = Color3.fromRGB(13, 19, 42),
-	DarkStone = Color3.fromRGB(24, 28, 42),
-	DarkStoneDeep = Color3.fromRGB(15, 18, 28),
-	DarkRuneIdle = Color3.fromRGB(36, 44, 68),
-	NightCloud = Color3.fromRGB(18, 24, 46),
+	NightSkyMid = Color3.fromRGB(7, 12, 28),
+	NightSkyHorizon = Color3.fromRGB(14, 22, 48),
+	DarkStone = Color3.fromRGB(54, 64, 92),
+	DarkStoneDeep = Color3.fromRGB(36, 44, 66),
+	DarkRuneIdle = Color3.fromRGB(92, 114, 168),
+	NightCloud = Color3.fromRGB(38, 52, 92),
 
 	CommonSilver = Color3.fromRGB(205, 222, 250),
 	CommonWhite = Color3.fromRGB(245, 250, 255),
@@ -169,10 +170,27 @@ local savedMusicVol: number? = nil
 local musicCutActive = false
 
 local function isLowQuality(): boolean
-	local ok, lv = pcall(function()
-		return UserSettings():GetService("UserGameSettings").SavedQualityLevel.Value
+	-- Camara isolada no espaco sem custo de mapa: mantem densidade visual completa mesmo no Studio em modo Automatico
+	return false
+end
+
+-- Pre-carrega texturas da camara e malhas 3D dos personagens em background para zero atraso na revelacao
+if RunService:IsClient() then
+	task.spawn(function()
+		pcall(function()
+			local assetsToPreload: { Instance } = {}
+			for _, texId in pairs(EXTRA_TEX) do
+				if texId:find("^rbxassetid://") then
+					local d = Instance.new("Decal")
+					d.Texture = texId
+					table.insert(assetsToPreload, d)
+				end
+			end
+			if #assetsToPreload > 0 then
+				ContentProvider:PreloadAsync(assetsToPreload)
+			end
+		end)
 	end)
-	return ok and lv ~= 0 and lv <= 3
 end
 
 local function qCount(n: number): number
@@ -358,14 +376,14 @@ local function captureEnvironmentState()
 			savedAtmosphere.Inst.Haze = 0
 			savedAtmosphere.Inst.Glare = 0
 		end
-		-- Cena propositalmente escura no ceu noturno para a luz de cada raridade saltar na tela!
+		-- Luar prateado nitido sobre o santuario de pedra desde 0.00s, mantendo o domo de ceu estrelado (LightInfluence=0) bem escuro!
 		Lighting.ClockTime = 0
-		Lighting.Brightness = 0.08
-		Lighting.Ambient = Color3.fromRGB(10, 12, 24)
-		Lighting.OutdoorAmbient = Color3.fromRGB(6, 8, 18)
-		Lighting.ExposureCompensation = -0.08
-		Lighting.ColorShift_Top = Color3.fromRGB(18, 26, 58)
-		Lighting.ColorShift_Bottom = Color3.fromRGB(6, 8, 18)
+		Lighting.Brightness = 0.96
+		Lighting.Ambient = Color3.fromRGB(64, 78, 118)
+		Lighting.OutdoorAmbient = Color3.fromRGB(52, 66, 104)
+		Lighting.ExposureCompensation = 0.02
+		Lighting.ColorShift_Top = Color3.fromRGB(145, 178, 238)
+		Lighting.ColorShift_Bottom = Color3.fromRGB(24, 32, 58)
 		Lighting.FogEnd = 100000
 	end)
 end
@@ -491,13 +509,15 @@ local function spawnRevealedHeroOnAltar(
 	parent: Instance,
 	hero: { [string]: any },
 	floorTopY: number,
-	editProvider: ((string) -> Model?)?
-): (Model?, ((number) -> ())?)
+	editProvider: ((string) -> Model?)?,
+	preStageHidden: boolean?
+): (Model?, ((number) -> ())?, (() -> ())?)
 	local model = cloneHeroModel(hero, editProvider)
 	if not model then
-		return nil, nil
+		return nil, nil, nil
 	end
-	model.Name = "SummonedHero_" .. tostring(hero.CharacterId or "Hero")
+	local finalName = "SummonedHero_" .. tostring(hero.CharacterId or "Hero")
+	model.Name = if preStageHidden then ("_PrestageHero_" .. tostring(hero.CharacterId or "Hero")) else finalName
 
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
@@ -616,9 +636,40 @@ local function spawnRevealedHeroOnAltar(
 	stepPose(0)
 	local minY, _ = measureBodyBounds(model)
 	local liftY = (floorTopY + 0.04) - minY
-	model:PivotTo(model:GetPivot() + Vector3.new(0, liftY, 0))
+	local finalAltarPivot = model:GetPivot() + Vector3.new(0, liftY, 0)
+	model:PivotTo(finalAltarPivot)
 
-	return model, stepPose
+	-- Dispara preload assincrono das MeshParts e texturas para upload imediato na GPU
+	if RunService:IsClient() then
+		task.spawn(function()
+			pcall(function()
+				ContentProvider:PreloadAsync({ model })
+			end)
+		end)
+	end
+
+	if preStageHidden then
+		local preFolder = Instance.new("Folder")
+		preFolder.Name = "_PreloadStage"
+		preFolder.Parent = parent
+		model.Parent = preFolder
+		model:PivotTo(finalAltarPivot - Vector3.new(0, 62, 0))
+
+		local function revealOnAltar()
+			if model.Parent then
+				model.Name = finalName
+				model.Parent = parent
+				model:PivotTo(finalAltarPivot)
+				stepPose(0)
+			end
+			if preFolder.Parent then
+				preFolder:Destroy()
+			end
+		end
+		return model, stepPose, revealOnAltar
+	end
+
+	return model, stepPose, function() end
 end
 
 -- ============================================================================
@@ -779,8 +830,8 @@ local function buildSanctuaryScene(root: Folder)
 		})
 		ce.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0.00, 1.00),
-			NumberSequenceKeypoint.new(0.25, 0.52),
-			NumberSequenceKeypoint.new(0.75, 0.58),
+			NumberSequenceKeypoint.new(0.25, 0.42),
+			NumberSequenceKeypoint.new(0.75, 0.48),
 			NumberSequenceKeypoint.new(1.00, 1.00),
 		})
 		ce.Lifetime = NumberRange.new(5.0, 7.5)
@@ -789,8 +840,8 @@ local function buildSanctuaryScene(root: Folder)
 		ce.SpreadAngle = Vector2.new(180, 6)
 		ce.RotSpeed = NumberRange.new(-8, 8)
 		ce.Rotation = NumberRange.new(0, 360)
-		ce.LightEmission = 0.05
-		ce.LightInfluence = 0.20
+		ce.LightEmission = 0.16
+		ce.LightInfluence = 0.28
 		ce.ZOffset = -3
 		ce.Parent = cCarrier
 		ce:Emit(qCount(6))
@@ -861,7 +912,7 @@ local function buildSanctuaryScene(root: Folder)
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.28, 22.0, 22.0),
 		CFrame = CFrame.new(ORIGIN + Vector3.new(0, 0.42, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(20, 24, 38),
+		Color = Color3.fromRGB(44, 54, 80),
 		Material = Enum.Material.Slate,
 		Transparency = 0,
 		Parent = sanctuaryFolder,
@@ -913,8 +964,8 @@ local function buildSanctuaryScene(root: Folder)
 		Enum.NormalId.Top,
 		ASSETS.CelestialSeal,
 		COLORS.CommonSilver,
-		0.7,
-		0.84,
+		1.55,
+		0.30,
 		1024
 	)
 
@@ -931,20 +982,29 @@ local function buildSanctuaryScene(root: Folder)
 		Enum.NormalId.Top,
 		ASSETS.CelestialSeal,
 		COLORS.CommonWhite,
-		0.8,
-		0.86,
+		1.75,
+		0.32,
 		512
 	)
 
-	-- Luz central no chao do circulo (apagada ate a estrela cravar!)
-	local altarCoreCarrier = makeCarrier(sanctuaryFolder, CFrame.new(ORIGIN.X, floorTopY + 0.9, ORIGIN.Z), "AltarLightCore")
+	-- Luz central no chao do circulo + luar zenital revelando os pilares quebrados desde 0.00s!
+	local altarCoreCarrier = makeCarrier(sanctuaryFolder, CFrame.new(ORIGIN.X, floorTopY + 1.2, ORIGIN.Z), "AltarLightCore")
 	local altarLight = Instance.new("PointLight")
 	altarLight.Name = "MagicCircleLight"
 	altarLight.Color = COLORS.CommonSilver
-	altarLight.Brightness = 0
-	altarLight.Range = 36
+	altarLight.Brightness = 1.75
+	altarLight.Range = 46
 	altarLight.Shadows = false
 	altarLight.Parent = altarCoreCarrier
+
+	local moonCarrier = makeCarrier(sanctuaryFolder, CFrame.new(ORIGIN + Vector3.new(0, 21.0, 11.0)), "SanctuaryMoonLight")
+	local moonLight = Instance.new("PointLight")
+	moonLight.Name = "MoonRimLight"
+	moonLight.Color = Color3.fromRGB(185, 212, 255)
+	moonLight.Brightness = 1.45
+	moonLight.Range = 58
+	moonLight.Shadows = false
+	moonLight.Parent = moonCarrier
 
 	-- 4. 8 PILARES QUEBRADOS CERCANDO A PLATAFORMA (articulados para virar ouro no Lendario e DESABAR no Secreto!)
 	local pillarsFolder = Instance.new("Folder")
@@ -1133,6 +1193,7 @@ local function buildSanctuaryScene(root: Folder)
 		InnerCircleImg = innerCircleImg,
 		AltarCoreCarrier = altarCoreCarrier,
 		AltarLight = altarLight,
+		MoonLight = moonLight,
 		Pillars = pillars,
 	}
 end
@@ -1229,15 +1290,17 @@ local function createFallingStar(root: Folder, startPos: Vector3)
 	}
 end
 
--- Cristais azuis 3D pontiagudos quando a estrela se abre no Raro!
+-- Cristais azuis 3D pontiagudos quando a estrela se abre no Raro (em arco de coroa atras/lados, deixando a frente do personagem 100% livre!)
 local function spawnRareBlueCrystals(root: Folder, center: Vector3): { CrystalNode }
 	local crystals: { CrystalNode } = {}
-	local count = if isLowQuality() then 10 else 14
+	local count = 12
 	for i = 1, count do
-		local ang = (i - 1) * (2 * math.pi / count)
-		local radius = if i % 2 == 0 then 5.2 else 7.6
-		local heightLift = if i % 2 == 0 then 1.35 else 2.45
-		local targetPos = center + Vector3.new(math.cos(ang) * radius, heightLift, math.sin(ang) * radius)
+		-- Arco de -140 a +140 graus voltado para -Z (laterais e fundo do altar; corredor +Z da camera fica 100% limpo!)
+		local frac = (i - 1) / (count - 1)
+		local yaw = math.rad(-135 + frac * 270)
+		local radius = if i % 2 == 0 then 6.4 else 8.4
+		local heightLift = if i % 2 == 0 then 1.55 else 2.85
+		local targetPos = center + Vector3.new(math.sin(yaw) * radius, heightLift, -math.cos(yaw) * radius)
 		local outDir = (targetPos - (center - Vector3.new(0, 1.5, 0))).Unit
 		local baseRot = CFrame.lookAt(Vector3.zero, outDir) * CFrame.Angles(math.rad(-68), 0, 0)
 
@@ -1744,12 +1807,12 @@ function SummonChamber.Play(opts: PlayOptions)
 	root.Parent = workspace
 	activeRoot = root
 
-	-- Pos-processamento dedicado da Camara (Bloom calibrado para nunca estourar o ceu!)
+	-- Pos-processamento dedicado da Camara (Threshold alto para brilhar apenas Neon/particulas e nunca estourar pele/roupa do personagem!)
 	local chamberBloom = Instance.new("BloomEffect")
 	chamberBloom.Name = "_ChamberBloom"
-	chamberBloom.Intensity = 0.34
-	chamberBloom.Size = 22
-	chamberBloom.Threshold = 1.72
+	chamberBloom.Intensity = 0.22
+	chamberBloom.Size = 18
+	chamberBloom.Threshold = 2.45
 	chamberBloom.Parent = Lighting
 
 	local chamberCC = Instance.new("ColorCorrectionEffect")
@@ -1763,33 +1826,37 @@ function SummonChamber.Play(opts: PlayOptions)
 	local scene = buildSanctuaryScene(root)
 	local floorTopY = scene.FloorTopY
 	local impactCenter = Vector3.new(ORIGIN.X, floorTopY + 1.05, ORIGIN.Z)
-	local starStartPos = ORIGIN + Vector3.new(18.0, 52.0, -24.0)
+	local starStartPos = ORIGIN + Vector3.new(13.5, 25.5, -14.0)
 	local starObj = createFallingStar(root, starStartPos)
 	local giantSeal = createGiantCloudSeal(root)
 	local skyCracks = createSecretSkyCracks(root)
 	local redEye = createSecretColossalRedEye(root)
 
-	-- Duracoes por raridade:
-	--   Carga universal: 0.00s..0.82s (queda da estrela) + 0.82s..1.30s (crava e gira circulo)
-	local T_IMPACT = 0.82
-	local T_CHARGE_END = 1.30
+	-- Duracoes ageis por raridade (ritmo cinematografico sem espera morta):
+	--   Carga universal: 0.00s..0.55s (queda da estrela) + 0.55s..0.88s (crava e gira circulo)
+	local T_IMPACT = 0.55
+	local T_CHARGE_END = 0.88
 	local T_REVEAL = if rarity == "Secreto"
-		then 6.00
-		elseif rarity == "Lendario" then 4.25
-		elseif rarity == "Epico" then 3.20
-		elseif rarity == "Raro" then 2.40
-		else 1.85
+		then 4.85
+		elseif rarity == "Lendario" then 3.35
+		elseif rarity == "Epico" then 2.45
+		elseif rarity == "Raro" then 1.78
+		else 1.18
 	local HOLD_AFTER_REVEAL = if rarity == "Secreto"
-		then 2.55
-		elseif rarity == "Lendario" or isShiny then 2.25
-		elseif rarity == "Epico" then 1.90
-		else 1.55
+		then 2.15
+		elseif rarity == "Lendario" or isShiny then 1.85
+		elseif rarity == "Epico" then 1.55
+		else 1.30
 	local TOTAL_DURATION = T_REVEAL + HOLD_AFTER_REVEAL
+
+	-- Pre-instancia o personagem 3D oculto sob a ilha opaca ja em t=0.00s para upload imediato de MeshParts/Texturas na GPU!
+	local preStagedModel, preStagedStepPose, revealPreStagedNow =
+		spawnRevealedHeroOnAltar(root, hero, floorTopY, opts.EditModelProvider, true)
 
 	-- Estado dinamico frame a frame
 	local elapsed = 0.0
 	local circleAngle = 0.0
-	local circleSpinSpeed = 0.35
+	local circleSpinSpeed = 0.45
 	local trauma = 0.0
 
 	local firedImpact = false
@@ -1803,8 +1870,8 @@ function SummonChamber.Play(opts: PlayOptions)
 	local rareCrystals: { CrystalNode } = {}
 	local epicFireEmitters: { ParticleEmitter } = {}
 	local goldRainEmitter: ParticleEmitter? = nil
-	local revealedHeroModel: Model? = nil
-	local stepRevealedPose: ((number) -> ())? = nil
+	local revealedHeroModel: Model? = preStagedModel
+	local stepRevealedPose: ((number) -> ())? = preStagedStepPose
 
 	-- Funcoes auxiliares para tingir o ceu, nuvens, circulo e pilares
 	local function tintSky(topCol: Color3, midCol: Color3, horCol: Color3)
@@ -1888,7 +1955,7 @@ function SummonChamber.Play(opts: PlayOptions)
 
 		-- Flutuacao das pedras sob a ilha e acima dos pilares (com tremor extra no Epico/Secreto!)
 		local platformJitter = Vector3.zero
-		if rarity == "Epico" and elapsed >= 1.80 and elapsed < T_REVEAL then
+		if rarity == "Epico" and elapsed >= 1.30 and elapsed < T_REVEAL then
 			local jAmp = 0.22
 			platformJitter = Vector3.new(
 				math.noise(elapsed * 42, 1.3, 0) * jAmp,
@@ -1903,7 +1970,7 @@ function SummonChamber.Play(opts: PlayOptions)
 			end
 		end
 		for _, p in ipairs(scene.Pillars) do
-			if not (rarity == "Secreto" and elapsed >= 4.05) and p.FloatingShard.Parent then
+			if not (rarity == "Secreto" and elapsed >= 3.05) and p.FloatingShard.Parent then
 				local bob = math.sin(elapsed * 2.1 + p.Index) * 0.36
 				p.FloatingShard.CFrame = p.ShardBaseCF * CFrame.Angles(0, elapsed * 0.8, 0) + Vector3.new(0, bob, 0) + platformJitter * 1.5
 			end
@@ -1915,7 +1982,7 @@ function SummonChamber.Play(opts: PlayOptions)
 		scene.InnerCirclePlate.CFrame = CFrame.new(ORIGIN.X, floorTopY + 0.05, ORIGIN.Z) * CFrame.Angles(0, -circleAngle * 1.65, 0)
 
 		-- ====================================================================
-		-- FASE 1: CARGA UNIVERSAL (0.00s a 1.30s) — ESTRELA DESPENCA E CRAVA NO CIRCULO
+		-- FASE 1: CARGA UNIVERSAL (0.00s a 0.88s) — ESTRELA DESPENCA E CRAVA NO CIRCULO
 		-- ====================================================================
 		local camPos = ORIGIN + Vector3.new(0, 8.5, 28.0)
 		local camLook = ORIGIN + Vector3.new(0, 3.0, 0)
@@ -1923,14 +1990,14 @@ function SummonChamber.Play(opts: PlayOptions)
 
 		if elapsed < T_IMPACT then
 			local u = math.clamp(elapsed / T_IMPACT, 0, 1)
-			local easeIn = u ^ 1.85
+			local easeIn = u ^ 1.80
 			local curStarPos = starStartPos:Lerp(impactCenter, easeIn)
 			starObj.SetPos(curStarPos, impactCenter, elapsed)
 
-			-- Camera acompanha a estrela despencando do ceu estrelado ate a plataforma!
-			camPos = (ORIGIN + Vector3.new(-7.5, 5.2, 29.0)):Lerp(ORIGIN + Vector3.new(0, 6.4, 24.5), u)
-			camLook = curStarPos:Lerp(impactCenter, 0.35)
-			camFov = 58.0 - 6.0 * u
+			-- Camera enquadra desde 0.00s TANTO o santuario/circulo/pilares iluminados pelo luar QUANTO a estrela despencando do ceu!
+			camPos = (ORIGIN + Vector3.new(-5.5, 8.8, 29.5)):Lerp(ORIGIN + Vector3.new(0, 6.6, 24.5), u)
+			camLook = (ORIGIN + Vector3.new(2.2, 5.8, -2.0)):Lerp(impactCenter + Vector3.new(0, 1.0, 0), u)
+			camFov = 58.0 - 5.0 * u
 
 		elseif elapsed < T_CHARGE_END then
 			if not firedImpact then
@@ -1938,16 +2005,16 @@ function SummonChamber.Play(opts: PlayOptions)
 				starObj.SetPos(impactCenter, impactCenter + Vector3.new(0, -1, 0), elapsed)
 				starObj.Trail.Enabled = false
 				starObj.Sparks:Emit(qCount(45))
-				starObj.Sparks.Rate = if isLowQuality() then 18 else 36
+				starObj.Sparks.Rate = 36
 				playChamberSfx(SFX_IDS.StarImpact, 0.72, 1.05)
 				chargeHumSnd = playChamberSfx(SFX_IDS.CircleHum, 0.45, 0.92, true)
 				trauma = 0.55
 			end
 			local cProg = math.clamp((elapsed - T_IMPACT) / (T_CHARGE_END - T_IMPACT), 0, 1)
-			circleSpinSpeed = 0.5 + cProg * 2.4
-			paintCircleAndVeins(COLORS.CommonSilver, COLORS.CommonSilver, true, 0.25 + cProg * 0.70, 1.4 + cProg * 1.0)
+			circleSpinSpeed = 0.7 + cProg * 2.6
+			paintCircleAndVeins(COLORS.CommonSilver, COLORS.CommonSilver, true, 0.68 + cProg * 0.30, 1.85 + cProg * 1.15)
 			scene.AltarLight.Color = COLORS.CommonSilver
-			scene.AltarLight.Brightness = 1.5 + cProg * 2.8
+			scene.AltarLight.Brightness = 2.4 + cProg * 2.6
 			starObj.SetPos(impactCenter + Vector3.new(0, math.sin(elapsed * 9.0) * 0.12, 0), impactCenter + Vector3.new(0, 1, 0), elapsed)
 
 			camPos = ORIGIN + Vector3.new(math.sin(cProg * 0.6) * 2.4, 6.4 - cProg * 1.2, 24.5 - cProg * 3.5)
@@ -1955,14 +2022,14 @@ function SummonChamber.Play(opts: PlayOptions)
 			camFov = 52.0 - cProg * 4.0
 
 		-- ====================================================================
-		-- FASE 2: PROGRESSAO ESPECIFICA DE CADA RARIDADE (1.30s ate T_REVEAL)
+		-- FASE 2: PROGRESSAO ESPECIFICA DE CADA RARIDADE (0.88s ate T_REVEAL)
 		-- ====================================================================
 		elseif elapsed < T_REVEAL then
 			if rarity == "Comum" then
 				local p = math.clamp((elapsed - T_CHARGE_END) / (T_REVEAL - T_CHARGE_END), 0, 1)
-				circleSpinSpeed = 2.9 + p * 3.0
-				paintCircleAndVeins(COLORS.CommonWhite, COLORS.CommonSilver, true, 0.95, 2.4 + p * 1.2)
-				scene.AltarLight.Brightness = 4.2 + p * 2.5
+				circleSpinSpeed = 3.2 + p * 3.0
+				paintCircleAndVeins(COLORS.CommonWhite, COLORS.CommonSilver, true, 0.98, 2.8 + p * 1.2)
+				scene.AltarLight.Brightness = 4.6 + p * 2.4
 				starObj.CoreVisual.Size = Vector3.new(1, 1, 1) * (1.35 + p * 0.95)
 				camPos = ORIGIN + Vector3.new(0, 4.8 - p * 1.0, 21.0 - p * 5.2)
 				camLook = impactCenter + Vector3.new(0, 1.1, 0)
@@ -1974,21 +2041,22 @@ function SummonChamber.Play(opts: PlayOptions)
 				if not firedBranchA then
 					firedBranchA = true
 					playChamberSfx(SFX_IDS.Shimmer, 0.65, 1.25)
-					paintCircleAndVeins(COLORS.RareBlue, COLORS.RareBlue, true, 1.0, 2.8)
+					paintCircleAndVeins(COLORS.RareBlue, COLORS.RareBlue, true, 1.0, 3.0)
 					paintPillars(COLORS.DarkStone, Enum.Material.Slate, 0, COLORS.RareBlue, true)
-					tintClouds(Color3.fromRGB(24, 68, 138), COLORS.NightCloud, 0.22)
+					tintClouds(Color3.fromRGB(32, 92, 185), COLORS.NightCloud, 0.28)
 					scene.AltarLight.Color = COLORS.RareBlue
+					scene.MoonLight.Color = COLORS.RareCyan
 					starObj.CoreVisual.Color = COLORS.RareCyan
 					starObj.FlareImg.ImageColor3 = COLORS.RareBlue
 					starObj.Light.Color = COLORS.RareBlue
 				end
-				if elapsed >= 1.52 and not firedBranchB then
+				if elapsed >= 1.05 and not firedBranchB then
 					firedBranchB = true
 					playChamberSfx(SFX_IDS.Crack, 0.55, 1.32)
-					setPillarBeams(true, COLORS.RareCyan, COLORS.RareBlue, 2.8)
+					setPillarBeams(true, COLORS.RareCyan, COLORS.RareBlue, 2.9)
 					trauma = 0.35
 				end
-				if elapsed >= 1.98 and not firedBranchC then
+				if elapsed >= 1.42 and not firedBranchC then
 					firedBranchC = true
 					playChamberSfx(SFX_IDS.CrystalBurst, 0.72, 1.15)
 					rareCrystals = spawnRareBlueCrystals(root, impactCenter + Vector3.new(0, 0.5, 0))
@@ -1996,9 +2064,9 @@ function SummonChamber.Play(opts: PlayOptions)
 					starObj.FlareGui.Enabled = false
 					trauma = 0.48
 				end
-				circleSpinSpeed = 3.2 + p * 3.8
-				scene.AltarLight.Brightness = 3.8 + p * 1.8
-				chamberBloom.Intensity = 0.42 + p * 0.16
+				circleSpinSpeed = 3.4 + p * 3.8
+				scene.AltarLight.Brightness = 4.2 + p * 2.0
+				chamberBloom.Intensity = 0.44 + p * 0.16
 				camPos = ORIGIN + Vector3.new(math.sin(p * 1.1) * 4.5, 6.2 - p * 2.0, 23.5 - p * 6.5)
 				camLook = impactCenter + Vector3.new(0, 1.8, 0)
 				camFov = 50.0 - p * 8.0
@@ -2007,25 +2075,26 @@ function SummonChamber.Play(opts: PlayOptions)
 				-- EPICO: Passa pelo azul -> plataforma treme -> energia vira vermelha -> estrela racha com luz vermelha -> explode em fogo!
 				if not firedBranchA then
 					firedBranchA = true
-					-- 1.30s..1.80s: Passa pelo azul (fake-out Raro!)
-					paintCircleAndVeins(COLORS.RareBlue, COLORS.RareBlue, true, 0.95, 2.6)
+					-- 0.88s..1.30s: Passa pelo azul (fake-out Raro!)
+					paintCircleAndVeins(COLORS.RareBlue, COLORS.RareBlue, true, 0.96, 2.8)
 					paintPillars(COLORS.DarkStone, Enum.Material.Slate, 0, COLORS.RareBlue, true)
-					setPillarBeams(true, COLORS.RareCyan, COLORS.RareBlue, 2.1)
+					setPillarBeams(true, COLORS.RareCyan, COLORS.RareBlue, 2.2)
 					scene.AltarLight.Color = COLORS.RareBlue
 					starObj.CoreVisual.Color = COLORS.RareCyan
 					starObj.FlareImg.ImageColor3 = COLORS.RareBlue
 					starObj.Light.Color = COLORS.RareBlue
 				end
-				if elapsed >= 1.80 and not firedBranchB then
+				if elapsed >= 1.30 and not firedBranchB then
 					firedBranchB = true
 					-- Plataforma treme e a energia vira VERMELHA!
 					playChamberSfx(SFX_IDS.HeavyCrack, 0.68, 0.95)
-					setPillarBeams(true, COLORS.EpicOrange, COLORS.EpicRed, 2.6)
-					paintCircleAndVeins(COLORS.EpicRed, COLORS.EpicRed, true, 1.0, 3.2)
+					setPillarBeams(true, COLORS.EpicOrange, COLORS.EpicRed, 2.8)
+					paintCircleAndVeins(COLORS.EpicRed, COLORS.EpicRed, true, 1.0, 3.4)
 					paintPillars(COLORS.DarkStone, Enum.Material.Slate, 0, COLORS.EpicRed, true)
-					tintClouds(Color3.fromRGB(135, 24, 28), Color3.fromRGB(24, 10, 14), 0.28)
+					tintClouds(Color3.fromRGB(165, 30, 36), Color3.fromRGB(36, 12, 18), 0.32)
 					scene.AltarLight.Color = COLORS.EpicRed
-					scene.AltarLight.Brightness = 6.2
+					scene.AltarLight.Brightness = 6.5
+					scene.MoonLight.Color = COLORS.EpicOrange
 					starObj.CoreVisual.Color = COLORS.EpicRed
 					starObj.FlareImg.ImageColor3 = COLORS.EpicRed
 					starObj.Light.Color = COLORS.EpicRed
@@ -2054,7 +2123,7 @@ function SummonChamber.Play(opts: PlayOptions)
 						fissure.Parent = starObj.Carrier
 					end
 				end
-				if elapsed >= 2.82 and not firedBranchC then
+				if elapsed >= 2.08 and not firedBranchC then
 					firedBranchC = true
 					-- Explode em Fogo Volumetrico!
 					playChamberSfx(SFX_IDS.StarImpact, 0.85, 0.85)
@@ -2067,7 +2136,7 @@ function SummonChamber.Play(opts: PlayOptions)
 				end
 				local epP = math.clamp((elapsed - T_CHARGE_END) / (T_REVEAL - T_CHARGE_END), 0, 1)
 				circleSpinSpeed = 3.5 + epP * 5.2
-				if elapsed >= 1.80 and elapsed < 2.82 then
+				if elapsed >= 1.30 and elapsed < 2.08 then
 					trauma = math.max(trauma, 0.32)
 					starObj.CoreVisual.Size = Vector3.new(1, 1, 1) * (1.5 + math.sin(elapsed * 38) * 0.25)
 				end
@@ -2077,62 +2146,64 @@ function SummonChamber.Play(opts: PlayOptions)
 
 			elseif rarity == "Lendario" or rarity == "Secreto" then
 				-- LENDARIO (e fase inicial identica do SECRETO!):
-				-- 1.30s..1.95s: Passa rapido pelo azul/vermelho
-				-- 1.95s..2.45s: SILENCIO ABSOLUTO!
-				-- 2.45s..3.35s: O ceu inteiro vira dourado, um selo gigante se desenha nas nuvens e os pilares viram OURO!
+				-- 0.88s..1.40s: Passa rapido pelo azul/vermelho
+				-- 1.40s..1.80s: SILENCIO ABSOLUTO!
+				-- 1.80s..2.55s: O ceu inteiro vira dourado, um selo gigante se desenha nas nuvens e os pilares viram OURO!
 				if not firedBranchA then
 					firedBranchA = true
-					paintCircleAndVeins(COLORS.RareBlue, COLORS.RareBlue, true, 0.95, 2.5)
+					paintCircleAndVeins(COLORS.RareBlue, COLORS.RareBlue, true, 0.96, 2.7)
 					scene.AltarLight.Color = COLORS.RareBlue
 				end
-				if elapsed >= 1.62 and elapsed < 1.95 then
-					paintCircleAndVeins(COLORS.EpicRed, COLORS.EpicRed, true, 1.0, 2.9)
+				if elapsed >= 1.14 and elapsed < 1.40 then
+					paintCircleAndVeins(COLORS.EpicRed, COLORS.EpicRed, true, 1.0, 3.1)
 					scene.AltarLight.Color = COLORS.EpicRed
 					starObj.CoreVisual.Color = COLORS.EpicRed
 					starObj.FlareImg.ImageColor3 = COLORS.EpicRed
 				end
 
-				-- 1.95s: SILENCIO!
-				if elapsed >= 1.95 and not firedBranchB then
+				-- 1.40s: SILENCIO!
+				if elapsed >= 1.40 and not firedBranchB then
 					firedBranchB = true
 					if chargeHumSnd and chargeHumSnd.Parent then
 						chargeHumSnd:Stop()
 					end
 					setMusicMultiplier(0.18)
 					circleSpinSpeed = 0.2
-					paintCircleAndVeins(COLORS.GoldBright, COLORS.GoldPure, true, 0.35, 1.8)
+					paintCircleAndVeins(COLORS.GoldBright, COLORS.GoldPure, true, 0.55, 2.0)
 					scene.AltarLight.Color = COLORS.GoldBright
-					scene.AltarLight.Brightness = 1.2
+					scene.AltarLight.Brightness = 1.6
 					starObj.Sparks.Enabled = false
 					starObj.CoreVisual.Size = Vector3.new(0.55, 0.55, 0.55)
 					starObj.CoreVisual.Color = COLORS.GoldBright
 					starObj.FlareImg.ImageColor3 = COLORS.GoldBright
 				end
 
-				-- 2.45s: CEU INTEIRO DOURADO + SELO GIGANTE NAS NUVENS + PILARES VIRAM OURO!
-				if elapsed >= 2.45 and not firedBranchC then
+				-- 1.80s: CEU INTEIRO DOURADO + SELO GIGANTE NAS NUVENS + PILARES VIRAM OURO!
+				if elapsed >= 1.80 and not firedBranchC then
 					firedBranchC = true
 					playChamberSfx(SFX_IDS.Shimmer, 0.78, 0.92)
 					if rarity == "Lendario" then
 						playChamberSfx(SFX_IDS.LegendaryFanfare, 0.80, 1.0)
 					end
 					tintSky(COLORS.GoldSkyTop, COLORS.GoldSkyMid, COLORS.GoldSkyHorizon)
-					tintClouds(COLORS.GoldPure, COLORS.GoldSkyTop, 0.25)
-					paintCircleAndVeins(COLORS.GoldBright, COLORS.GoldPure, true, 1.0, 2.8)
-					paintPillars(COLORS.GoldPure, Enum.Material.Metal, 0.35, COLORS.GoldBright, true)
-					setPillarBeams(true, COLORS.GoldBright, COLORS.GoldPure, 2.2)
+					tintClouds(COLORS.GoldPure, COLORS.GoldSkyTop, 0.30)
+					paintCircleAndVeins(COLORS.GoldBright, COLORS.GoldPure, true, 1.0, 3.1)
+					paintPillars(COLORS.GoldPure, Enum.Material.Metal, 0.38, COLORS.GoldBright, true)
+					setPillarBeams(true, COLORS.GoldBright, COLORS.GoldPure, 2.4)
 
 					Lighting.ColorShift_Top = COLORS.GoldBright
-					Lighting.OutdoorAmbient = Color3.fromRGB(92, 68, 22)
-					chamberBloom.Intensity = 0.52
+					Lighting.OutdoorAmbient = Color3.fromRGB(112, 84, 30)
+					chamberBloom.Intensity = 0.54
 					chamberCC.TintColor = Color3.fromRGB(255, 248, 226)
 					scene.AltarLight.Color = COLORS.GoldPure
-					scene.AltarLight.Brightness = 4.4
+					scene.AltarLight.Brightness = 4.8
+					scene.MoonLight.Color = COLORS.GoldBright
+					scene.MoonLight.Brightness = 2.2
 					trauma = 0.62
 				end
 
-				if elapsed >= 2.45 and (rarity == "Lendario" or elapsed < 3.35) then
-					local gProg = math.clamp((elapsed - 2.45) / 0.90, 0, 1)
+				if elapsed >= 1.80 and (rarity == "Lendario" or elapsed < 2.55) then
+					local gProg = math.clamp((elapsed - 1.80) / 0.75, 0, 1)
 					local sealEase = 1 - (1 - gProg) ^ 3
 					circleSpinSpeed = 4.2 + gProg * 3.5
 					giantSeal.SetState(sealEase, COLORS.GoldBright, 0.06, elapsed * 0.55)
@@ -2141,16 +2212,16 @@ function SummonChamber.Play(opts: PlayOptions)
 					camPos = ORIGIN + Vector3.new(math.sin(gProg * 0.8) * 5.0, 3.4 + gProg * 1.4, 26.5 - gProg * 4.5)
 					camLook = ORIGIN + Vector3.new(0, 11.5 - gProg * 4.0, -8.0)
 					camFov = 58.0 - gProg * 6.0
-				elseif elapsed < 2.45 then
-					-- Durante o silencio (1.95..2.45): close-up tenso na estrela dourada parada!
-					local sProg = math.clamp((elapsed - 1.95) / 0.50, 0, 1)
+				elseif elapsed < 1.80 then
+					-- Durante o silencio (1.40..1.80): close-up tenso na estrela dourada parada!
+					local sProg = math.clamp((elapsed - 1.40) / 0.40, 0, 1)
 					camPos = ORIGIN + Vector3.new(0, 3.6, 15.5 - sProg * 2.5)
 					camLook = impactCenter
 					camFov = 42.0 - sProg * 5.0
 				end
 
-				-- Final exclusivo do LENDARIO (3.75s): Explosao dourada + Chuva de Particulas Douradas!
-				if rarity == "Lendario" and elapsed >= 3.72 and not firedBranchD then
+				-- Final exclusivo do LENDARIO (2.92s): Explosao dourada + Chuva de Particulas Douradas!
+				if rarity == "Lendario" and elapsed >= 2.92 and not firedBranchD then
 					firedBranchD = true
 					playChamberSfx(SFX_IDS.CrystalBurst, 0.80, 0.95)
 					starObj.CoreVisual.Transparency = 1
@@ -2166,7 +2237,7 @@ function SummonChamber.Play(opts: PlayOptions)
 					gRain.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.72), NumberSequenceKeypoint.new(1, 0.12) })
 					gRain.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.8, 0.18), NumberSequenceKeypoint.new(1, 1) })
 					gRain.Lifetime = NumberRange.new(1.8, 3.0)
-					gRain.Rate = if isLowQuality() then 55 else 120
+					gRain.Rate = 120
 					gRain.Speed = NumberRange.new(6, 14)
 					gRain.SpreadAngle = Vector2.new(25, 25)
 					gRain.EmissionDirection = Enum.NormalId.Bottom
@@ -2178,10 +2249,10 @@ function SummonChamber.Play(opts: PlayOptions)
 				end
 
 				-- ============================================================
-				-- RAMO SECRETO (3.35s a 6.00s): O DOURADO E "ENGOLIDO", CEU RACHA,
+				-- RAMO SECRETO (2.55s a 4.85s): O DOURADO E "ENGOLIDO", CEU RACHA,
 				-- VEIOS VERMELHO-SANGUE, PILARES DESABAM, MUSICA CORTA E OLHO VERMELHO ABRE!
 				-- ============================================================
-				if rarity == "Secreto" and elapsed >= 3.35 then
+				if rarity == "Secreto" and elapsed >= 2.55 then
 					if not firedBranchD then
 						firedBranchD = true
 						-- 1. A MUSICA CORTA A ZERO & O DOURADO E ENGOLIDO!
@@ -2189,8 +2260,8 @@ function SummonChamber.Play(opts: PlayOptions)
 						playChamberSfx(SFX_IDS.HeavyCrack, 0.88, 0.68)
 						playChamberSfx(SFX_IDS.AbyssBoom, 0.92, 0.76)
 
-						tintSky(COLORS.SecretBlack, COLORS.SecretObsidian, Color3.fromRGB(22, 4, 10))
-						tintClouds(Color3.fromRGB(16, 4, 8), COLORS.SecretBlack, 0.04)
+						tintSky(COLORS.SecretBlack, COLORS.SecretObsidian, Color3.fromRGB(26, 4, 12))
+						tintClouds(Color3.fromRGB(28, 5, 12), COLORS.SecretBlack, 0.08)
 
 						-- Plataforma e circulo ficam PRETOS com VEIOS VERMELHO-SANGUE BRILHANDO!
 						scene.AltarMain.Color = COLORS.SecretBlack
@@ -2198,7 +2269,7 @@ function SummonChamber.Play(opts: PlayOptions)
 						for _, st in ipairs(scene.IslandStones) do
 							st.Color = COLORS.SecretBlack
 						end
-						paintCircleAndVeins(COLORS.BloodRed, COLORS.BloodBright, true, 1.0, 3.8)
+						paintCircleAndVeins(COLORS.BloodRed, COLORS.BloodBright, true, 1.0, 4.0)
 						paintPillars(COLORS.SecretObsidian, Enum.Material.Slate, 0, COLORS.BloodBright, true)
 						setPillarBeams(false, COLORS.BloodRed, COLORS.BloodDark, 0)
 
@@ -2218,36 +2289,38 @@ function SummonChamber.Play(opts: PlayOptions)
 							end
 						end
 
-						Lighting.Ambient = Color3.fromRGB(8, 2, 4)
-						Lighting.OutdoorAmbient = Color3.fromRGB(4, 0, 2)
-						Lighting.ColorShift_Top = COLORS.BloodRed
-						chamberCC.Contrast = 0.28
+						Lighting.Ambient = Color3.fromRGB(28, 8, 14)
+						Lighting.OutdoorAmbient = Color3.fromRGB(20, 6, 10)
+						Lighting.ColorShift_Top = COLORS.BloodBright
+						chamberCC.Contrast = 0.24
 						chamberCC.Saturation = 0.14
-						chamberCC.TintColor = Color3.fromRGB(255, 215, 218)
+						chamberCC.TintColor = Color3.fromRGB(255, 220, 224)
 						chamberBloom.Intensity = 0.58
 						scene.AltarLight.Color = COLORS.BloodRed
-						scene.AltarLight.Brightness = 3.8
+						scene.AltarLight.Brightness = 4.6
+						scene.MoonLight.Color = COLORS.BloodRed
+						scene.MoonLight.Brightness = 2.0
 						starObj.CoreVisual.Color = COLORS.SecretBlack
 						starObj.FlareImg.ImageColor3 = COLORS.BloodRed
 						starObj.Light.Color = COLORS.BloodRed
 						trauma = 1.05
 					end
 
-					local secT = elapsed - 3.35
+					local secT = elapsed - 2.55
 					circleSpinSpeed = -7.5
 
-					-- Engole o selo dourado ate sumir (3.35s..4.05s)
-					if secT < 0.70 then
-						local sw = math.clamp(secT / 0.70, 0, 1)
+					-- Engole o selo dourado ate sumir (2.55s..3.10s)
+					if secT < 0.55 then
+						local sw = math.clamp(secT / 0.55, 0, 1)
 						giantSeal.SetState(math.max(0.02, 1.0 - sw), COLORS.BloodRed, 0.25 + sw * 0.75, -elapsed * 2.2)
 					else
 						giantSeal.SetState(0.01, COLORS.BloodRed, 1.0, 0)
 					end
 
-					-- 4.00s+: OS 8 PILARES DESABAM NO ABISMO!
-					if elapsed >= 4.00 then
+					-- 3.05s+: OS 8 PILARES DESABAM NO ABISMO!
+					if elapsed >= 3.05 then
 						for _, p in ipairs(scene.Pillars) do
-							local colT = math.max(0, (elapsed - 4.00) - p.CollapseDelay)
+							local colT = math.max(0, (elapsed - 3.05) - p.CollapseDelay)
 							if colT > 0 then
 								local fallAngle = math.min(math.rad(108), (colT ^ 1.75) * 2.15)
 								local dropY = (colT ^ 2.1) * 18.0
@@ -2272,11 +2345,11 @@ function SummonChamber.Play(opts: PlayOptions)
 						end
 					end
 
-					-- 4.85s..6.00s: UM OLHO VERMELHO COLOSSAL SE ABRE NO CEU ANTES DA REVELACAO!
-					if elapsed >= 4.85 then
-						local eyeT = math.clamp((elapsed - 4.85) / 0.72, 0, 1)
+					-- 3.75s..4.85s: UM OLHO VERMELHO COLOSSAL SE ABRE NO CEU ANTES DA REVELACAO!
+					if elapsed >= 3.75 then
+						local eyeT = math.clamp((elapsed - 3.75) / 0.62, 0, 1)
 						local openEase = 1 - (1 - eyeT) ^ 3
-						local pupilSnap = math.clamp((elapsed - 5.35) / 0.35, 0, 1)
+						local pupilSnap = math.clamp((elapsed - 4.28) / 0.32, 0, 1)
 						redEye.SetOpen(openEase, pupilSnap, elapsed)
 						if pupilSnap > 0 and pupilSnap < 0.12 then
 							trauma = math.max(trauma, 0.52)
@@ -2284,7 +2357,7 @@ function SummonChamber.Play(opts: PlayOptions)
 					end
 
 					-- Camera dramatica baixa enquadrando a plataforma preta com veios vermelho-sangue, pilares desabando e o Olho Vermelho no ceu!
-					local camU = math.clamp(secT / (T_REVEAL - 3.35), 0, 1)
+					local camU = math.clamp(secT / (T_REVEAL - 2.55), 0, 1)
 					camPos = ORIGIN + Vector3.new(math.sin(camU * 1.1) * 2.4, 5.2 - camU * 0.6, 26.5 - camU * 2.0)
 					camLook = ORIGIN + Vector3.new(0, 6.2 + camU * 2.8, -6.5)
 					camFov = 58.0 - camU * 4.0
@@ -2292,7 +2365,7 @@ function SummonChamber.Play(opts: PlayOptions)
 			end
 
 		-- ====================================================================
-		-- FASE 3: REVELACAO DO PERSONAGEM 3D NO CENTRO DO SANTUARIO (T_REVEAL..FIM)
+		-- FASE 3: REVELACAO INSTANTANEA DO PERSONAGEM 3D NO CENTRO DO SANTUARIO (T_REVEAL..FIM)
 		-- ====================================================================
 		else
 			if not firedReveal then
@@ -2307,10 +2380,10 @@ function SummonChamber.Play(opts: PlayOptions)
 
 				-- Desliga emissores continuos pesados de pre-explosao mantendo o clima do santuario
 				for _, em in ipairs(epicFireEmitters) do
-					em.Rate = if isLowQuality() then 8 else 16
+					em.Rate = 16
 				end
 				if goldRainEmitter then
-					goldRainEmitter.Rate = if isLowQuality() then 32 else 68
+					goldRainEmitter.Rate = 68
 				end
 				if rarity == "Secreto" then
 					playChamberSfx(SFX_IDS.AbyssBoom, 0.95, 0.92)
@@ -2320,14 +2393,23 @@ function SummonChamber.Play(opts: PlayOptions)
 					playChamberSfx(SFX_IDS.CrystalBurst, 0.74, if rarity == "Raro" then 1.08 else 1.0)
 				end
 
-				-- Spawna o personagem 3D real no centro do Circulo Magico!
-				revealedHeroModel, stepRevealedPose = spawnRevealedHeroOnAltar(root, hero, floorTopY, opts.EditModelProvider)
+				-- Suaviza o brilho de baixo para valorizar as cores/textura do personagem 3D sem estourar brancos no Level21!
+				scene.AltarLight.Brightness = if rarity == "Secreto" then 2.2 else 1.45
+				scene.MoonLight.Brightness = 1.15
+				chamberBloom.Intensity = 0.20
 
-				-- Luzes frontais/recorte dedicadas para valorizar o personagem 3D na camara escura!
-				local keyCarrier = makeCarrier(root, CFrame.new(ORIGIN + Vector3.new(3.2, 6.2, 7.5)), "HeroKeyLight")
+				-- Move instantaneamente o personagem ja pre-carregado na GPU para o centro do Circulo Magico (0.00s pop-in)!
+				if revealPreStagedNow then
+					revealPreStagedNow()
+				else
+					revealedHeroModel, stepRevealedPose = spawnRevealedHeroOnAltar(root, hero, floorTopY, opts.EditModelProvider, false)
+				end
+
+				-- Luz frontal equilibrada para destacar o rosto e a malha 3D com nitidez maxima sem superexposicao!
+				local keyCarrier = makeCarrier(root, CFrame.new(ORIGIN + Vector3.new(2.8, 5.8, 8.5)), "HeroKeyLight")
 				local keyLight = Instance.new("PointLight")
-				keyLight.Color = Color3.fromRGB(255, 248, 240)
-				keyLight.Brightness = 2.4
+				keyLight.Color = Color3.fromRGB(255, 250, 244)
+				keyLight.Brightness = 0.85
 				keyLight.Range = 24
 				keyLight.Shadows = false
 				keyLight.Parent = keyCarrier
@@ -2386,7 +2468,7 @@ function SummonChamber.Play(opts: PlayOptions)
 		-- Move cristais azuis 3D pontiagudos do Raro (abrem rapido em coroa e levitam girando ao redor do altar!)
 		for idx, cr in ipairs(rareCrystals) do
 			if cr.Cluster.Parent then
-				local cAge = math.max(0, elapsed - 1.98)
+				local cAge = math.max(0, elapsed - 1.42)
 				local burstU = math.clamp(cAge / 0.16, 0, 1)
 				local burstEase = 1 - (1 - burstU) ^ 3
 				local curPos = cr.Origin:Lerp(cr.TargetPos, burstEase)

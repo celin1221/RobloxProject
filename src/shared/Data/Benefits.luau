@@ -31,6 +31,13 @@ Benefits.CollectionBase = 100 -- vagas de personagens (GDD nao define; registrad
 Benefits.CollectionBonus = 50
 Benefits.QuickSummonCount = 3
 
+-- Modo sandbox de teste para desenvolvedor (ouro/gemas/vagas infinitas apenas para contas autorizadas ou flag DevInfinite)
+Benefits.DevUserIds = {
+	[5565234433] = true, -- jhoniz1312
+}
+Benefits.DevInfiniteCurrency = 999999999
+Benefits.DevInfiniteSlots = 99999
+
 function Benefits.Sorted(): { string }
 	local ids = {}
 	for id in pairs(Benefits.List) do
@@ -62,6 +69,9 @@ function Benefits.BagSlots(data, baseSlots: number): number
 end
 
 function Benefits.CollectionMax(data): number
+	if data ~= nil and data.DevInfinite == true then
+		return Benefits.DevInfiniteSlots
+	end
 	return Benefits.CollectionBase + (if Benefits.Has(data, "DepositoAmpliado") then Benefits.CollectionBonus else 0)
 end
 

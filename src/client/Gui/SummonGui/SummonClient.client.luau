@@ -1716,7 +1716,7 @@ local function showCards(results)
 		for _, line in ipairs(r.Album or {}) do
 			table.insert(info, line)
 		end
-		task.delay(0.09 * i, function()
+		task.delay(0.045 * (i - 1), function()
 			card.Visible = true
 			vp.Size = UDim2.new(1, 1, 1, 1)
 			task.defer(function()

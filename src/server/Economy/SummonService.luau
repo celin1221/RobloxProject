@@ -189,10 +189,15 @@ function SummonService.Summon(player: Player, portalId: string, count: number, b
 	else
 		local cost = if count == 10 then cost10 else cost1 * count
 		local field = if portal.Currency == "Gems" then "Gems" else "Gold"
+		if data.DevInfinite == true then
+			data[field] = math.max(data[field] or 0, Benefits.DevInfiniteCurrency)
+		end
 		if data[field] < cost then
 			return false, (if field == "Gems" then "Gemas" else "Gold") .. " insuficiente (precisa de " .. cost .. ")."
 		end
-		data[field] -= cost
+		if data.DevInfinite ~= true then
+			data[field] -= cost
+		end
 	end
 
 	local results = {}

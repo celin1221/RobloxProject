@@ -24,18 +24,38 @@ local Stage = {}
 local ORIGIN = Themes.STAGE_ORIGIN
 local ASSETS = Themes.Assets
 
--- Pre-carrega texturas do palco em segundo plano para abrir sem atraso
-task.spawn(function()
-	pcall(function()
-		local decals = {}
-		for _, id in pairs(ASSETS) do
-			local d = Instance.new("Decal")
-			d.Texture = id
-			table.insert(decals, d)
-		end
-		ContentProvider:PreloadAsync(decals)
+-- Pre-carrega texturas do palco E malhas 3D dos personagens em segundo plano para abrir sem nenhum atraso
+if RunService:IsClient() then
+	task.spawn(function()
+		pcall(function()
+			local decals = {}
+			for _, id in pairs(ASSETS) do
+				local d = Instance.new("Decal")
+				d.Texture = id
+				table.insert(decals, d)
+			end
+			ContentProvider:PreloadAsync(decals)
+
+			for _, folderName in ipairs({ "SummonShowcaseModels", "CharacterPreviews" }) do
+				local folder = ReplicatedStorage:FindFirstChild(folderName) or ReplicatedStorage:WaitForChild(folderName, 8)
+				if folder then
+					local batch = {}
+					for _, child in ipairs(folder:GetChildren()) do
+						table.insert(batch, child)
+						if #batch >= 8 then
+							ContentProvider:PreloadAsync(batch)
+							table.clear(batch)
+							task.wait()
+						end
+					end
+					if #batch > 0 then
+						ContentProvider:PreloadAsync(batch)
+					end
+				end
+			end
+		end)
 	end)
-end)
+end
 
 -- Estado interno do palco
 local rootFolder: Folder? = nil
@@ -102,8 +122,8 @@ local function applyStageLighting(on: boolean)
 						else nil,
 				}
 			end
-			Lighting.Brightness = math.min(savedLighting.Brightness, 1.28)
-			Lighting.ExposureCompensation = math.min(savedLighting.Exposure, -0.38)
+			Lighting.Brightness = math.min(savedLighting.Brightness, 1.35)
+			Lighting.ExposureCompensation = math.min(savedLighting.Exposure, -0.06)
 			if bloom then
 				bloom.Intensity = math.min(bloom.Intensity, 0.24)
 				bloom.Size = math.min(bloom.Size, 20)
