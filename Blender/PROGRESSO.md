@@ -1837,11 +1837,12 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - `src/shared/TeamCards.luau`: chama `AwakeningVfx.ApplyViewportPreview` nos cards 3D (`TeamBar`, `Equipe`, `AwakeningGui`, `CharacterDetailGui`) exibindo a Meia Máscara Hollow 3D no Ichigo Desperto.
   - `src/server/World/RaidService.luau`: aplica `Awakened = true` em Raid Bosses `4★+` com Despertar, sincronizando o visual gigante com a passiva secreta do `RaidEngine`.
   - `src/client/Gui/AwakeningGui/AwakeningClient.client.luau`: exibe o nome DMCA-safe do visual exclusivo de cada personagem na prévia do Altar Secreto.
-- **4. Guardrail Automatizado (`scripts/sync_studio.py` — `Test 25`):**
+- **4. Guardrail Automatizado (`scripts/sync_studio.py` — `Test 25`) & Código Dev de Evoluções Nv. 50 (`Codes.luau`, `RetentionService.luau`):**
   - Adicionado **Test 25 (`AwakeningVisuals3x`)** validando `ReplicatedStorage.AwakeningVfx`, `IchigoHollowMask` (MeshId, TextureID nativo, `DoubleSided`, zero `SurfaceAppearance`), exatamente 4 caudas animadas no Naruto, máscara soldada no `Head_Mesh` + ViewportPreview no Ichigo, 7 nós animados do Hagoromo no Luffy, zero instâncias proibidas e `0` vazamentos após `Detach()`.
+  - Adicionados códigos Dev repetíveis **`EVOLUCOES50`** / **`DESPERTOS50`** (e aliases `DEVEVOLUCOES50` / `DEVDESPERTOS50`) com suporte em `RetentionService` para `reward.Awakened = true` e `reward.AllAwakened = true`, entregando todas as evoluções/despertares de uma vez já no **Nv. 50** e **Despertos** (`Luffy`, `Naruto` e `Ichigo` + futuras receitas de `Awakening.RecipeOrder`). Planilhas Excel regeneradas (`update_characters_sheet.py`).
 
 **Testado (Blender + Auditoria Geométrica + Play Mode ao vivo + Suíte GDD)**
 - `python scripts/sync_studio.py status` (`120/120 scripts 100% in sync`) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..25`).
 - Auditoria geométrica 3D no Studio: Naruto 4 caudas com separação de pontas `3,16 / 2,30 / 3,89 studs` (zero colisão com chão/corpo); Luffy Hagoromo livre da aba do chapéu (`+0,45 studs` atrás da nuca); Ichigo Meia Máscara com alinhamento exato (`-0,320, -0,439, -0,523`) comprovado por raycast e renders frente/3/4/corpo inteiro.
-- Validação ao vivo no Play Mode (`Server` + `Client` reais): `LIVE_CLIENT_PASS` com animação em tempo real (`Naruto 16 beams dTip=0.694`, `Ichigo Mask3D+Reiatsu`, `Luffy 12 beams dPt1=0.157`), alternância `CharacterAuras`/`HiddenLocal`, `PlayPassiveBurst` sem vazamentos e **`0` erros/avisos de scripts do jogo no Console**.
-- Place salvo no Roblox Studio na **versão 399** (`TeamCreate`).
+- Validação ao vivo no Play Mode (`Server` + `Client` reais): `LIVE_CLIENT_PASS` nos 3 despertos + auditoria multi-personagem em 18 instâncias (Lendários/Secreto com `AuraVfx` intacta, não-despertos limpos, `Gigante 1.5x` e `Brilhante` escalando perfeitamente, fallback genérico, `TeamCards` 8/8 e **`0` erros/avisos no Console**).
+- Place salvo no Roblox Studio na **versão 400** (`TeamCreate`).

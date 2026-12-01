@@ -1265,6 +1265,12 @@ assert(sg.BattleGui.BattleClient.Source:find("AwakeningVfx.PlayPassiveBurst", 1,
     "BattleClient must invoke AwakeningVfx.PlayPassiveBurst on Secret passive triggers")
 assert(rs.TeamCards.Source:find("AwakeningVfx.ApplyViewportPreview", 1, true),
     "TeamCards must invoke AwakeningVfx.ApplyViewportPreview for awakened 3D portraits")
+assert(codesMod.EVOLUCOES50 and codesMod.EVOLUCOES50.Level == 50 and codesMod.EVOLUCOES50.Awakened == true and codesMod.EVOLUCOES50.Repeatable == true,
+    "Missing EVOLUCOES50 Lv50 Awakened repeatable dev code")
+assert(codesMod.DESPERTOS50 and codesMod.DESPERTOS50.Level == 50 and codesMod.DESPERTOS50.Awakened == true,
+    "Missing DESPERTOS50 Lv50 Awakened alias")
+assert(sss.Data.RetentionService.Source:find("reward.Awakened == true", 1, true),
+    "RetentionService must apply Awakened = true when redeeming Awakened codes")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)

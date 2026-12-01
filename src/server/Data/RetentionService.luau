@@ -159,19 +159,35 @@ local function grant(player: Player, data, reward): { string }
 		end
 	end
 	local charList = {}
+	local seenChars = {}
 	if reward.Character then
 		table.insert(charList, reward.Character)
+		seenChars[reward.Character] = true
 	end
 	for _, cid in ipairs(reward.Characters or {}) do
 		table.insert(charList, cid)
+		seenChars[cid] = true
+	end
+	if reward.AllAwakened == true then
+		for _, cid in ipairs(Awakening.RecipeOrder or {}) do
+			if not seenChars[cid] then
+				table.insert(charList, cid)
+				seenChars[cid] = true
+			end
+		end
 	end
 	for _, cid in ipairs(charList) do
 		local def = Characters.Get(cid)
 		if def then
 			local lvl = reward.Level or def.BaseLevel or 10
 			local toTeam = #data.Team < 3
-			ProgressionService.AddCharacter(player, cid, lvl, toTeam, reward.Variant, nil, { Source = "Reward", Silent = #charList > 6 })
-			table.insert(lines, "+1 " .. def.Name .. " (Nv. " .. lvl .. ")")
+			local uid = ProgressionService.AddCharacter(player, cid, lvl, toTeam, reward.Variant, nil, { Source = "Reward", Silent = #charList > 6 })
+			local awkTag = ""
+			if reward.Awakened == true and uid and data.Collection[uid] and Characters.HasAwakening(cid) then
+				data.Collection[uid].Awakened = true
+				awkTag = " [DESPERTO]"
+			end
+			table.insert(lines, "+1 " .. def.Name .. " (Nv. " .. lvl .. ")" .. awkTag)
 		end
 	end
 	return lines

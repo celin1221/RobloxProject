@@ -256,6 +256,36 @@ return {
 		Repeatable = true,
 	},
 
+	-- Codigos de Dev para receber todas as evolucoes/despertares ja no Nv. 50 e Despertos de uma vez
+	EVOLUCOES50 = {
+		Characters = { "Luffy", "Naruto", "Ichigo" },
+		AllAwakened = true,
+		Level = 50,
+		Awakened = true,
+		Repeatable = true,
+	},
+	DESPERTOS50 = {
+		Characters = { "Luffy", "Naruto", "Ichigo" },
+		AllAwakened = true,
+		Level = 50,
+		Awakened = true,
+		Repeatable = true,
+	},
+	DEVEVOLUCOES50 = {
+		Characters = { "Luffy", "Naruto", "Ichigo" },
+		AllAwakened = true,
+		Level = 50,
+		Awakened = true,
+		Repeatable = true,
+	},
+	DEVDESPERTOS50 = {
+		Characters = { "Luffy", "Naruto", "Ichigo" },
+		AllAwakened = true,
+		Level = 50,
+		Awakened = true,
+		Repeatable = true,
+	},
+
 	-- Codigos de Dev para modo sandbox de testes (Ouro infinito, Gemas infinitas e 99.999 vagas de personagens)
 	INFINITO = {
 		DevInfinite = true,
