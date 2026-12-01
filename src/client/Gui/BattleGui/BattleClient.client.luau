@@ -29,6 +29,7 @@ local TypeChart = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("T
 local Moves = require(ReplicatedStorage.Data:WaitForChild("Moves"))
 local DamageCalc = require(ReplicatedStorage:WaitForChild("Core"):WaitForChild("DamageCalc"))
 local VfxController = require(ReplicatedStorage:WaitForChild("VfxController"))
+local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
 local CombatAnimator = require(ReplicatedStorage:WaitForChild("CombatAnimator"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local T = UI.Theme
@@ -1714,6 +1715,9 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 			local mActor = side and memberAt(current.State[side], fs)
 			showPassiveBanner(side, mActor and mActor.Name or "", ev.PassiveName, ev.PassiveTier)
 			popNumber(model, ev.PassiveName or "Passiva!", tierCol)
+			if ev.PassiveTier == "Secret" then
+				pcall(AwakeningVfx.PlayPassiveBurst, model, ev.PassiveId)
+			end
 			UI.play("click")
 		elseif ev.Kind == "Protected" then
 			popNumber(model, "Protegido!", T.Palette.teal)

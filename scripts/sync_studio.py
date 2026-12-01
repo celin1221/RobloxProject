@@ -1180,7 +1180,93 @@ assert(BenefitsMod.CollectionMax({}) == 100 and BenefitsMod.CollectionMax({ DevI
 assert(codesMod.INFINITO and codesMod.INFINITO.DevInfinite == true and codesMod.DEVNORMAL ~= nil,
     "Missing INFINITO / DEVNORMAL dev sandbox codes")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 25: Bespoke Awakening Visuals (Naruto 4-Tail Kyuubi Cloak, Ichigo 3D Hollow Half-Mask + Reiatsu, Luffy Hagoromo Smoke Scarf)
+local awVfxMod = rs:FindFirstChild("AwakeningVfx")
+assert(awVfxMod and awVfxMod:IsA("ModuleScript"), "Missing ReplicatedStorage.AwakeningVfx")
+local awAssets = rs:FindFirstChild("AwakeningAssets")
+local hMaskTpl = awAssets and awAssets:FindFirstChild("IchigoHollowMask")
+assert(hMaskTpl and hMaskTpl:IsA("MeshPart"), "Missing ReplicatedStorage.AwakeningAssets.IchigoHollowMask MeshPart")
+assert(hMaskTpl.MeshId ~= "" and hMaskTpl.TextureID ~= "" and hMaskTpl.DoubleSided == true,
+    "IchigoHollowMask must have valid MeshId, native TextureID, and DoubleSided=true")
+assert(hMaskTpl:FindFirstChildOfClass("SurfaceAppearance") == nil,
+    "IchigoHollowMask must use native TextureID + SmoothPlastic (zero SurfaceAppearance)")
+
+local awVfxClone = awVfxMod:Clone()
+awVfxClone.Parent = sandbox
+local AwakeningVfx = require(awVfxClone)
+assert(AwakeningVfx.TailCountNaruto == 4, "Naruto Kyuubi Cloak MUST have strictly 4 tails")
+
+local function assertNoForbiddenVfx(instList, label)
+    for _, inst in ipairs(instList) do
+        assert(not inst:IsA("SurfaceGui") and not inst:IsA("BillboardGui") and not inst:IsA("Decal"),
+            label .. ": forbidden SurfaceGui/BillboardGui/Decal found: " .. inst:GetFullName())
+        if inst:IsA("BasePart") and inst.Name ~= "AwakeningHollowMask" then
+            error(label .. ": unexpected solid BasePart in pure-fluid VFX: " .. inst.Name)
+        end
+    end
+end
+
+-- 1) Naruto: 4 undulating chakra tails + fiery cloak + 0 leaks
+local narT = ssChars.Naruto:Clone()
+narT:SetAttribute("CharacterId", "Naruto")
+narT:SetAttribute("Awakened", true)
+narT.Parent = sandbox
+local narBefore = #narT:GetDescendants()
+local narRig = AwakeningVfx.Attach(narT, true)
+assert(narRig and narRig.Tails and #narRig.Tails == 4, "Expected exactly 4 Kyuubi tails on Awakened Naruto")
+assertNoForbiddenVfx(narRig.Instances, "NarutoAwakening")
+local narTail1Pos0 = narRig.Tails[1].TipAtt.Position
+AwakeningVfx.Update(narRig, 1.25)
+assert((narRig.Tails[1].TipAtt.Position - narTail1Pos0).Magnitude > 0.01, "Expected Naruto 4 tails to animate smoothly")
+AwakeningVfx.Detach(narRig)
+assert(#narT:GetDescendants() == narBefore, "Expected 0 leaked instances after Naruto AwakeningVfx.Detach")
+narT:Destroy()
+
+-- 2) Ichigo: 3D Hollow Half-Mask welded cleanly to Head_Mesh + Reiatsu + ViewportPreview + 0 leaks
+local ichT = ssChars.Ichigo:Clone()
+ichT:SetAttribute("CharacterId", "Ichigo")
+ichT:SetAttribute("Awakened", true)
+ichT.Parent = sandbox
+local ichBefore = #ichT:GetDescendants()
+local ichRig = AwakeningVfx.Attach(ichT, true)
+assert(ichRig and ichRig.MaskPart and ichRig.MaskPart.Name == "AwakeningHollowMask", "Expected 3D AwakeningHollowMask on Awakened Ichigo")
+local weld = ichRig.MaskPart:FindFirstChildOfClass("WeldConstraint")
+assert(weld and weld.Part0 and weld.Part0.Name == "Head_Mesh" and weld.Part1 == ichRig.MaskPart,
+    "Expected Ichigo AwakeningHollowMask welded to Head_Mesh")
+assertNoForbiddenVfx(ichRig.Instances, "IchigoAwakening")
+AwakeningVfx.Update(ichRig, 0.8)
+AwakeningVfx.Detach(ichRig)
+assert(#ichT:GetDescendants() == ichBefore, "Expected 0 leaked instances after Ichigo AwakeningVfx.Detach")
+AwakeningVfx.ApplyViewportPreview(ichT, "Ichigo", true)
+assert(ichT:FindFirstChild("AwakeningHollowMask") ~= nil, "Expected ApplyViewportPreview to attach Ichigo 3D Hollow Half-Mask")
+ichT:Destroy()
+
+-- 3) Luffy: Floating Hagoromo Smoke Scarf (7 nodes, 12 cloud Beams + puffs + steam) + 0 leaks
+local lufT = ssChars.Luffy:Clone()
+lufT:SetAttribute("CharacterId", "Luffy")
+lufT:SetAttribute("Awakened", true)
+lufT.Parent = sandbox
+local lufBefore = #lufT:GetDescendants()
+local lufRig = AwakeningVfx.Attach(lufT, true)
+assert(lufRig and lufRig.HagoNodes and #lufRig.HagoNodes == 7, "Expected 7-node Hagoromo smoke scarf on Awakened Luffy")
+assertNoForbiddenVfx(lufRig.Instances, "LuffyAwakening")
+local lufPt1Pos0 = lufRig.HagoNodes[1].Att.Position
+AwakeningVfx.Update(lufRig, 1.4)
+assert((lufRig.HagoNodes[1].Att.Position - lufPt1Pos0).Magnitude > 0.01, "Expected Luffy Hagoromo scarf to float smoothly")
+AwakeningVfx.Detach(lufRig)
+assert(#lufT:GetDescendants() == lufBefore, "Expected 0 leaked instances after Luffy AwakeningVfx.Detach")
+lufT:Destroy()
+
+-- 4) Wiring checks in CharacterAuraClient, BattleClient, TeamCards & RaidService
+local sps = game:GetService("StarterPlayer"):WaitForChild("StarterPlayerScripts")
+assert(sps.CharacterAuraClient.Source:find("AwakeningVfx.Attach", 1, true) and sps.CharacterAuraClient.Source:find("AwakeningVfx.Update", 1, true),
+    "CharacterAuraClient must drive AwakeningVfx.Attach and AwakeningVfx.Update")
+assert(sg.BattleGui.BattleClient.Source:find("AwakeningVfx.PlayPassiveBurst", 1, true),
+    "BattleClient must invoke AwakeningVfx.PlayPassiveBurst on Secret passive triggers")
+assert(rs.TeamCards.Source:find("AwakeningVfx.ApplyViewportPreview", 1, true),
+    "TeamCards must invoke AwakeningVfx.ApplyViewportPreview for awakened 3D portraits")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

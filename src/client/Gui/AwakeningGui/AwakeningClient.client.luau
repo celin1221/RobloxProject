@@ -216,7 +216,12 @@ local function refreshRight()
 	previewPortrait.Set(selectedUid, m)
 	previewName.Text = string.format("<b>%s</b>  <font color='#C9C4E8'>Nv. %d</font>%s",
 		def.Name, m.Level or 1, if awakened then "  <font color='#F578FF'>[DESPERTO]</font>" else "")
-	previewBonus.Text = "Despertar concede: Passiva Secreta \u{da}nica + Aura 3D + +10% Atributos"
+	local visualDesc = if def.Id == "Naruto"
+		then "Manto da Raposa (4 Caudas)"
+		elseif def.Id == "Ichigo" then "Meia M\u{e1}scara Abissal 3D + Reiatsu"
+		elseif def.Id == "Luffy" then "Hagoromo de Fuma\u{e7}a"
+		else "Aura 3D Exclusiva"
+	previewBonus.Text = "Despertar: Passiva Secreta + " .. visualDesc .. " + +10% Atributos"
 
 	local basePass = Characters.PassiveOf(def.Id, false)
 	local secPass = Passives.Get(recipe.SecretPassive)

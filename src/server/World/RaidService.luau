@@ -805,6 +805,9 @@ local function launchLobby(lobby)
 	standModelOnFloor(bossModel, bossPoint.CFrame, floorY)
 	bossModel:SetAttribute("CharacterId", engine.Boss.Id)
 	bossModel:SetAttribute("IsRaidBoss", true)
+	if lobby.Stars >= 4 and Characters.HasAwakening(engine.Boss.Id) then
+		bossModel:SetAttribute("Awakened", true)
+	end
 	attachBossRaidAura(bossModel, tintCol, tier.AccentColor)
 	CollectionService:AddTag(bossModel, "BattleCharacter")
 

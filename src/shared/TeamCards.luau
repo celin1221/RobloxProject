@@ -12,6 +12,7 @@ local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data:WaitForChild("Characters"))
 local Progression = require(Data:WaitForChild("Progression"))
+local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
 local T = UI.Theme
 
 local TeamCards = {}
@@ -455,8 +456,8 @@ function TeamCards.new(parent: Instance, p)
 			shine = nil
 		end
 		select.Color = if shiny then Color3.fromRGB(255, 250, 200) else Color3.fromRGB(255, 255, 255)
-		-- modelo (recria ViewportFrame ao trocar personagem para evitar cache/textura antiga no Roblox)
-		local key = def.ModelName .. "|" .. tostring(m.Variant)
+		-- modelo (recria ViewportFrame ao trocar personagem/variante/despertar para evitar cache antigo no Roblox)
+		local key = def.ModelName .. "|" .. tostring(m.Variant) .. "|" .. tostring(awakened)
 		if key ~= currentKey or not model or not view then
 			if model then
 				model:Destroy()
@@ -471,6 +472,9 @@ function TeamCards.new(parent: Instance, p)
 				currentKey = key
 				model = src:Clone()
 				model.Parent = v
+				if awakened then
+					AwakeningVfx.ApplyViewportPreview(model, m.CharacterId, true)
+				end
 				framing = frameModel(v, model)
 				card.SetAngle(0)
 			else

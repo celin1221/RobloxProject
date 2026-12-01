@@ -1817,3 +1817,31 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - `python scripts/sync_studio.py status` (`119/119 scripts 100% in sync`) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..24` com `Test 19` validando `TurnTimer == 30`).
 - Verificação ao vivo no Play Mode: `SelectedFighterBox=true`, `ChangeFighterBtn=true`, `OldPickerGone=true`, `TurnPhaseBanner=true`, **`0` sobreposições** entre `RaidLog`, `TurnPhaseBanner`, `AllyGrid` e `MovesGrid`, e **`0` erros no Console**.
 - Place salvo no Roblox Studio na **versão 397** (`TeamCreate`).
+
+
+## Visuais Exclusivos das Passivas Secretas / Despertar: Manto da Kyuubi 4 Caudas (Naruto), Meia Máscara Hollow 3D + Reiatsu (Ichigo) e Hagoromo de Fumaça (Luffy) (30/11/2026)
+
+**Feito**
+- **1. Meia Máscara Hollow 3D Modelada Sob Medida no Blender 5.3.0 (`Blender/Ichigo/acessorios/Ichigo_HollowMask_v2.*`):**
+  - Modelada diretamente sobre a geometria exata da cabeça de `Blender/Ichigo/modelo/Ichigo_R6_Auto.blend` com ajuste rente à face (`clearance = 0.030 studs`, espessura `0.062 studs`, zero interferência com as pontas do cabelo e zero Z-fighting), borda central fraturada irregular no eixo do nariz/boca, textura 1024×1024 (`Ichigo_HollowMask_Tex_v2.png`) em branco-osso com faixas carmesim, olho Hollow negro com íris dourada alinhado exatamente ao olho oposto e sorriso dentado na mandíbula.
+  - Publicada via Open Cloud (`AssetId: 140416124104647`, `Approved`, `MeshId: rbxassetid://102858305450005`, `TextureID: rbxassetid://107306037966252`, `SmoothPlastic`, `DoubleSided = true`, zero `SurfaceAppearance`) e instalada em **`ReplicatedStorage/AwakeningAssets/IchigoHollowMask`** com frações relativas independentes de escala (`RelFrac`, `SizeFrac`).
+- **2. Controlador Modular de Visuais de Despertar (`src/shared/AwakeningVfx.luau`, `--!strict`):**
+  - **Naruto (`MantoDaRaposa` — Manto da Kyuubi com 4 Caudas):** exatamente **4 caudas ondulantes** (`Tail1..Tail4`, `TailCountNaruto == 4`) irradiando em leque da lombar (`LowerTorso`), cada cauda com 2 segmentos curvos em 2 camadas de `Beam` aditivo (manto carmesim-laranja + núcleo dourado) + partículas de fogo/brasas nas caudas, animadas por onda viajante em 60 FPS no `RenderStepped`, somadas a 3 camadas fluidas de manto de chakra no torso (`KyuubiCloakBody`, `KyuubiChakraWisps`, `KyuubiEmbers`), `PointLight` quente e `Highlight` laranja-carmesim.
+  - **Ichigo (`DespertarHollow` — Meia Máscara Hollow 3D + Reiatsu):** clona, escala dinamicamente e solda `AwakeningHollowMask` via `WeldConstraint` em `Head_Mesh` (acompanhando todas as animações da cabeça), adiciona brilho sutil no olho Hollow e aura fluida 100% partículas de Reiatsu (`HollowReiatsuDark` névoa abissal escura + `HollowReiatsuCrimson` chamas carmesim + `HollowReiatsuSparks` carmesim/dourado/ciano) + `PointLight` e `Highlight` carmesim.
+  - **Luffy (`VontadeDeD` — Hagoromo de Fumaça):** faixa flutuante de nuvem branca arqueando em 7 nós (`HagoromoPt1..7`) atrás da nuca (abaixo da aba do chapéu, folga `+0,45 studs` comprovada via raycast), sobre os ombros e curvando para cima ao lado dos braços, composta por 12 `Beam`s volumétricos em 2 camadas (`Smoke` + `Puff`) + 7 emissores de nuvem fofa acoplados (`LockedToPart = true`) + vapor ascendente e faíscas douradas sutis, flutuando suavemente em 60 FPS.
+  - **Pulso de Ativação em Batalha (`AwakeningVfx.PlayPassiveBurst`):** dispara explosão temática de partículas + luz (limpeza automática em `0,95s`, zero vazamentos) quando `MantoDaRaposa`, `DespertarHollow` ou `VontadeDeD` ativa durante o combate.
+  - **100% dentro das regras permanentes (`AGENTS.md` §4.5–4.6):** zero discos no chão, zero `SurfaceGui`/`BillboardGui`/`Decal`, zero cones/cubos/esferas rígidos, escala automática (Normal, `Gigante 1.5×`, `RaidBoss`).
+- **3. Integração Completa (Seguidor, Base, Batalhas, Raids e Retratos 3D):**
+  - `src/client/PlayerScripts/CharacterAuraClient.client.luau`: aciona `AwakeningVfx.Attach`, `Update` (60 FPS), `SetVisibility` (respeitando `ClientSettings.Current.CharacterAuras`, `HiddenLocal` e distância `MAX_DIST`) e `Detach` para todos os modelos despertos (`PartyFollower`, `BaseCharacter`, `BattleCharacter`).
+  - `src/client/Gui/BattleGui/BattleClient.client.luau`: chama `AwakeningVfx.PlayPassiveBurst` quando `ev.Kind == "Passive"` e `ev.PassiveTier == "Secret"`.
+  - `src/shared/TeamCards.luau`: chama `AwakeningVfx.ApplyViewportPreview` nos cards 3D (`TeamBar`, `Equipe`, `AwakeningGui`, `CharacterDetailGui`) exibindo a Meia Máscara Hollow 3D no Ichigo Desperto.
+  - `src/server/World/RaidService.luau`: aplica `Awakened = true` em Raid Bosses `4★+` com Despertar, sincronizando o visual gigante com a passiva secreta do `RaidEngine`.
+  - `src/client/Gui/AwakeningGui/AwakeningClient.client.luau`: exibe o nome DMCA-safe do visual exclusivo de cada personagem na prévia do Altar Secreto.
+- **4. Guardrail Automatizado (`scripts/sync_studio.py` — `Test 25`):**
+  - Adicionado **Test 25 (`AwakeningVisuals3x`)** validando `ReplicatedStorage.AwakeningVfx`, `IchigoHollowMask` (MeshId, TextureID nativo, `DoubleSided`, zero `SurfaceAppearance`), exatamente 4 caudas animadas no Naruto, máscara soldada no `Head_Mesh` + ViewportPreview no Ichigo, 7 nós animados do Hagoromo no Luffy, zero instâncias proibidas e `0` vazamentos após `Detach()`.
+
+**Testado (Blender + Auditoria Geométrica + Play Mode ao vivo + Suíte GDD)**
+- `python scripts/sync_studio.py status` (`120/120 scripts 100% in sync`) e `python scripts/sync_studio.py test` (`PASS`, `Test 1..25`).
+- Auditoria geométrica 3D no Studio: Naruto 4 caudas com separação de pontas `3,16 / 2,30 / 3,89 studs` (zero colisão com chão/corpo); Luffy Hagoromo livre da aba do chapéu (`+0,45 studs` atrás da nuca); Ichigo Meia Máscara com alinhamento exato (`-0,320, -0,439, -0,523`) comprovado por raycast e renders frente/3/4/corpo inteiro.
+- Validação ao vivo no Play Mode (`Server` + `Client` reais): `LIVE_CLIENT_PASS` com animação em tempo real (`Naruto 16 beams dTip=0.694`, `Ichigo Mask3D+Reiatsu`, `Luffy 12 beams dPt1=0.157`), alternância `CharacterAuras`/`HiddenLocal`, `PlayPassiveBurst` sem vazamentos e **`0` erros/avisos de scripts do jogo no Console**.
+- Place salvo no Roblox Studio na **versão 399** (`TeamCreate`).
