@@ -2,12 +2,14 @@
 --[[
 	AwakeningVfx (ReplicatedStorage/AwakeningVfx — Camada 4 / Shared Client Visuals)
 	Visuais exclusivos das Passivas Secretas / Despertar para os 3 Epicos Iniciais:
-	  1. Naruto (`MantoDaRaposa`): Manto da Kyuubi com EXATAMENTE 4 CAUDAS ondulantes de chakra
-	     laranja-carmesim (Beams volumetricos em 2 camadas + particulas fluidas + brasa/Highlight).
+	  1. Naruto (`MantoDaRaposa`): Manto da Kyuubi bem visivel com chakra vermelho-alaranjado
+	     cobrindo o CORPO TODO (tronco, cabeca, bracos e pernas) + EXATAMENTE 4 CAUDAS
+	     volumosas e flamejantes em 3 camadas de Beam (corpo carmesim denso + aura fogo + nucleo).
 	  2. Ichigo (`DespertarHollow`): Meia Mascara Hollow 3D esculpida sob medida no Head_Mesh
 	     (ReplicatedStorage/AwakeningAssets/IchigoHollowMask) + aura fluida de Reiatsu sombria/carmesim.
-	  3. Luffy (`VontadeDeD`): Hagoromo de Fumaca flutuante em arco ao redor do pescoco e ombros
-	     (Beams volumetricos de nuvem branca + nuvens fluidas acopladas + vapor ascendente).
+	  3. Luffy (`VontadeDeD`): Hagoromo de Fumaca branco-acinzentado bem visivel (3 camadas de
+	     Beam com contraste real + nuvens fofas acopladas) ACABANDO EM FUMACA SOLTA nas duas pontas
+	     + vapor branco-acinzentado emanando do corpo todo (ombros, bracos, tronco e pernas).
 	  + Fallback limpo em particulas puras para futuros personagens despertos.
 
 	Regras permanentes preservadas (AGENTS.md):
@@ -34,32 +36,33 @@ local TEX = {
 	SoftGlow = "rbxassetid://83184852649242",
 }
 
--- Fallback de proporcao exata medida no Blender para a Meia Mascara Hollow do Ichigo
-local DEFAULT_MASK_REL_FRAC = Vector3.new(-0.17546, -0.23650, -0.28238)
-local DEFAULT_MASK_SIZE_FRAC = Vector3.new(0.45662, 0.50870, 0.36486)
+-- Fallback de proporcao exata medida na cabeca do Ichigo para a Meia Mascara Hollow v3 (glTF -> RotY = 180)
+local DEFAULT_MASK_REL_FRAC = Vector3.new(-0.15424, -0.24343, -0.27627)
+local DEFAULT_MASK_SIZE_FRAC = Vector3.new(0.53853, 0.45012, 0.32348)
+local DEFAULT_MASK_ROT_Y_DEG = 180
 
--- Configuracao canonica das 4 CAUDAS da Kyuubi do Naruto (angulo horizontal, elevacao, alcance, fase)
+-- Configuracao canonica das 4 CAUDAS da Kyuubi do Naruto (leque alto, espesso e dramatico igual a referencia)
 local KYUUBI_TAILS = {
-	{ Name = "Tail1", YawDeg = -52, PitchDeg = 14, Length = 4.65, Phase = 0.00, SwayAmp = 0.52 },
-	{ Name = "Tail2", YawDeg = -18, PitchDeg = 34, Length = 5.05, Phase = 1.55, SwayAmp = 0.44 },
-	{ Name = "Tail3", YawDeg = 18, PitchDeg = 34, Length = 5.05, Phase = 3.10, SwayAmp = 0.44 },
-	{ Name = "Tail4", YawDeg = 52, PitchDeg = 14, Length = 4.65, Phase = 4.65, SwayAmp = 0.52 },
+	{ Name = "Tail1", YawDeg = -66, PitchDeg = 28, Length = 7.60, Phase = 0.00, SwayAmp = 0.56, CurveOut = -1.40 },
+	{ Name = "Tail2", YawDeg = -26, PitchDeg = 60, Length = 8.40, Phase = 1.55, SwayAmp = 0.46, CurveOut = -0.78 },
+	{ Name = "Tail3", YawDeg = 26, PitchDeg = 60, Length = 8.40, Phase = 3.10, SwayAmp = 0.46, CurveOut = 0.78 },
+	{ Name = "Tail4", YawDeg = 66, PitchDeg = 28, Length = 7.60, Phase = 4.65, SwayAmp = 0.56, CurveOut = 1.40 },
 }
 
--- 7 pontos de controle do Hagoromo de Fumaca do Luffy (arco continuo: ponta esq -> ombro esq -> nuca -> ombro dir -> ponta dir)
+-- 7 pontos de controle do Hagoromo de Fumaca do Luffy (arco nitido branco-acinzentado sobre os ombros/nuca acabando em fumaca)
 -- Em espaco local do UpperTorso (+Z = costas, -Z = frente, +Y = cima, -X = esquerda, +X = direita)
 local HAGOROMO_POINTS = {
-	{ Pos = Vector3.new(-2.36, 0.84, -0.06), AmpY = 0.22, AmpX = 0.14, AmpZ = 0.12, Phase = 0.00 },
-	{ Pos = Vector3.new(-2.14, 0.16, 0.44), AmpY = 0.15, AmpX = 0.09, AmpZ = 0.09, Phase = 0.85 },
-	{ Pos = Vector3.new(-1.38, 0.96, 0.86), AmpY = 0.11, AmpX = 0.06, AmpZ = 0.08, Phase = 1.70 },
-	{ Pos = Vector3.new(0.00, 1.24, 1.14), AmpY = 0.10, AmpX = 0.00, AmpZ = 0.08, Phase = 2.55 },
-	{ Pos = Vector3.new(1.38, 0.96, 0.86), AmpY = 0.11, AmpX = -0.06, AmpZ = 0.08, Phase = 3.40 },
-	{ Pos = Vector3.new(2.14, 0.16, 0.44), AmpY = 0.15, AmpX = -0.09, AmpZ = 0.09, Phase = 4.25 },
-	{ Pos = Vector3.new(2.36, 0.84, -0.06), AmpY = 0.22, AmpX = -0.14, AmpZ = 0.12, Phase = 5.10 },
+	{ Pos = Vector3.new(-2.45, -0.58, -0.52), AmpY = 0.22, AmpX = 0.14, AmpZ = 0.12, Phase = 0.00 },
+	{ Pos = Vector3.new(-2.82, 0.58, 0.30), AmpY = 0.15, AmpX = 0.09, AmpZ = 0.09, Phase = 0.85 },
+	{ Pos = Vector3.new(-1.90, 1.72, 0.88), AmpY = 0.11, AmpX = 0.06, AmpZ = 0.07, Phase = 1.70 },
+	{ Pos = Vector3.new(0.00, 2.18, 1.24), AmpY = 0.09, AmpX = 0.00, AmpZ = 0.07, Phase = 2.55 },
+	{ Pos = Vector3.new(1.90, 1.72, 0.88), AmpY = 0.11, AmpX = -0.06, AmpZ = 0.07, Phase = 3.40 },
+	{ Pos = Vector3.new(2.82, 0.58, 0.30), AmpY = 0.15, AmpX = -0.09, AmpZ = 0.09, Phase = 4.25 },
+	{ Pos = Vector3.new(2.45, -0.58, -0.52), AmpY = 0.22, AmpX = -0.14, AmpZ = 0.12, Phase = 5.10 },
 }
 
--- Larguras de cada no do Hagoromo (mais cheio atras dos ombros/nuca, afinando nas pontas flutuantes)
-local HAGOROMO_WIDTHS = { 0.34, 0.58, 0.72, 0.78, 0.72, 0.58, 0.34 }
+-- Larguras esculpidas do Hagoromo (faixa de nuvem definida e legivel no arco alto, afinando ate virar fumaca nas pontas)
+local HAGOROMO_WIDTHS = { 0.16, 0.74, 0.98, 1.10, 0.98, 0.74, 0.16 }
 
 type TailRig = {
 	BaseAtt: Attachment,
@@ -71,6 +74,7 @@ type TailRig = {
 	Length: number,
 	Phase: number,
 	SwayAmp: number,
+	CurveOut: number,
 	BasePos: Vector3,
 }
 
@@ -120,6 +124,30 @@ end
 local function getHeadAnchor(model: Model): BasePart?
 	return (model:FindFirstChild("Head_Mesh", true)
 		or model:FindFirstChild("Head")) :: BasePart?
+end
+
+-- Coleta todas as partes visuais principais do corpo (tronco, cabeca, bracos, pernas) para envolver o corpo todo!
+local function collectBodyParts(model: Model, includeHead: boolean): { { Part: BasePart, Tag: string, SizeMult: number, RateMult: number } }
+	local out = {}
+	local function addFirst(names: { string }, tag: string, sizeMult: number, rateMult: number)
+		for _, n in ipairs(names) do
+			local p = model:FindFirstChild(n)
+			if p and p:IsA("BasePart") then
+				table.insert(out, { Part = p, Tag = tag, SizeMult = sizeMult, RateMult = rateMult })
+				return
+			end
+		end
+	end
+
+	addFirst({ "Torso_Mesh", "UpperTorso", "Torso" }, "Torso", 1.15, 1.35)
+	if includeHead then
+		addFirst({ "Head_Mesh", "Head" }, "Head", 0.78, 0.72)
+	end
+	addFirst({ "LeftArm_Mesh", "LeftLowerArm", "LeftUpperArm", "Left Arm" }, "LeftArm", 0.76, 0.85)
+	addFirst({ "RightArm_Mesh", "RightLowerArm", "RightUpperArm", "Right Arm" }, "RightArm", 0.76, 0.85)
+	addFirst({ "LeftLeg_Mesh", "LeftLowerLeg", "LeftUpperLeg", "Left Leg" }, "LeftLeg", 0.80, 0.85)
+	addFirst({ "RightLeg_Mesh", "RightLowerLeg", "RightUpperLeg", "Right Leg" }, "RightLeg", 0.80, 0.85)
+	return out
 end
 
 local function computeScale(model: Model): number
@@ -189,14 +217,13 @@ local function getHollowMaskTemplate(): MeshPart?
 	return nil
 end
 
--- Cria e posiciona a Meia Mascara Hollow 3D no Head_Mesh do Ichigo (usado tanto no mundo 3D quanto em ViewportFrames)
+-- Cria e posiciona a Meia Mascara Hollow 3D no Head_Mesh do Ichigo (mundo 3D e ViewportFrames)
 local function attachIchigoMaskPart(model: Model, anchoredForViewport: boolean): MeshPart?
 	local tmpl = getHollowMaskTemplate()
 	local headMesh = getHeadAnchor(model)
 	if not tmpl or not headMesh then
 		return nil
 	end
-	-- Limpa eventual duplicata
 	local prev = model:FindFirstChild("AwakeningHollowMask")
 	if prev then
 		prev:Destroy()
@@ -216,12 +243,14 @@ local function attachIchigoMaskPart(model: Model, anchoredForViewport: boolean):
 
 	local rf = tmpl:GetAttribute("RelFrac")
 	local sf = tmpl:GetAttribute("SizeFrac")
+	local rotYAttr = tmpl:GetAttribute("RotYDeg")
 	local relFrac = if typeof(rf) == "Vector3" then rf else DEFAULT_MASK_REL_FRAC
 	local sizeFrac = if typeof(sf) == "Vector3" then sf else DEFAULT_MASK_SIZE_FRAC
+	local rotY = math.rad(if typeof(rotYAttr) == "number" then rotYAttr else DEFAULT_MASK_ROT_Y_DEG)
 
 	local hs = headMesh.Size
 	mask.Size = Vector3.new(hs.X * sizeFrac.X, hs.Y * sizeFrac.Y, hs.Z * sizeFrac.Z)
-	mask.CFrame = headMesh.CFrame * CFrame.new(hs.X * relFrac.X, hs.Y * relFrac.Y, hs.Z * relFrac.Z)
+	mask.CFrame = headMesh.CFrame * CFrame.new(hs.X * relFrac.X, hs.Y * relFrac.Y, hs.Z * relFrac.Z) * CFrame.Angles(0, rotY, 0)
 	mask.Anchored = anchoredForViewport
 
 	if not anchoredForViewport then
@@ -237,7 +266,7 @@ local function attachIchigoMaskPart(model: Model, anchoredForViewport: boolean):
 end
 
 --------------------------------------------------------------------
--- 1. NARUTO: MANTO DA KYUUBI COM 4 CAUDAS ONDULANTES
+-- 1. NARUTO: MANTO DA KYUUBI NO CORPO TODO + 4 CAUDAS VOLUMOSAS
 --------------------------------------------------------------------
 local function buildNarutoKyuubi(rig: AwakenedRig)
 	local torso = getTorsoAnchor(rig.Model)
@@ -248,147 +277,218 @@ local function buildNarutoKyuubi(rig: AwakenedRig)
 	local s = rig.Scale
 	local on = rig.FxEnabled and not rig.Hidden
 
-	-- A. Manto de Chakra fluido envolvendo o corpo (particulas puras, zero formas rigidas)
+	-- A. MANTO DE CHAKRA FERVENTE NO CORPO TODO (Torso, Cabeca, Bracos e Pernas!)
+	-- Silhueta vermelha profunda atras (ZOffset negativo) + veu de chamas na frente (ZOffset positivo fora da malha!)
+	local bodyParts = collectBodyParts(rig.Model, true)
+	local denseCloakColor = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(238, 34, 8)),
+		ColorSequenceKeypoint.new(0.38, Color3.fromRGB(204, 16, 4)),
+		ColorSequenceKeypoint.new(0.76, Color3.fromRGB(142, 8, 2)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(88, 4, 2)),
+	})
+	local brightFlameColor = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 168, 32)),
+		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 58, 8)),
+		ColorSequenceKeypoint.new(0.78, Color3.fromRGB(205, 16, 4)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(135, 6, 2)),
+	})
+
+	for _, bp in ipairs(bodyParts) do
+		local isHead = bp.Tag == "Head"
+		local isTorso = bp.Tag == "Torso"
+		local isLimb = not isHead and not isTorso
+
+		-- Camada 1 (Silhueta Exterior Densa): contorno borbulhante de chakra carmesim abracando CADA braco, perna, tronco e cabeca!
+		-- Cabeca/tronco mais justos para destacar as 4 caudas; bracos e pernas bem marcados para envolver o corpo todo!
+		local backScale = if isHead then 0.68 elseif isTorso then 0.86 else 1.22
+		local dense = Instance.new("ParticleEmitter")
+		dense.Name = "KyuubiBodyDense_" .. bp.Tag
+		dense.Texture = TEX.Smoke
+		dense.Color = denseCloakColor
+		dense.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.56 * bp.SizeMult * backScale * s),
+			NumberSequenceKeypoint.new(0.35, 1.24 * bp.SizeMult * backScale * s),
+			NumberSequenceKeypoint.new(0.75, 0.92 * bp.SizeMult * backScale * s),
+			NumberSequenceKeypoint.new(1.0, 0.0),
+		})
+		dense.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, if isHead then 0.62 else 0.40),
+			NumberSequenceKeypoint.new(0.24, if isHead then 0.28 elseif isLimb then 0.06 else 0.14),
+			NumberSequenceKeypoint.new(0.72, if isHead then 0.48 else 0.26),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		dense.Lifetime = NumberRange.new(0.42, 0.74)
+		dense.Rate = math.floor((if isHead then 14 elseif isLimb then 26 else 18) * bp.RateMult)
+		dense.Speed = NumberRange.new(0.65 * s, 1.65 * s)
+		dense.SpreadAngle = Vector2.new(40, 40)
+		dense.Acceleration = Vector3.new(0, 3.8 * s, 0)
+		dense.Rotation = NumberRange.new(0, 360)
+		dense.RotSpeed = NumberRange.new(-95, 95)
+		dense.LightEmission = 0.12
+		dense.LightInfluence = 0.05
+		dense.Drag = 2.4
+		dense.Shape = Enum.ParticleEmitterShape.Box
+		dense.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		dense.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+		dense.ZOffset = if isTorso then -0.88 * s elseif isHead then -0.85 * s else -0.52 * s
+		dense.LockedToPart = true
+		dense.Enabled = on
+		dense.Parent = bp.Part
+		track(rig, dense, true)
+
+		-- Camada 2 (Veu de Chamas Sobre o Corpo): fogo vermelho-laranja lambendo visivelmente a frente dos bracos, tronco e pernas!
+		local glow = Instance.new("ParticleEmitter")
+		glow.Name = "KyuubiBodyFlame_" .. bp.Tag
+		glow.Texture = TEX.Fire
+		glow.Color = brightFlameColor
+		glow.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.44 * bp.SizeMult * s),
+			NumberSequenceKeypoint.new(0.36, (if isLimb then 1.18 else 0.95) * bp.SizeMult * s),
+			NumberSequenceKeypoint.new(0.78, 0.62 * bp.SizeMult * s),
+			NumberSequenceKeypoint.new(1.0, 0.0),
+		})
+		glow.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, if isHead then 0.74 else 0.50),
+			NumberSequenceKeypoint.new(0.26, if isHead then 0.42 else 0.20),
+			NumberSequenceKeypoint.new(0.76, 0.50),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		glow.Lifetime = NumberRange.new(0.38, 0.66)
+		glow.Rate = math.floor((if isLimb then 20 else 13) * bp.RateMult)
+		glow.Speed = NumberRange.new(0.95 * s, 2.35 * s)
+		glow.SpreadAngle = Vector2.new(36, 36)
+		glow.Acceleration = Vector3.new(0, 4.4 * s, 0)
+		glow.Rotation = NumberRange.new(0, 360)
+		glow.RotSpeed = NumberRange.new(-85, 85)
+		glow.LightEmission = 0.28
+		glow.LightInfluence = 0.04
+		glow.Drag = 2.0
+		glow.Shape = Enum.ParticleEmitterShape.Box
+		glow.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		glow.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+		glow.ZOffset = if isHead then -0.55 * s else 0.88 * s
+		glow.LockedToPart = true
+		glow.Enabled = on
+		glow.Parent = bp.Part
+		track(rig, glow, true)
+	end
+
+	-- Attachment central no torso para chamas livres subindo acima dos ombros/cabeca + brasas + luz
 	local cloakAtt = Instance.new("Attachment")
 	cloakAtt.Name = "KyuubiCloakAttachment"
-	cloakAtt.Position = Vector3.new(0, 0.05 * s, 0)
+	cloakAtt.Position = Vector3.new(0, 0.10 * s, 0)
 	cloakAtt.Parent = torso
 	track(rig, cloakAtt, false)
 
-	-- Camada 1: manto quente colado ao torso (LockedToPart = true -> acompanha movimentos/batalha)
-	local bodyCloak = Instance.new("ParticleEmitter")
-	bodyCloak.Name = "KyuubiCloakBody"
-	bodyCloak.Texture = TEX.Flame
-	bodyCloak.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 224, 96)),
-		ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 102, 16)),
-		ColorSequenceKeypoint.new(0.75, Color3.fromRGB(218, 28, 14)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(130, 12, 8)),
-	})
-	bodyCloak.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.35 * s),
-		NumberSequenceKeypoint.new(0.35, 1.05 * s),
-		NumberSequenceKeypoint.new(0.8, 0.72 * s),
-		NumberSequenceKeypoint.new(1.0, 0.0),
-	})
-	bodyCloak.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.82),
-		NumberSequenceKeypoint.new(0.25, 0.36),
-		NumberSequenceKeypoint.new(0.72, 0.56),
-		NumberSequenceKeypoint.new(1.0, 1.0),
-	})
-	bodyCloak.Lifetime = NumberRange.new(0.42, 0.78)
-	bodyCloak.Rate = 20
-	bodyCloak.Speed = NumberRange.new(1.2 * s, 2.8 * s)
-	bodyCloak.SpreadAngle = Vector2.new(38, 38)
-	bodyCloak.Acceleration = Vector3.new(0, 3.6 * s, 0)
-	bodyCloak.Rotation = NumberRange.new(0, 360)
-	bodyCloak.RotSpeed = NumberRange.new(-90, 90)
-	bodyCloak.LightEmission = 0.90
-	bodyCloak.Drag = 2.0
-	bodyCloak.LockedToPart = true
-	bodyCloak.Enabled = on
-	bodyCloak.Parent = cloakAtt
-	track(rig, bodyCloak, true)
-
-	-- Camada 2: chamas vermelhas/laranja subindo soltas no ar (rastro ao andar)
 	local risingFlames = Instance.new("ParticleEmitter")
 	risingFlames.Name = "KyuubiChakraWisps"
 	risingFlames.Texture = TEX.Fire
-	risingFlames.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 168, 36)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(242, 54, 12)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(165, 16, 12)),
-	})
+	risingFlames.Color = brightFlameColor
 	risingFlames.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.22 * s),
-		NumberSequenceKeypoint.new(0.45, 0.70 * s),
+		NumberSequenceKeypoint.new(0.0, 0.52 * s),
+		NumberSequenceKeypoint.new(0.40, 1.38 * s),
 		NumberSequenceKeypoint.new(1.0, 0.0),
 	})
 	risingFlames.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.78),
-		NumberSequenceKeypoint.new(0.3, 0.42),
-		NumberSequenceKeypoint.new(0.8, 0.70),
+		NumberSequenceKeypoint.new(0.0, 0.62),
+		NumberSequenceKeypoint.new(0.25, 0.22),
+		NumberSequenceKeypoint.new(0.78, 0.56),
 		NumberSequenceKeypoint.new(1.0, 1.0),
 	})
-	risingFlames.Lifetime = NumberRange.new(0.60, 1.10)
-	risingFlames.Rate = 14
-	risingFlames.Speed = NumberRange.new(1.4 * s, 3.0 * s)
-	risingFlames.SpreadAngle = Vector2.new(32, 32)
-	risingFlames.Acceleration = Vector3.new(0, 3.8 * s, 0)
+	risingFlames.Lifetime = NumberRange.new(0.58, 1.05)
+	risingFlames.Rate = 22
+	risingFlames.Speed = NumberRange.new(1.8 * s, 3.8 * s)
+	risingFlames.SpreadAngle = Vector2.new(34, 34)
+	risingFlames.Acceleration = Vector3.new(0, 5.2 * s, 0)
 	risingFlames.Rotation = NumberRange.new(0, 360)
-	risingFlames.RotSpeed = NumberRange.new(-70, 70)
-	risingFlames.LightEmission = 0.88
-	risingFlames.Drag = 1.6
+	risingFlames.RotSpeed = NumberRange.new(-80, 80)
+	risingFlames.LightEmission = 0.40
+	risingFlames.LightInfluence = 0.05
+	risingFlames.ZOffset = -0.35 * s
+	risingFlames.Drag = 1.5
 	risingFlames.Enabled = on
 	risingFlames.Parent = cloakAtt
 	track(rig, risingFlames, true)
 
-	-- Camada 3: brasas dourado-alaranjadas
 	local embers = Instance.new("ParticleEmitter")
 	embers.Name = "KyuubiEmbers"
 	embers.Texture = TEX.Spark
-	embers.Color = ColorSequence.new(Color3.fromRGB(255, 232, 115), Color3.fromRGB(255, 76, 18))
+	embers.Color = ColorSequence.new(Color3.fromRGB(255, 224, 96), Color3.fromRGB(255, 58, 10))
 	embers.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.08 * s),
-		NumberSequenceKeypoint.new(0.5, 0.17 * s),
+		NumberSequenceKeypoint.new(0.0, 0.10 * s),
+		NumberSequenceKeypoint.new(0.5, 0.21 * s),
 		NumberSequenceKeypoint.new(1.0, 0.0),
 	})
 	embers.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.25),
-		NumberSequenceKeypoint.new(0.75, 0.2),
+		NumberSequenceKeypoint.new(0.0, 0.15),
+		NumberSequenceKeypoint.new(0.75, 0.22),
 		NumberSequenceKeypoint.new(1.0, 1.0),
 	})
-	embers.Lifetime = NumberRange.new(0.65, 1.20)
-	embers.Rate = 10
-	embers.Speed = NumberRange.new(2.0 * s, 4.2 * s)
+	embers.Lifetime = NumberRange.new(0.65, 1.25)
+	embers.Rate = 14
+	embers.Speed = NumberRange.new(2.4 * s, 4.8 * s)
 	embers.SpreadAngle = Vector2.new(55, 55)
-	embers.Acceleration = Vector3.new(0, 3.4 * s, 0)
-	embers.LightEmission = 1.0
+	embers.Acceleration = Vector3.new(0, 4.2 * s, 0)
+	embers.LightEmission = 0.90
 	embers.Enabled = on
 	embers.Parent = cloakAtt
 	track(rig, embers, true)
 
-	-- B. EXATAMENTE 4 CAUDAS DE CHAKRA DA KYUUBI (cada cauda = 2 segmentos fluidos curvos em 2 camadas de Beam + particulas)
+	-- B. EXATAMENTE 4 CAUDAS VOLUMOSAS E CONTINUAS DA KYUUBI (CurveSize0/1 POSITIVOS -> zero dobra/emenda!)
 	local tails: { TailRig } = {}
-	local rootOffsetY = if lower.Name == "LowerTorso" then 0.12 * s else -0.68 * s
+	local rootOffsetY = if lower.Name == "LowerTorso" then 0.22 * s else -0.58 * s
 	local rootOffsetZ = 0.56 * s
 
-	local outerColor = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 115, 18)),
-		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(240, 42, 12)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(190, 18, 10)),
+	local bodyTailColorA = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(205, 18, 4)),
+		ColorSequenceKeypoint.new(0.50, Color3.fromRGB(165, 10, 4)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(115, 6, 2)),
 	})
-	local coreColor = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 235, 120)),
-		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 138, 28)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 62, 14)),
+	local bodyTailColorB = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(242, 42, 8)),
+		ColorSequenceKeypoint.new(0.48, Color3.fromRGB(212, 18, 4)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(148, 8, 4)),
+	})
+	local outerColor = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 96, 14)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(242, 34, 8)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(192, 14, 4)),
+	})
+
+	local bodyTransSeg1 = NumberSequence.new({
+		NumberSequenceKeypoint.new(0.0, 0.04),
+		NumberSequenceKeypoint.new(0.5, 0.01),
+		NumberSequenceKeypoint.new(1.0, 0.02),
+	})
+	local bodyTransSeg2 = NumberSequence.new({
+		NumberSequenceKeypoint.new(0.0, 0.02),
+		NumberSequenceKeypoint.new(0.74, 0.06),
+		NumberSequenceKeypoint.new(1.0, 0.30),
+	})
+	local midTransSeg1 = NumberSequence.new({
+		NumberSequenceKeypoint.new(0.0, 0.10),
+		NumberSequenceKeypoint.new(0.5, 0.05),
+		NumberSequenceKeypoint.new(1.0, 0.06),
+	})
+	local midTransSeg2 = NumberSequence.new({
+		NumberSequenceKeypoint.new(0.0, 0.06),
+		NumberSequenceKeypoint.new(0.72, 0.12),
+		NumberSequenceKeypoint.new(1.0, 0.42),
 	})
 	local outerTransSeg1 = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.26),
-		NumberSequenceKeypoint.new(0.5, 0.12),
-		NumberSequenceKeypoint.new(1.0, 0.14),
+		NumberSequenceKeypoint.new(0.0, 0.16),
+		NumberSequenceKeypoint.new(0.5, 0.08),
+		NumberSequenceKeypoint.new(1.0, 0.10),
 	})
 	local outerTransSeg2 = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.14),
-		NumberSequenceKeypoint.new(0.65, 0.28),
-		NumberSequenceKeypoint.new(1.0, 0.72),
-	})
-	local coreTransSeg1 = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.20),
-		NumberSequenceKeypoint.new(0.5, 0.08),
-		NumberSequenceKeypoint.new(1.0, 0.12),
-	})
-	local coreTransSeg2 = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.12),
-		NumberSequenceKeypoint.new(0.6, 0.30),
-		NumberSequenceKeypoint.new(1.0, 0.85),
+		NumberSequenceKeypoint.new(0.0, 0.10),
+		NumberSequenceKeypoint.new(0.72, 0.18),
+		NumberSequenceKeypoint.new(1.0, 0.50),
 	})
 
 	for idx, cfg in ipairs(KYUUBI_TAILS) do
 		local yaw = math.rad(cfg.YawDeg)
 		local pitch = math.rad(cfg.PitchDeg)
-		-- Direcao base saindo das costas (+Z), abrindo em leque no eixo X e subindo em Y
 		local dir = Vector3.new(
 			math.sin(yaw) * math.cos(pitch),
 			math.sin(pitch),
@@ -398,164 +498,150 @@ local function buildNarutoKyuubi(rig: AwakenedRig)
 		local up = right:Cross(dir).Unit
 		local len = cfg.Length * s
 
-		local spreadX = math.sin(yaw) * 0.24 * s
+		local spreadX = math.sin(yaw) * 0.28 * s
 		local basePos = Vector3.new(spreadX, rootOffsetY, rootOffsetZ)
+		local midPos0 = basePos + dir * (len * 0.50) + up * (0.55 * s) + right * (cfg.CurveOut * 0.52 * s)
+		local tipPos0 = basePos + dir * len + up * (1.45 * s) + right * (cfg.CurveOut * 0.22 * s)
+
+		-- Tangentes C1 continuas na base, meio e ponta -> curva em S organica SEM NENHUMA DOBRA!
+		local baseAxis = (midPos0 - basePos).Unit
+		local midAxis = (tipPos0 - basePos).Unit
+		local tipAxis = (tipPos0 - midPos0 + Vector3.new(0, 0.75 * s, 0)).Unit
 
 		local baseAtt = Instance.new("Attachment")
 		baseAtt.Name = "Kyuubi" .. cfg.Name .. "_Base"
 		baseAtt.Position = basePos
-		baseAtt.Axis = dir
+		baseAtt.Axis = baseAxis
 		baseAtt.Parent = lower
 		track(rig, baseAtt, false)
 
 		local midAtt = Instance.new("Attachment")
 		midAtt.Name = "Kyuubi" .. cfg.Name .. "_Mid"
-		midAtt.Position = basePos + dir * (len * 0.50) + up * (0.28 * s)
-		midAtt.Axis = dir
+		midAtt.Position = midPos0
+		midAtt.Axis = midAxis
 		midAtt.Parent = lower
 		track(rig, midAtt, false)
 
 		local tipAtt = Instance.new("Attachment")
 		tipAtt.Name = "Kyuubi" .. cfg.Name .. "_Tip"
-		tipAtt.Position = basePos + dir * len + up * (0.65 * s)
-		tipAtt.Axis = dir
+		tipAtt.Position = tipPos0
+		tipAtt.Axis = tipAxis
 		tipAtt.Parent = lower
 		track(rig, tipAtt, false)
 
-		-- Segmento 1 (Base -> Mid): raiz firme engrossando no corpo da cauda
-		local outer1 = Instance.new("Beam")
-		outer1.Name = "Kyuubi" .. cfg.Name .. "_Outer1"
-		outer1.Attachment0 = baseAtt
-		outer1.Attachment1 = midAtt
-		outer1.Texture = TEX.Trail
-		outer1.TextureMode = Enum.TextureMode.Stretch
-		outer1.TextureSpeed = 2.3
-		outer1.TextureLength = 1.4
-		outer1.Color = outerColor
-		outer1.Transparency = outerTransSeg1
-		outer1.Width0 = 0.52 * s
-		outer1.Width1 = 0.92 * s
-		outer1.CurveSize0 = 0.35 * s
-		outer1.CurveSize1 = -0.25 * s
-		outer1.Segments = 10
-		outer1.FaceCamera = true
-		outer1.LightEmission = 0.92
-		outer1.LightInfluence = 0.1
-		outer1.Enabled = on
-		outer1.Parent = lower
-		track(rig, outer1, true)
+		-- 2 camadas TEX.Smoke com TextureLength/Speed defasados + 1 camada TEX.Fire -> corpo continuo SEM buracos e SEM barra!
+		-- ATENCAO: No Roblox Beam, P2 = A1.Pos - A1.Axis * CurveSize1 -> CurveSize1 DEVE SER POSITIVO para continuidade C1!
+		local function makeTailBeam(name: string, a0: Attachment, a1: Attachment, tex: string, speed: number, texLen: number, col: ColorSequence, trans: NumberSequence, w0: number, w1: number, c0: number, c1: number, lightEm: number, lightInf: number, zOff: number)
+			local bm = Instance.new("Beam")
+			bm.Name = name
+			bm.Attachment0 = a0
+			bm.Attachment1 = a1
+			bm.Texture = tex
+			bm.TextureMode = Enum.TextureMode.Wrap
+			bm.TextureSpeed = speed
+			bm.TextureLength = texLen * s
+			bm.Color = col
+			bm.Transparency = trans
+			bm.Width0 = w0
+			bm.Width1 = w1
+			bm.CurveSize0 = c0
+			bm.CurveSize1 = c1
+			bm.Segments = 18
+			bm.FaceCamera = true
+			bm.LightEmission = lightEm
+			bm.LightInfluence = lightInf
+			bm.ZOffset = zOff
+			bm.Enabled = on
+			bm.Parent = lower
+			track(rig, bm, true)
+		end
 
-		local core1 = Instance.new("Beam")
-		core1.Name = "Kyuubi" .. cfg.Name .. "_Core1"
-		core1.Attachment0 = baseAtt
-		core1.Attachment1 = midAtt
-		core1.Texture = TEX.SoftGlow
-		core1.TextureMode = Enum.TextureMode.Stretch
-		core1.TextureSpeed = 2.8
-		core1.Color = coreColor
-		core1.Transparency = coreTransSeg1
-		core1.Width0 = 0.24 * s
-		core1.Width1 = 0.44 * s
-		core1.CurveSize0 = 0.35 * s
-		core1.CurveSize1 = -0.25 * s
-		core1.Segments = 10
-		core1.FaceCamera = true
-		core1.LightEmission = 1.0
-		core1.LightInfluence = 0
-		core1.Enabled = on
-		core1.Parent = lower
-		track(rig, core1, true)
+		local segCurve = len * 0.16
+		-- Segmento 1 (Base -> Mid): engrossa dramaticamente no corpo da cauda (CurveSize0 > 0, CurveSize1 > 0!)
+		makeTailBeam("Kyuubi" .. cfg.Name .. "_BodyA1", baseAtt, midAtt, TEX.Smoke, 2.1, 2.0, bodyTailColorA, bodyTransSeg1, 1.15 * s, 2.45 * s, segCurve, segCurve, 0.08, 0.05, -0.08)
+		makeTailBeam("Kyuubi" .. cfg.Name .. "_BodyB1", baseAtt, midAtt, TEX.Smoke, 3.2, 3.1, bodyTailColorB, midTransSeg1, 1.25 * s, 2.65 * s, segCurve, segCurve, 0.22, 0.05, 0.0)
+		makeTailBeam("Kyuubi" .. cfg.Name .. "_Outer1", baseAtt, midAtt, TEX.Fire, 3.8, 2.3, outerColor, outerTransSeg1, 1.38 * s, 2.85 * s, segCurve, segCurve, 0.50, 0.02, 0.06)
 
-		-- Segmento 2 (Mid -> Tip): afinando em chama chicoteante na ponta da cauda
-		local outer2 = Instance.new("Beam")
-		outer2.Name = "Kyuubi" .. cfg.Name .. "_Outer2"
-		outer2.Attachment0 = midAtt
-		outer2.Attachment1 = tipAtt
-		outer2.Texture = TEX.Trail
-		outer2.TextureMode = Enum.TextureMode.Stretch
-		outer2.TextureSpeed = 2.6
-		outer2.TextureLength = 1.4
-		outer2.Color = outerColor
-		outer2.Transparency = outerTransSeg2
-		outer2.Width0 = 0.92 * s
-		outer2.Width1 = 0.16 * s
-		outer2.CurveSize0 = 0.35 * s
-		outer2.CurveSize1 = -0.30 * s
-		outer2.Segments = 10
-		outer2.FaceCamera = true
-		outer2.LightEmission = 0.92
-		outer2.LightInfluence = 0.1
-		outer2.Enabled = on
-		outer2.Parent = lower
-		track(rig, outer2, true)
+		-- Segmento 2 (Mid -> Tip): afina em ponta flamejante dramatica (Width0 == Seg1.Width1, CurveSize0/1 > 0!)
+		makeTailBeam("Kyuubi" .. cfg.Name .. "_BodyA2", midAtt, tipAtt, TEX.Smoke, 2.3, 2.0, bodyTailColorA, bodyTransSeg2, 2.45 * s, 0.16 * s, segCurve, segCurve * 0.75, 0.08, 0.05, -0.08)
+		makeTailBeam("Kyuubi" .. cfg.Name .. "_BodyB2", midAtt, tipAtt, TEX.Smoke, 3.4, 3.1, bodyTailColorB, midTransSeg2, 2.65 * s, 0.22 * s, segCurve, segCurve * 0.75, 0.22, 0.05, 0.0)
+		makeTailBeam("Kyuubi" .. cfg.Name .. "_Outer2", midAtt, tipAtt, TEX.Fire, 4.0, 2.3, outerColor, outerTransSeg2, 2.85 * s, 0.26 * s, segCurve, segCurve * 0.75, 0.50, 0.02, 0.06)
 
-		local core2 = Instance.new("Beam")
-		core2.Name = "Kyuubi" .. cfg.Name .. "_Core2"
-		core2.Attachment0 = midAtt
-		core2.Attachment1 = tipAtt
-		core2.Texture = TEX.SoftGlow
-		core2.TextureMode = Enum.TextureMode.Stretch
-		core2.TextureSpeed = 3.1
-		core2.Color = coreColor
-		core2.Transparency = coreTransSeg2
-		core2.Width0 = 0.44 * s
-		core2.Width1 = 0.06 * s
-		core2.CurveSize0 = 0.35 * s
-		core2.CurveSize1 = -0.30 * s
-		core2.Segments = 10
-		core2.FaceCamera = true
-		core2.LightEmission = 1.0
-		core2.LightInfluence = 0
-		core2.Enabled = on
-		core2.Parent = lower
-		track(rig, core2, true)
+		-- Volume fervente suave ao longo da cauda (sem criar bola exagerada no meio)
+		local midSmoke = Instance.new("ParticleEmitter")
+		midSmoke.Name = "Kyuubi" .. cfg.Name .. "_MidSmoke"
+		midSmoke.Texture = TEX.Smoke
+		midSmoke.Color = bodyTailColorB
+		midSmoke.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.48 * s),
+			NumberSequenceKeypoint.new(0.42, 0.88 * s),
+			NumberSequenceKeypoint.new(1, 0.10 * s),
+		})
+		midSmoke.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.52),
+			NumberSequenceKeypoint.new(0.30, 0.22),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		midSmoke.Lifetime = NumberRange.new(0.38, 0.68)
+		midSmoke.Rate = 8
+		midSmoke.Speed = NumberRange.new(0.45 * s, 1.35 * s)
+		midSmoke.SpreadAngle = Vector2.new(45, 45)
+		midSmoke.Acceleration = Vector3.new(0, 2.6 * s, 0)
+		midSmoke.Rotation = NumberRange.new(0, 360)
+		midSmoke.RotSpeed = NumberRange.new(-75, 75)
+		midSmoke.LightEmission = 0.16
+		midSmoke.LightInfluence = 0.05
+		midSmoke.LockedToPart = true
+		midSmoke.Enabled = on
+		midSmoke.Parent = midAtt
+		track(rig, midSmoke, true)
 
-		-- Particulas vivas de fogo/chakra emanando do meio e ponta de cada cauda
 		local midFlame = Instance.new("ParticleEmitter")
 		midFlame.Name = "Kyuubi" .. cfg.Name .. "_MidFlame"
-		midFlame.Texture = TEX.Flame
+		midFlame.Texture = TEX.Fire
 		midFlame.Color = outerColor
 		midFlame.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.25 * s),
-			NumberSequenceKeypoint.new(0.4, 0.56 * s),
+			NumberSequenceKeypoint.new(0, 0.42 * s),
+			NumberSequenceKeypoint.new(0.4, 0.86 * s),
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		midFlame.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.72),
-			NumberSequenceKeypoint.new(0.3, 0.36),
+			NumberSequenceKeypoint.new(0, 0.52),
+			NumberSequenceKeypoint.new(0.28, 0.24),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		midFlame.Lifetime = NumberRange.new(0.35, 0.65)
-		midFlame.Rate = 6
-		midFlame.Speed = NumberRange.new(0.6 * s, 1.6 * s)
-		midFlame.SpreadAngle = Vector2.new(35, 35)
-		midFlame.Acceleration = Vector3.new(0, 2.8 * s, 0)
+		midFlame.Lifetime = NumberRange.new(0.34, 0.60)
+		midFlame.Rate = 9
+		midFlame.Speed = NumberRange.new(0.8 * s, 2.0 * s)
+		midFlame.SpreadAngle = Vector2.new(44, 44)
+		midFlame.Acceleration = Vector3.new(0, 3.6 * s, 0)
 		midFlame.Rotation = NumberRange.new(0, 360)
-		midFlame.LightEmission = 0.92
+		midFlame.LightEmission = 0.44
+		midFlame.LightInfluence = 0.04
 		midFlame.Enabled = on
 		midFlame.Parent = midAtt
 		track(rig, midFlame, true)
 
 		local tipFlame = Instance.new("ParticleEmitter")
 		tipFlame.Name = "Kyuubi" .. cfg.Name .. "_TipFlame"
-		tipFlame.Texture = TEX.Spark
-		tipFlame.Color = coreColor
+		tipFlame.Texture = TEX.Fire
+		tipFlame.Color = outerColor
 		tipFlame.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.16 * s),
-			NumberSequenceKeypoint.new(0.5, 0.26 * s),
+			NumberSequenceKeypoint.new(0, 0.30 * s),
+			NumberSequenceKeypoint.new(0.45, 0.68 * s),
 			NumberSequenceKeypoint.new(1, 0),
 		})
 		tipFlame.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.28),
-			NumberSequenceKeypoint.new(0.7, 0.45),
+			NumberSequenceKeypoint.new(0, 0.32),
+			NumberSequenceKeypoint.new(0.65, 0.38),
 			NumberSequenceKeypoint.new(1, 1),
 		})
-		tipFlame.Lifetime = NumberRange.new(0.32, 0.60)
-		tipFlame.Rate = 5
-		tipFlame.Speed = NumberRange.new(0.9 * s, 2.2 * s)
-		tipFlame.SpreadAngle = Vector2.new(40, 40)
-		tipFlame.Acceleration = Vector3.new(0, 2.5 * s, 0)
-		tipFlame.LightEmission = 1.0
+		tipFlame.Lifetime = NumberRange.new(0.34, 0.62)
+		tipFlame.Rate = 10
+		tipFlame.Speed = NumberRange.new(1.1 * s, 2.6 * s)
+		tipFlame.SpreadAngle = Vector2.new(42, 42)
+		tipFlame.Acceleration = Vector3.new(0, 3.2 * s, 0)
+		tipFlame.LightEmission = 0.56
 		tipFlame.Enabled = on
 		tipFlame.Parent = tipAtt
 		track(rig, tipFlame, true)
@@ -570,13 +656,15 @@ local function buildNarutoKyuubi(rig: AwakenedRig)
 			Length = len,
 			Phase = cfg.Phase,
 			SwayAmp = cfg.SwayAmp * s,
+			CurveOut = cfg.CurveOut * s,
 			BasePos = basePos,
 		}
 	end
 
 	rig.Tails = tails
-	makeLight(rig, cloakAtt, Color3.fromRGB(255, 92, 22), 1.35, 10.5 * s)
-	makeHighlight(rig, Color3.fromRGB(255, 82, 16), 0.87, Color3.fromRGB(255, 128, 28), 0.22)
+	makeLight(rig, cloakAtt, Color3.fromRGB(255, 68, 12), 1.85, 13.0 * s)
+	-- Highlight marcante: veu vermelho-laranja translucido + borda brilhante no corpo inteiro (igual a imagem!)
+	makeHighlight(rig, Color3.fromRGB(224, 24, 6), 0.52, Color3.fromRGB(255, 64, 10), 0.0)
 end
 
 --------------------------------------------------------------------
@@ -600,7 +688,7 @@ local function buildIchigoHollow(rig: AwakenedRig)
 		-- Sutil faisca espiritual dourado-carmesim saindo do olho Hollow da mascara
 		local eyeAtt = Instance.new("Attachment")
 		eyeAtt.Name = "HollowEyeGlowAtt"
-		eyeAtt.Position = Vector3.new(0.02 * s, 0.11 * s, -0.26 * s)
+		eyeAtt.Position = Vector3.new(0.06 * s, 0.10 * s, 0.20 * s)
 		eyeAtt.Parent = mask
 		track(rig, eyeAtt, false)
 
@@ -609,12 +697,12 @@ local function buildIchigoHollow(rig: AwakenedRig)
 		eyeWisp.Texture = TEX.SoftGlow
 		eyeWisp.Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 224, 72)),
-			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(235, 36, 56)),
-			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(110, 12, 28)),
+			ColorSequenceKeypoint.new(0.55, Color3.fromRGB(220, 26, 44)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(96, 10, 24)),
 		})
 		eyeWisp.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.0, 0.08 * s),
-			NumberSequenceKeypoint.new(0.45, 0.18 * s),
+			NumberSequenceKeypoint.new(0.0, 0.07 * s),
+			NumberSequenceKeypoint.new(0.45, 0.16 * s),
 			NumberSequenceKeypoint.new(1.0, 0.0),
 		})
 		eyeWisp.Transparency = NumberSequence.new({
@@ -622,98 +710,107 @@ local function buildIchigoHollow(rig: AwakenedRig)
 			NumberSequenceKeypoint.new(0.45, 0.55),
 			NumberSequenceKeypoint.new(1.0, 1.0),
 		})
-		eyeWisp.Lifetime = NumberRange.new(0.28, 0.50)
+		eyeWisp.Lifetime = NumberRange.new(0.28, 0.48)
 		eyeWisp.Rate = 4
-		eyeWisp.Speed = NumberRange.new(0.4 * s, 1.1 * s)
-		eyeWisp.SpreadAngle = Vector2.new(25, 25)
-		eyeWisp.Acceleration = Vector3.new(0, 1.8 * s, 0.4 * s)
-		eyeWisp.LightEmission = 0.95
+		eyeWisp.Speed = NumberRange.new(0.4 * s, 1.0 * s)
+		eyeWisp.SpreadAngle = Vector2.new(24, 24)
+		eyeWisp.Acceleration = Vector3.new(0, 1.8 * s, 0.35 * s)
+		eyeWisp.LightEmission = 0.72
 		eyeWisp.Enabled = on
 		eyeWisp.Parent = eyeAtt
 		track(rig, eyeWisp, true)
 	end
 
-	-- B. Aura fluida de Reiatsu Hollow (100% particulas puras — nevoa escura + chamas carmesim + faiscas)
+	-- B. Aura fluida de Reiatsu Hollow (100% particulas puras — nevoa abissal escura + chamas carmesim + faiscas)
 	local att = Instance.new("Attachment")
 	att.Name = "HollowReiatsuAttachment"
-	att.Position = Vector3.new(0, 0.05 * s, 0)
+	att.Position = Vector3.new(0, 0.15 * s, 0)
 	att.Parent = torso
 	track(rig, att, false)
 
-	-- Camada 1: pressao espiritual escura (preto/vinho abissal)
+	local bodyTorso = (rig.Model:FindFirstChild("Torso_Mesh") or torso) :: BasePart
+
 	local darkMist = Instance.new("ParticleEmitter")
 	darkMist.Name = "HollowReiatsuDark"
 	darkMist.Texture = TEX.Smoke
 	darkMist.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(28, 8, 18)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(16, 6, 14)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(8, 4, 10)),
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(28, 6, 14)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(14, 4, 12)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(6, 2, 8)),
 	})
 	darkMist.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.45 * s),
-		NumberSequenceKeypoint.new(0.45, 1.15 * s),
-		NumberSequenceKeypoint.new(1.0, 0.30 * s),
+		NumberSequenceKeypoint.new(0.0, 0.85 * s),
+		NumberSequenceKeypoint.new(0.45, 1.85 * s),
+		NumberSequenceKeypoint.new(1.0, 0.55 * s),
 	})
 	darkMist.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.88),
-		NumberSequenceKeypoint.new(0.30, 0.48),
-		NumberSequenceKeypoint.new(0.78, 0.72),
+		NumberSequenceKeypoint.new(0.0, 0.72),
+		NumberSequenceKeypoint.new(0.26, 0.22),
+		NumberSequenceKeypoint.new(0.76, 0.55),
 		NumberSequenceKeypoint.new(1.0, 1.0),
 	})
 	darkMist.Lifetime = NumberRange.new(0.75, 1.25)
-	darkMist.Rate = 13
-	darkMist.Speed = NumberRange.new(1.1 * s, 2.3 * s)
-	darkMist.SpreadAngle = Vector2.new(34, 34)
-	darkMist.Acceleration = Vector3.new(0, 2.6 * s, 0)
+	darkMist.Rate = 20
+	darkMist.Speed = NumberRange.new(1.2 * s, 2.6 * s)
+	darkMist.SpreadAngle = Vector2.new(38, 38)
+	darkMist.Acceleration = Vector3.new(0, 3.2 * s, 0)
 	darkMist.Rotation = NumberRange.new(0, 360)
 	darkMist.RotSpeed = NumberRange.new(-55, 55)
-	darkMist.LightEmission = 0.05
-	darkMist.Drag = 1.7
+	darkMist.LightEmission = 0.0
+	darkMist.LightInfluence = 0.15
+	darkMist.Drag = 1.6
+	darkMist.Shape = Enum.ParticleEmitterShape.Box
+	darkMist.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	darkMist.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	darkMist.ZOffset = -0.88 * s
 	darkMist.Enabled = on
-	darkMist.Parent = att
+	darkMist.Parent = bodyTorso
 	track(rig, darkMist, true)
 
-	-- Camada 2: chamas carmesim vibrantes da Reiatsu Hollow
 	local crimsonFlame = Instance.new("ParticleEmitter")
 	crimsonFlame.Name = "HollowReiatsuCrimson"
-	crimsonFlame.Texture = TEX.Flame
+	crimsonFlame.Texture = TEX.Fire
 	crimsonFlame.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 86, 102)),
-		ColorSequenceKeypoint.new(0.4, Color3.fromRGB(228, 22, 48)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(92, 6, 22)),
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(242, 34, 52)),
+		ColorSequenceKeypoint.new(0.42, Color3.fromRGB(190, 14, 34)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(82, 4, 18)),
 	})
 	crimsonFlame.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.24 * s),
-		NumberSequenceKeypoint.new(0.4, 0.78 * s),
+		NumberSequenceKeypoint.new(0.0, 0.55 * s),
+		NumberSequenceKeypoint.new(0.40, 1.38 * s),
 		NumberSequenceKeypoint.new(1.0, 0.0),
 	})
 	crimsonFlame.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.80),
-		NumberSequenceKeypoint.new(0.28, 0.34),
-		NumberSequenceKeypoint.new(0.80, 0.65),
+		NumberSequenceKeypoint.new(0.0, 0.64),
+		NumberSequenceKeypoint.new(0.25, 0.18),
+		NumberSequenceKeypoint.new(0.76, 0.52),
 		NumberSequenceKeypoint.new(1.0, 1.0),
 	})
 	crimsonFlame.Lifetime = NumberRange.new(0.55, 1.05)
-	crimsonFlame.Rate = 16
-	crimsonFlame.Speed = NumberRange.new(1.8 * s, 3.6 * s)
-	crimsonFlame.SpreadAngle = Vector2.new(30, 30)
-	crimsonFlame.Acceleration = Vector3.new(0, 4.2 * s, 0)
+	crimsonFlame.Rate = 22
+	crimsonFlame.Speed = NumberRange.new(1.9 * s, 3.8 * s)
+	crimsonFlame.SpreadAngle = Vector2.new(36, 36)
+	crimsonFlame.Acceleration = Vector3.new(0, 4.6 * s, 0)
 	crimsonFlame.Rotation = NumberRange.new(0, 360)
 	crimsonFlame.RotSpeed = NumberRange.new(-80, 80)
-	crimsonFlame.LightEmission = 0.90
-	crimsonFlame.Drag = 1.6
+	crimsonFlame.LightEmission = 0.46
+	crimsonFlame.LightInfluence = 0.08
+	crimsonFlame.Drag = 1.5
+	crimsonFlame.Shape = Enum.ParticleEmitterShape.Box
+	crimsonFlame.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	crimsonFlame.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	crimsonFlame.ZOffset = -0.68 * s
 	crimsonFlame.Enabled = on
-	crimsonFlame.Parent = att
+	crimsonFlame.Parent = bodyTorso
 	track(rig, crimsonFlame, true)
 
-	-- Camada 3: faiscas carmesim e ciano espectral (assinatura do Despertar)
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Name = "HollowReiatsuSparks"
 	sparks.Texture = TEX.Spark
 	sparks.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 76, 98)),
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 58, 76)),
 		ColorSequenceKeypoint.new(0.55, Color3.fromRGB(255, 206, 86)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(72, 214, 255)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(205, 24, 46)),
 	})
 	sparks.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0.0, 0.08 * s),
@@ -726,21 +823,21 @@ local function buildIchigoHollow(rig: AwakenedRig)
 		NumberSequenceKeypoint.new(1.0, 1.0),
 	})
 	sparks.Lifetime = NumberRange.new(0.60, 1.15)
-	sparks.Rate = 9
+	sparks.Rate = 10
 	sparks.Speed = NumberRange.new(2.2 * s, 4.4 * s)
 	sparks.SpreadAngle = Vector2.new(48, 48)
 	sparks.Acceleration = Vector3.new(0, 3.6 * s, 0)
-	sparks.LightEmission = 1.0
+	sparks.LightEmission = 0.85
 	sparks.Enabled = on
 	sparks.Parent = att
 	track(rig, sparks, true)
 
-	makeLight(rig, att, Color3.fromRGB(232, 34, 62), 1.15, 9.5 * s)
-	makeHighlight(rig, Color3.fromRGB(145, 10, 28), 0.93, Color3.fromRGB(238, 38, 64), 0.24)
+	makeLight(rig, att, Color3.fromRGB(215, 28, 52), 1.25, 10.0 * s)
+	makeHighlight(rig, Color3.fromRGB(135, 10, 26), 0.90, Color3.fromRGB(224, 28, 52), 0.18)
 end
 
 --------------------------------------------------------------------
--- 3. LUFFY: HAGOROMO DE FUMACA FLUTUANTE (FAIXA DE NUVEM BRANCA)
+-- 3. LUFFY: HAGOROMO DE FUMACA BRANCO-ACINZENTADO ACABANDO EM FUMACA + VAPOR CORPORAL
 --------------------------------------------------------------------
 local function buildLuffyHagoromo(rig: AwakenedRig)
 	local torso = getTorsoAnchor(rig.Model)
@@ -769,7 +866,7 @@ local function buildLuffyHagoromo(rig: AwakenedRig)
 		}
 	end
 
-	-- Orienta os eixos tangentes de cada Attachment para criar uma curva S/U organica e continua!
+	-- Orienta tangentes continuas para curva organica suave em torno dos ombros/nuca
 	for i = 1, #nodes do
 		local prevP = nodes[math.max(1, i - 1)].BasePos
 		local nextP = nodes[math.min(#nodes, i + 1)].BasePos
@@ -779,179 +876,283 @@ local function buildLuffyHagoromo(rig: AwakenedRig)
 		end
 	end
 
-	-- 6 segmentos encadeados de nuvem volumetrica (Camada externa de fumaça + nucleo branco luminoso)
-	local cloudColor = ColorSequence.new({
-		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(246, 250, 255)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(236, 244, 255)),
+	-- Paleta de fumaca BRANCO-ACINZENTADA de alto contraste (sombra cinza-prata + corpo branco-acinzentado -> arco nitido contra ceu azul!)
+	local smokeShadowColor = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(96, 104, 118)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(126, 134, 148)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(92, 100, 114)),
 	})
-	local coreCloudColor = ColorSequence.new(Color3.fromRGB(255, 254, 248), Color3.fromRGB(245, 248, 255))
+	local smokeBodyColor = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(172, 178, 190)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(204, 210, 220)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(156, 164, 176)),
+	})
+	local smokeSwirlColor = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(220, 225, 232)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(184, 190, 202)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(142, 150, 164)),
+	})
 
+	-- A. 6 segmentos encadeados em 3 camadas 100% TEX.Smoke (ZERO SoftGlow/estrelinhas, CurveSize0/1 POSITIVOS!)
+	-- Nas duas extremidades (isStartTip / isEndTip), a faixa esmaece para 1.0 e dissolve direto em fumaca solta!
 	for i = 1, #nodes - 1 do
 		local n0 = nodes[i]
 		local n1 = nodes[i + 1]
 		local segLen = (n1.BasePos - n0.BasePos).Magnitude
-		local curveMag = segLen * 0.30
+		local curveMag = segLen * 0.28
 		local w0 = HAGOROMO_WIDTHS[i] * s
 		local w1 = HAGOROMO_WIDTHS[i + 1] * s
 		local isStartTip = (i == 1)
 		local isEndTip = (i == #nodes - 1)
 
-		local outerTrans = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.0, if isStartTip then 0.62 else 0.24),
-			NumberSequenceKeypoint.new(0.5, 0.20),
-			NumberSequenceKeypoint.new(1.0, if isEndTip then 0.62 else 0.24),
+		local shadowTrans = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, if isStartTip then 0.98 else 0.08),
+			NumberSequenceKeypoint.new(0.45, if isStartTip or isEndTip then 0.22 else 0.05),
+			NumberSequenceKeypoint.new(1.0, if isEndTip then 0.98 else 0.08),
 		})
-		local innerTrans = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.0, if isStartTip then 0.78 else 0.30),
-			NumberSequenceKeypoint.new(0.5, 0.24),
-			NumberSequenceKeypoint.new(1.0, if isEndTip then 0.78 else 0.30),
+		local bodyTrans = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, if isStartTip then 0.98 else 0.04),
+			NumberSequenceKeypoint.new(0.5, if isStartTip or isEndTip then 0.18 else 0.03),
+			NumberSequenceKeypoint.new(1.0, if isEndTip then 0.98 else 0.04),
+		})
+		local swirlTrans = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, if isStartTip then 1.0 else 0.16),
+			NumberSequenceKeypoint.new(0.5, if isStartTip or isEndTip then 0.30 else 0.12),
+			NumberSequenceKeypoint.new(1.0, if isEndTip then 1.0 else 0.16),
 		})
 
+		-- Camada 1: Sombra/Volume cinza-fumo (TextureLength defasado para massa continua sem buracos!)
+		local shadowBeam = Instance.new("Beam")
+		shadowBeam.Name = "HagoromoShadow_" .. tostring(i)
+		shadowBeam.Attachment0 = n0.Att
+		shadowBeam.Attachment1 = n1.Att
+		shadowBeam.Texture = TEX.Smoke
+		shadowBeam.TextureMode = Enum.TextureMode.Wrap
+		shadowBeam.TextureLength = 1.45 * s
+		shadowBeam.TextureSpeed = 0.38
+		shadowBeam.Color = smokeShadowColor
+		shadowBeam.Transparency = shadowTrans
+		shadowBeam.Width0 = w0 * 1.24
+		shadowBeam.Width1 = w1 * 1.24
+		shadowBeam.CurveSize0 = curveMag
+		shadowBeam.CurveSize1 = curveMag
+		shadowBeam.Segments = 14
+		shadowBeam.FaceCamera = true
+		shadowBeam.LightEmission = 0.0
+		shadowBeam.LightInfluence = 0.22
+		shadowBeam.ZOffset = -0.10
+		shadowBeam.Enabled = on
+		shadowBeam.Parent = torso
+		track(rig, shadowBeam, true)
+
+		-- Camada 2: Corpo continuo de nuvem branco-acinzentada (TEX.Smoke defasado -> zero estrelinha/corte!)
 		local outerBeam = Instance.new("Beam")
 		outerBeam.Name = "HagoromoCloud_" .. tostring(i)
 		outerBeam.Attachment0 = n0.Att
 		outerBeam.Attachment1 = n1.Att
 		outerBeam.Texture = TEX.Smoke
 		outerBeam.TextureMode = Enum.TextureMode.Wrap
-		outerBeam.TextureLength = 2.0 * s
-		outerBeam.TextureSpeed = 0.55
-		outerBeam.Color = cloudColor
-		outerBeam.Transparency = outerTrans
-		outerBeam.Width0 = w0
-		outerBeam.Width1 = w1
+		outerBeam.TextureLength = 1.02 * s
+		outerBeam.TextureSpeed = 0.68
+		outerBeam.Color = smokeBodyColor
+		outerBeam.Transparency = bodyTrans
+		outerBeam.Width0 = w0 * 1.04
+		outerBeam.Width1 = w1 * 1.04
 		outerBeam.CurveSize0 = curveMag
-		outerBeam.CurveSize1 = -curveMag
-		outerBeam.Segments = 10
+		outerBeam.CurveSize1 = curveMag
+		outerBeam.Segments = 14
 		outerBeam.FaceCamera = true
-		outerBeam.LightEmission = 0.42
-		outerBeam.LightInfluence = 0.45
+		outerBeam.LightEmission = 0.0
+		outerBeam.LightInfluence = 0.26
+		outerBeam.ZOffset = 0.0
 		outerBeam.Enabled = on
 		outerBeam.Parent = torso
 		track(rig, outerBeam, true)
 
+		-- Camada 3: Redemoinho claro de fumaca fluindo ao longo da faixa
 		local innerBeam = Instance.new("Beam")
 		innerBeam.Name = "HagoromoCore_" .. tostring(i)
 		innerBeam.Attachment0 = n0.Att
 		innerBeam.Attachment1 = n1.Att
-		innerBeam.Texture = TEX.Puff
+		innerBeam.Texture = TEX.Smoke
 		innerBeam.TextureMode = Enum.TextureMode.Wrap
-		innerBeam.TextureLength = 1.5 * s
-		innerBeam.TextureSpeed = 0.90
-		innerBeam.Color = coreCloudColor
-		innerBeam.Transparency = innerTrans
-		innerBeam.Width0 = w0 * 0.58
-		innerBeam.Width1 = w1 * 0.58
+		innerBeam.TextureLength = 0.78 * s
+		innerBeam.TextureSpeed = 1.02
+		innerBeam.Color = smokeSwirlColor
+		innerBeam.Transparency = swirlTrans
+		innerBeam.Width0 = w0 * 0.78
+		innerBeam.Width1 = w1 * 0.78
 		innerBeam.CurveSize0 = curveMag
-		innerBeam.CurveSize1 = -curveMag
-		innerBeam.Segments = 10
+		innerBeam.CurveSize1 = curveMag
+		innerBeam.Segments = 14
 		innerBeam.FaceCamera = true
-		innerBeam.LightEmission = 0.72
-		innerBeam.LightInfluence = 0.20
+		innerBeam.LightEmission = 0.0
+		innerBeam.LightInfluence = 0.30
+		innerBeam.ZOffset = 0.06
 		innerBeam.Enabled = on
 		innerBeam.Parent = torso
 		track(rig, innerBeam, true)
 	end
 
-	-- Nuvens fofas acopladas ao arco do Hagoromo (LockedToPart = true -> mantem o cachecol de nuvem coeso em movimento!)
+	-- B. Nuvens compactas coladas na faixa do Hagoromo (mantendo o desenho nitido do arco!) + PONTAS ACABANDO EM FUMACA SOLTA!
+	local puffSmokeColor = ColorSequence.new({
+		ColorSequenceKeypoint.new(0.0, Color3.fromRGB(208, 214, 222)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(154, 162, 176)),
+		ColorSequenceKeypoint.new(1.0, Color3.fromRGB(108, 116, 130)),
+	})
 	for _, nodeIdx in ipairs({ 1, 2, 3, 4, 5, 6, 7 }) do
 		local isTip = (nodeIdx == 1 or nodeIdx == 7)
 		local puff = Instance.new("ParticleEmitter")
 		puff.Name = "HagoromoPuff_" .. tostring(nodeIdx)
-		puff.Texture = TEX.Puff
-		puff.Color = cloudColor
-		local baseSz = if isTip then 0.42 * s else 0.62 * s
+		puff.Texture = TEX.Smoke
+		puff.Color = puffSmokeColor
+		local baseSz = if isTip then 0.52 * s else 0.72 * s
 		puff.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.0, baseSz * 0.45),
-			NumberSequenceKeypoint.new(0.42, baseSz),
-			NumberSequenceKeypoint.new(0.82, baseSz * 0.85),
-			NumberSequenceKeypoint.new(1.0, 0.0),
+			NumberSequenceKeypoint.new(0.0, baseSz * 0.52),
+			NumberSequenceKeypoint.new(0.38, baseSz),
+			NumberSequenceKeypoint.new(0.80, baseSz * 1.12),
+			NumberSequenceKeypoint.new(1.0, baseSz * 0.25),
 		})
 		puff.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0.0, 0.85),
-			NumberSequenceKeypoint.new(0.28, 0.32),
-			NumberSequenceKeypoint.new(0.75, 0.50),
+			NumberSequenceKeypoint.new(0.0, 0.55),
+			NumberSequenceKeypoint.new(0.24, 0.14),
+			NumberSequenceKeypoint.new(0.72, 0.34),
 			NumberSequenceKeypoint.new(1.0, 1.0),
 		})
-		puff.Lifetime = NumberRange.new(0.55, 0.95)
-		puff.Rate = if isTip then 5 else 7
-		puff.Speed = NumberRange.new(0.18 * s, 0.55 * s)
+		puff.Lifetime = NumberRange.new(0.55, 0.92)
+		puff.Rate = if isTip then 12 else 14
+		puff.Speed = NumberRange.new(0.10 * s, 0.32 * s)
 		puff.SpreadAngle = Vector2.new(180, 180)
-		puff.Acceleration = Vector3.new(0, 0.45 * s, 0)
+		puff.Acceleration = Vector3.new(0, 0.35 * s, 0)
 		puff.Rotation = NumberRange.new(0, 360)
 		puff.RotSpeed = NumberRange.new(-42, 42)
-		puff.LightEmission = 0.45
-		puff.LightInfluence = 0.45
-		puff.Drag = 2.6
+		puff.LightEmission = 0.0
+		puff.LightInfluence = 0.26
+		puff.Drag = 3.2
 		puff.LockedToPart = true
 		puff.Enabled = on
 		puff.Parent = nodes[nodeIdx].Att
 		track(rig, puff, true)
+
+		-- Nas duas pontas (Pt1 e Pt7): rastro direcionado de fumaca branco-acinzentada que se solta da faixa, ondula e sobe!
+		if isTip then
+			local tipDissolve = Instance.new("ParticleEmitter")
+			tipDissolve.Name = "HagoromoTipSmoke_" .. tostring(nodeIdx)
+			tipDissolve.Texture = TEX.Smoke
+			tipDissolve.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0.0, Color3.fromRGB(204, 210, 220)),
+				ColorSequenceKeypoint.new(0.45, Color3.fromRGB(144, 152, 166)),
+				ColorSequenceKeypoint.new(1.0, Color3.fromRGB(98, 106, 120)),
+			})
+			tipDissolve.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0.0, 0.42 * s),
+				NumberSequenceKeypoint.new(0.45, 1.05 * s),
+				NumberSequenceKeypoint.new(1.0, 1.62 * s),
+			})
+			tipDissolve.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0.0, 0.52),
+				NumberSequenceKeypoint.new(0.22, 0.14),
+				NumberSequenceKeypoint.new(0.68, 0.46),
+				NumberSequenceKeypoint.new(1.0, 1.0),
+			})
+			tipDissolve.Lifetime = NumberRange.new(0.95, 1.55)
+			tipDissolve.Rate = 18
+			tipDissolve.Speed = NumberRange.new(0.95 * s, 2.10 * s)
+			tipDissolve.SpreadAngle = Vector2.new(22, 22)
+			tipDissolve.Acceleration = Vector3.new(if nodeIdx == 1 then -1.35 * s else 1.35 * s, 2.6 * s, 0.25 * s)
+			tipDissolve.Rotation = NumberRange.new(0, 360)
+			tipDissolve.RotSpeed = NumberRange.new(-55, 55)
+			tipDissolve.LightEmission = 0.0
+			tipDissolve.LightInfluence = 0.28
+			tipDissolve.Drag = 1.6
+			tipDissolve.LockedToPart = false
+			tipDissolve.Enabled = on
+			tipDissolve.Parent = nodes[nodeIdx].Att
+			track(rig, tipDissolve, true)
+		end
 	end
 
-	-- Vapor branco delicado subindo livremente no ar + raras faiscas douradas da Vontade do Rei
+	-- C. VAPOR BRANCO-ACINZENTADO EMANANDO DO CORPO TODO (ombros, bracos, tronco e pernas — estilo Gear 2/5 sem virar bola!)
+	local bodyParts = collectBodyParts(rig.Model, false)
+	for _, bp in ipairs(bodyParts) do
+		local bodySteam = Instance.new("ParticleEmitter")
+		bodySteam.Name = "LuffyBodySteam_" .. bp.Tag
+		bodySteam.Texture = TEX.Smoke
+		bodySteam.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(206, 212, 222)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(152, 160, 174)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(108, 116, 130)),
+		})
+		bodySteam.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.30 * bp.SizeMult * s),
+			NumberSequenceKeypoint.new(0.5, 0.74 * bp.SizeMult * s),
+			NumberSequenceKeypoint.new(1.0, 1.12 * bp.SizeMult * s),
+		})
+		bodySteam.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0.0, 0.68),
+			NumberSequenceKeypoint.new(0.24, 0.24),
+			NumberSequenceKeypoint.new(0.72, 0.56),
+			NumberSequenceKeypoint.new(1.0, 1.0),
+		})
+		bodySteam.Lifetime = NumberRange.new(0.80, 1.35)
+		bodySteam.Rate = math.floor(11 * bp.RateMult)
+		bodySteam.Speed = NumberRange.new(0.70 * s, 1.65 * s)
+		bodySteam.SpreadAngle = Vector2.new(28, 28)
+		bodySteam.Acceleration = Vector3.new(0, 3.2 * s, 0)
+		bodySteam.Rotation = NumberRange.new(0, 360)
+		bodySteam.RotSpeed = NumberRange.new(-42, 42)
+		bodySteam.LightEmission = 0.0
+		bodySteam.LightInfluence = 0.30
+		bodySteam.Drag = 1.6
+		bodySteam.Shape = Enum.ParticleEmitterShape.Box
+		bodySteam.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+		bodySteam.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+		bodySteam.ZOffset = 0.52 * s
+		bodySteam.LockedToPart = false
+		bodySteam.Enabled = on
+		bodySteam.Parent = bp.Part
+		track(rig, bodySteam, true)
+	end
+
+	-- Vapor central subindo atras dos ombros (suave para nao apagar o arco do Hagoromo)
 	local centerAtt = Instance.new("Attachment")
 	centerAtt.Name = "HagoromoSteamCenter"
-	centerAtt.Position = Vector3.new(0, 0.45 * s, 0.35 * s)
+	centerAtt.Position = Vector3.new(0, 0.65 * s, 0.48 * s)
 	centerAtt.Parent = torso
 	track(rig, centerAtt, false)
 
 	local steam = Instance.new("ParticleEmitter")
 	steam.Name = "HagoromoRisingSteam"
 	steam.Texture = TEX.Smoke
-	steam.Color = cloudColor
+	steam.Color = puffSmokeColor
 	steam.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.30 * s),
-		NumberSequenceKeypoint.new(0.5, 0.82 * s),
-		NumberSequenceKeypoint.new(1.0, 1.05 * s),
+		NumberSequenceKeypoint.new(0.0, 0.38 * s),
+		NumberSequenceKeypoint.new(0.45, 0.88 * s),
+		NumberSequenceKeypoint.new(1.0, 1.28 * s),
 	})
 	steam.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.90),
-		NumberSequenceKeypoint.new(0.3, 0.58),
-		NumberSequenceKeypoint.new(0.8, 0.80),
+		NumberSequenceKeypoint.new(0.0, 0.72),
+		NumberSequenceKeypoint.new(0.24, 0.32),
+		NumberSequenceKeypoint.new(0.75, 0.62),
 		NumberSequenceKeypoint.new(1.0, 1.0),
 	})
 	steam.Lifetime = NumberRange.new(0.85, 1.45)
 	steam.Rate = 10
-	steam.Speed = NumberRange.new(0.9 * s, 1.9 * s)
-	steam.SpreadAngle = Vector2.new(36, 36)
-	steam.Acceleration = Vector3.new(0, 2.2 * s, 0)
+	steam.Speed = NumberRange.new(0.85 * s, 1.9 * s)
+	steam.SpreadAngle = Vector2.new(30, 30)
+	steam.Acceleration = Vector3.new(0, 2.8 * s, 0)
 	steam.Rotation = NumberRange.new(0, 360)
 	steam.RotSpeed = NumberRange.new(-35, 35)
-	steam.LightEmission = 0.38
-	steam.LightInfluence = 0.55
+	steam.LightEmission = 0.0
+	steam.LightInfluence = 0.28
 	steam.Drag = 1.5
 	steam.Enabled = on
 	steam.Parent = centerAtt
 	track(rig, steam, true)
 
-	local sparks = Instance.new("ParticleEmitter")
-	sparks.Name = "HagoromoWillSparks"
-	sparks.Texture = TEX.Spark
-	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 218, 108))
-	sparks.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.07 * s),
-		NumberSequenceKeypoint.new(0.5, 0.14 * s),
-		NumberSequenceKeypoint.new(1.0, 0.0),
-	})
-	sparks.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0.0, 0.35),
-		NumberSequenceKeypoint.new(0.75, 0.30),
-		NumberSequenceKeypoint.new(1.0, 1.0),
-	})
-	sparks.Lifetime = NumberRange.new(0.65, 1.25)
-	sparks.Rate = 6
-	sparks.Speed = NumberRange.new(1.4 * s, 3.0 * s)
-	sparks.SpreadAngle = Vector2.new(55, 55)
-	sparks.Acceleration = Vector3.new(0, 2.4 * s, 0)
-	sparks.LightEmission = 0.95
-	sparks.Enabled = on
-	sparks.Parent = centerAtt
-	track(rig, sparks, true)
-
 	rig.HagoNodes = nodes
-	makeLight(rig, centerAtt, Color3.fromRGB(255, 248, 232), 0.95, 9.0 * s)
-	makeHighlight(rig, Color3.fromRGB(255, 255, 255), 0.92, Color3.fromRGB(240, 246, 255), 0.28)
+	makeLight(rig, centerAtt, Color3.fromRGB(220, 226, 236), 0.72, 8.5 * s)
+	makeHighlight(rig, Color3.fromRGB(210, 216, 226), 0.88, Color3.fromRGB(184, 192, 206), 0.22)
 end
 
 --------------------------------------------------------------------
@@ -998,7 +1199,7 @@ local function buildGenericAwakened(rig: AwakenedRig)
 	wisps.Speed = NumberRange.new(1.4 * s, 2.8 * s)
 	wisps.SpreadAngle = Vector2.new(26, 26)
 	wisps.Acceleration = Vector3.new(0, 2.2 * s, 0)
-	wisps.LightEmission = 0.85
+	wisps.LightEmission = 0.65
 	wisps.Drag = 1.6
 	wisps.Enabled = on
 	wisps.Parent = att
@@ -1023,7 +1224,7 @@ local function buildGenericAwakened(rig: AwakenedRig)
 	sparks.Speed = NumberRange.new(1.8 * s, 3.6 * s)
 	sparks.SpreadAngle = Vector2.new(45, 45)
 	sparks.Acceleration = Vector3.new(0, 3.0 * s, 0)
-	sparks.LightEmission = 0.95
+	sparks.LightEmission = 0.85
 	sparks.Enabled = on
 	sparks.Parent = att
 	track(rig, sparks, true)
@@ -1111,21 +1312,34 @@ function AwakeningVfx.Update(rig: AwakenedRig, elapsed: number)
 		for _, tail in ipairs(tails) do
 			if tail.MidAtt.Parent and tail.TipAtt.Parent then
 				local wMid = math.sin(t * 2.65 + tail.Phase) * tail.SwayAmp * 0.58
-				local vMid = math.cos(t * 1.95 + tail.Phase * 1.2) * tail.SwayAmp * 0.34
-				local wTip = math.sin(t * 2.65 + tail.Phase - 1.15) * tail.SwayAmp * 1.25
-				local vTip = math.cos(t * 1.95 + tail.Phase - 0.85) * tail.SwayAmp * 0.65
+				local vMid = math.cos(t * 1.95 + tail.Phase * 1.2) * tail.SwayAmp * 0.36
+				local wTip = math.sin(t * 2.65 + tail.Phase - 1.15) * tail.SwayAmp * 1.30
+				local vTip = math.cos(t * 1.95 + tail.Phase - 0.85) * tail.SwayAmp * 0.72
 
 				local midPos = tail.BasePos
 					+ tail.Dir * (tail.Length * 0.50)
-					+ tail.Up * (0.28 * rig.Scale + vMid)
-					+ tail.Right * wMid
+					+ tail.Up * (0.55 * rig.Scale + vMid)
+					+ tail.Right * (tail.CurveOut * 0.52 + wMid)
 				local tipPos = tail.BasePos
 					+ tail.Dir * tail.Length
-					+ tail.Up * (0.62 * rig.Scale + vTip)
-					+ tail.Right * wTip
+					+ tail.Up * (1.45 * rig.Scale + vTip)
+					+ tail.Right * (tail.CurveOut * 0.22 + wTip)
 
 				tail.MidAtt.Position = midPos
 				tail.TipAtt.Position = tipPos
+				-- Mantem tangente C1 continua durante a ondulacao
+				local baseTang = midPos - tail.BasePos
+				if baseTang.Magnitude > 0.05 then
+					tail.BaseAtt.Axis = baseTang.Unit
+				end
+				local midTang = tipPos - tail.BasePos
+				if midTang.Magnitude > 0.05 then
+					tail.MidAtt.Axis = midTang.Unit
+				end
+				local tipTang = tipPos - midPos + Vector3.new(0, 0.75 * rig.Scale, 0)
+				if tipTang.Magnitude > 0.05 then
+					tail.TipAtt.Axis = tipTang.Unit
+				end
 			end
 		end
 	end
@@ -1152,7 +1366,7 @@ function AwakeningVfx.Update(rig: AwakenedRig, elapsed: number)
 		rig.Light.Brightness = rig.BaseLightBr * (0.80 + 0.38 * energy)
 	end
 	if rig.Highlight and rig.Highlight.Parent then
-		rig.Highlight.OutlineTransparency = math.clamp(rig.BaseOutlineT + 0.14 * (1 - energy), 0.08, 0.92)
+		rig.Highlight.OutlineTransparency = math.clamp(rig.BaseOutlineT + 0.14 * (1 - energy), 0.0, 0.92)
 	end
 end
 
@@ -1200,26 +1414,26 @@ function AwakeningVfx.PlayPassiveBurst(model: Model?, passiveId: string?)
 	local lightCol: Color3
 
 	if passiveId == "MantoDaRaposa" then
-		cMain = Color3.fromRGB(255, 86, 16)
-		cSec = Color3.fromRGB(255, 224, 92)
+		cMain = Color3.fromRGB(224, 34, 10)
+		cSec = Color3.fromRGB(255, 148, 28)
 		texMain = TEX.Flame
-		burstMain = 36
+		burstMain = 42
 		burstSparks = 24
-		lightCol = Color3.fromRGB(255, 96, 20)
+		lightCol = Color3.fromRGB(255, 86, 16)
 	elseif passiveId == "DespertarHollow" then
-		cMain = Color3.fromRGB(235, 24, 52)
+		cMain = Color3.fromRGB(205, 18, 38)
 		cSec = Color3.fromRGB(255, 206, 76)
 		texMain = TEX.Flame
-		burstMain = 34
+		burstMain = 36
 		burstSparks = 22
-		lightCol = Color3.fromRGB(240, 28, 56)
+		lightCol = Color3.fromRGB(235, 24, 48)
 	elseif passiveId == "VontadeDeD" then
-		cMain = Color3.fromRGB(255, 255, 255)
-		cSec = Color3.fromRGB(255, 222, 108)
-		texMain = TEX.Puff
-		burstMain = 30
-		burstSparks = 20
-		lightCol = Color3.fromRGB(255, 248, 220)
+		cMain = Color3.fromRGB(192, 200, 212)
+		cSec = Color3.fromRGB(238, 242, 248)
+		texMain = TEX.Smoke
+		burstMain = 38
+		burstSparks = 14
+		lightCol = Color3.fromRGB(232, 238, 248)
 	else
 		return
 	end
@@ -1234,24 +1448,24 @@ function AwakeningVfx.PlayPassiveBurst(model: Model?, passiveId: string?)
 	mainEm.Texture = texMain
 	mainEm.Color = ColorSequence.new(cSec, cMain)
 	mainEm.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45 * s),
-		NumberSequenceKeypoint.new(0.4, 1.35 * s),
+		NumberSequenceKeypoint.new(0, 0.55 * s),
+		NumberSequenceKeypoint.new(0.45, 1.55 * s),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	mainEm.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.25),
-		NumberSequenceKeypoint.new(0.65, 0.48),
+		NumberSequenceKeypoint.new(0, 0.18),
+		NumberSequenceKeypoint.new(0.65, 0.42),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	mainEm.Lifetime = NumberRange.new(0.45, 0.78)
+	mainEm.Lifetime = NumberRange.new(0.50, 0.85)
 	mainEm.Rate = 0
 	mainEm.Speed = NumberRange.new(4.5 * s, 9.5 * s)
 	mainEm.SpreadAngle = Vector2.new(180, 180)
 	mainEm.Acceleration = Vector3.new(0, 3.2 * s, 0)
 	mainEm.Rotation = NumberRange.new(0, 360)
 	mainEm.RotSpeed = NumberRange.new(-90, 90)
-	mainEm.LightEmission = if passiveId == "VontadeDeD" then 0.55 else 0.92
-	mainEm.Drag = 3.2
+	mainEm.LightEmission = if passiveId == "VontadeDeD" then 0.08 else 0.52
+	mainEm.Drag = 3.0
 	mainEm.Parent = att
 
 	local sparkEm = Instance.new("ParticleEmitter")
@@ -1272,13 +1486,13 @@ function AwakeningVfx.PlayPassiveBurst(model: Model?, passiveId: string?)
 	sparkEm.Speed = NumberRange.new(6.0 * s, 12.0 * s)
 	sparkEm.SpreadAngle = Vector2.new(180, 180)
 	sparkEm.Acceleration = Vector3.new(0, 4.0 * s, 0)
-	sparkEm.LightEmission = 1.0
+	sparkEm.LightEmission = if passiveId == "VontadeDeD" then 0.35 else 0.95
 	sparkEm.Drag = 2.8
 	sparkEm.Parent = att
 
 	local flash = Instance.new("PointLight")
 	flash.Color = lightCol
-	flash.Brightness = 3.4
+	flash.Brightness = 3.2
 	flash.Range = 14 * s
 	flash.Shadows = false
 	flash.Parent = att
