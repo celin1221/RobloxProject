@@ -333,9 +333,10 @@ function PvPService.TeamFor(player: Player, mode: string?, format: string?)
 
 	local team = {}
 	for _, m in ipairs(members) do
+		local activePid = Characters.MemberPassiveId(m)
 		if isRanked then
 			-- Competitivo: Nv. 50, BST da colecao 1.00x, Estrelas/Variantes/+10% Despertar = 0% (cosmetico),
-			-- Genetica, Treino da Capsula e Passiva Secreta (se Desperto) CONTAM.
+			-- Genetica, Treino da Capsula e Passiva ativa (Roletada ou Secreta) CONTAM.
 			table.insert(team, {
 				CharacterId = m.CharacterId,
 				Level = PvPRank.RankedRules.NormalizedLevel,
@@ -346,6 +347,8 @@ function PvPService.TeamFor(player: Player, mode: string?, format: string?)
 				Genetics = m.Genetics,
 				Training = m.Training,
 				Awakened = m.Awakened == true,
+				PassiveId = activePid,
+				NoPassive = activePid == nil,
 			})
 		else
 			-- Casual / Amistoso: poder real nao normalizado ("vale tudo")
@@ -359,6 +362,8 @@ function PvPService.TeamFor(player: Player, mode: string?, format: string?)
 				Genetics = m.Genetics,
 				Training = m.Training,
 				Awakened = m.Awakened == true,
+				PassiveId = activePid,
+				NoPassive = activePid == nil,
 			})
 		end
 	end

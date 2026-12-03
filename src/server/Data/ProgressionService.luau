@@ -244,6 +244,7 @@ function ProgressionService.TeamFor(player: Player)
 			if hp > 0 then
 				anyAlive = true
 			end
+			local activePid = Characters.MemberPassiveId(m)
 			table.insert(team, {
 				CharacterId = m.CharacterId,
 				Level = m.Level,
@@ -254,6 +255,8 @@ function ProgressionService.TeamFor(player: Player)
 				Genetics = m.Genetics,
 				Training = m.Training,
 				Awakened = m.Awakened == true,
+				PassiveId = activePid,
+				NoPassive = activePid == nil,
 				Hp = m.Hp,
 				Status = m.Status,
 				StatusTurns = m.StatusTurns,

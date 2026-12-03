@@ -445,4 +445,29 @@ Decisões em aberto: nome do jogo; troca de personagens entre jogadores; validar
 * **Moveset Exclusivo no Domínio:** Durante as 2 rodadas ativas do Santuário, as 4 habilidades padrão ficam bloqueadas/ocultas e o Sukuna dispõe exclusivamente de **`Fuga`** (*Flecha de Fogo*, área `AllEnemies`, `BreaksProtect = true`). Ao encerrar a 2ª rodada (ou caso o Sukuna desmaie), o cenário retorna ao normal e os 4 golpes padrão são restaurados na HUD.
 * **Coreografia Cinematográfica de `Fuga` (`0.00s`–`8.80s`):** 6 fases sincronizadas em `RenderStepped` (`FugaVFX.luau`) — abertura da fornalha e legenda `「 竈  ·  FUGA 」`, postura lateral de arqueiro tensionando arco/corda/flecha de `Beam`s vivos com sucção térmica de `20 studs`, disparo supersônico com 4 `Trail`s e rastro queimado no piso, implosão de vácuo com duplo Impact Frame e detonação do pilar termobárico colossal de `~165 studs` encerrando em chuva de cinzas.
 
+---
+
+## 16. Sistema de Passivas, Máquina de Passivas e Despertar
+
+* **Regra Base:** Todo personagem obtido pelo jogador (inicial, invocação, captura no Refúgio, chefe recrutado ou código) nasce **sem passiva** (`PassiveId = nil`).
+* **PvP Ranqueado vs PvE:**
+  * Na **Fila Competitiva (Ranqueada)**, passivas roletadas (inclusive Lendárias) e Passivas Secretas **contam normalmente** (apenas o bônus bruto `+10%` de atributos do Despertar é desativado na Ranqueada).
+  * No **PvE**, **Líderes de Ginásio**, **Chefes da Torre** (andar final dos modos e múltiplos de 5 do Infinito) e **Raid Bosses** mantêm suas passivas temáticas; inimigos comuns e selvagens do Refúgio lutam sem passiva.
+* **Máquina de Passivas (`Portão das Passivas` — Extensão Leste do Mapa):**
+  * Localizada em um pátio aberto dedicado após o **Portão das Passivas** a Leste da Loja (`Workspace.Map.PassiveRerollShrine`, sem poluir a praça dos Portais e com zero sobreposição às 10 bases).
+  * Custa **`1 Token de Passiva`** por giro (**substituição direta**, sem pop-up de confirmação a cada giro e **sem pity**). Nunca sorteia exatamente a mesma passiva já equipada no personagem.
+  * **Botão de Cadeado (`Travar Passiva`):** trava opcional por personagem para impedir sobrescrever acidentalmente uma passiva boa.
+* **Pool de 18 Passivas na Roleta (4 Raridades — travas de classe originais mantidas):**
+  * **Comum (`55%`):** `Olho de Águia`, `Passos Velozes`, `Regeneração`, `Contra-Espinhos`, `Mente Tática`.
+  * **Raro (`30%`):** `Firmeza`, `Chama Interior`, `Escudo Natural`, `Espírito Guerreiro`.
+  * **Épico (`12%`):** `Intimidação`, `Sede de Vitória`, `Golpe Certeiro`.
+  * **Lendário (`3%`):** `Pétalas Infinitas` (bônus Espadachim), `Tremor dos Mares`, `Mestre dos Elementos` (bônus Mago), `Instinto Primordial`, `Barreira Infinita`, `Soberano Maldito` (bônus Mago) — **qualquer personagem pode roletar qualquer uma das 6 Lendárias**, mantendo as travas de classe originais para incentivar caça de build.
+* **Despertar & Passiva Secreta (1 Slot Ativo com Troca Livre):**
+  * Épicos com receita no **Altar Secreto do Despertar** (`Luffy`, `Naruto`, `Ichigo` — Nv. 35+, 10.000 Gold, Essências de Classe, Fragmentos do Anime e Núcleos do Despertar) desbloqueiam sua **Passiva Secreta exclusiva** (`Vontade do Rei`, `Manto da Raposa`, `Máscara Abissal`), visual 3D exclusivo e `+10%` atributos (PvE/Casual).
+  * Cada personagem mantém **1 passiva ativa por vez**: personagens Despertos preservam sua passiva roletada e podem **alternar livremente** entre **Passiva Secreta** e **Passiva Roletada** na ficha (`CharacterDetailGui`) ou na Máquina de Passivas.
+* **Economia do `Token de Passiva` (`data.PassiveTokens`):**
+  * **Grind gratuito:** Torre Difícil (`1` garantido na 1ª conclusão diária · `35%` nas repetições), Chefes do Infinito (`35%` a cada 5 andares · `100%` nos múltiplos de 15), Raids Globais 4×1 (`1 / 1 / 2 / 3` Tokens em Raids 3★–6★), Login Diário (Dias 3, 6 e 7) e completar as 3 Missões Diárias (`+1` Token).
+  * **Loja / Monetização:** compra por **Gemas** (`15 Gemas` = 1 Token · `135 Gemas` = 10 Tokens) e pacotes **Developer Products em Robux** (`5` = 49 R$, `15` = 129 R$, `40` = 299 R$ em `Data/ProductIds`).
+
+
 

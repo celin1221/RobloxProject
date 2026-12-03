@@ -223,9 +223,9 @@ local function refreshRight()
 		else "Aura 3D Exclusiva"
 	previewBonus.Text = "Despertar: Passiva Secreta + " .. visualDesc .. " + +10% Atributos"
 
-	local basePass = Characters.PassiveOf(def.Id, false)
+	local rolledPass = if typeof(m.PassiveId) == "string" then Passives.Get(m.PassiveId) else nil
 	local secPass = Passives.Get(recipe.SecretPassive)
-	curPassLabel.Text = "Passiva Base: <font color='#76C8FF'>" .. (basePass and basePass.Name or "-") .. "</font>"
+	curPassLabel.Text = "Passiva Roletada: <font color='" .. (rolledPass and rolledPass.Hex or "#8D96B2") .. "'>" .. (rolledPass and rolledPass.Name or "Nenhuma") .. "</font>  <font color='#A9A4CC'>(altern\u{e1}vel na ficha)</font>"
 	secPassTitle.Text = "<font color='#F578FF'><b>PASSIVA SECRETA: " .. (secPass and secPass.Name or recipe.SecretPassive) .. "</b></font>"
 	secPassDesc.Text = secPass and secPass.Description or ""
 

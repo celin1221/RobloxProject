@@ -21,6 +21,7 @@ export type RemoteEventName =
 	| "PvPQueueState" -- Server -> Client: estado da fila global PvP (buscando, partida encontrada, cancelada)
 	| "TrainingOpen"  -- Server -> Client: abre tela da Maquina de Treinamento pela capsula 3D
 	| "AwakeningOpen" -- Server -> Client: abre tela do Altar Secreto do Despertar
+	| "PassiveRerollOpen" -- Server -> Client: abre tela da Maquina de Passivas no Portao Leste
 	| "AccountXpGain" -- Server -> Client: ganho de XP / subida de nivel da conta
 	| "RaidState"     -- Server -> Client: status global da Raid, lobby, combate 4x1 e captura pos-raid
 
@@ -57,6 +58,10 @@ export type RemoteFunctionName =
 	| "Rewards"       -- Client -> Server: coleta login diario, bau de tempo, missoes ou codigos
 	| "ClaimLevelReward" -- Client -> Server: resgata recompensa de nivel da conta (level ou "All")
 	| "AwakenCharacter" -- Client -> Server: desperta um personagem Epico Nv. 35+ no Altar Secreto
+	| "RollPassive"   -- Client -> Server: roleta 1 passiva em um personagem gastando 1 Token de Passiva
+	| "SetPassiveLock"-- Client -> Server: trava ou destrava a passiva de um personagem (protecao contra giro)
+	| "SetActivePassiveMode" -- Client -> Server: alterna passiva ativa em personagem Desperto ("Secret" | "Rolled")
+	| "BuyPassiveTokens" -- Client -> Server: compra Tokens de Passiva com Gemas
 	| "RaidAction"    -- Client -> Server: entrar/sair/escolher lutador/iniciar/atacar/capturar na Raid Global
 	| "SaveSettings"  -- Client -> Server: salva configuracoes do cliente (som, qualidade baixa, etc.)
 

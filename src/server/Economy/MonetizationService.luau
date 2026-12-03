@@ -200,21 +200,30 @@ function MonetizationService.ProcessReceipt(receiptInfo)
 		return if PlayerDataService.SaveNow(player) then Enum.ProductPurchaseDecision.PurchaseGranted else Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local packId = packForProduct(receiptInfo.ProductId)
-	local pack = packId and Benefits.GemPacks[packId]
-	if not pack then
+	local gemPack = packId and Benefits.GemPacks[packId]
+	local tokenPack = packId and Benefits.TokenPacks[packId]
+	if not gemPack and not tokenPack then
 		warn("[Monetization] Produto desconhecido: " .. tostring(receiptInfo.ProductId))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	data.Gems += pack.Gems
+	if gemPack then
+		data.Gems += gemPack.Gems
+	elseif tokenPack then
+		data.PassiveTokens = math.min(99999, (data.PassiveTokens or 0) + tokenPack.Tokens)
+	end
 	data.Receipts[key] = os.time()
 	pruneReceipts(data.Receipts)
 	if not PlayerDataService.SaveNow(player) then
-		-- nao salvou: mantem as gemas e o recibo no perfil (sem entregar de novo) e deixa o Roblox tentar outra vez
+		-- nao salvou: mantem os recursos e o recibo no perfil (sem entregar de novo) e deixa o Roblox tentar outra vez
 		PlayerDataService.MarkChanged(player)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	PlayerDataService.MarkChanged(player)
-	notify(player, "+" .. fmt(pack.Gems) .. " gemas! Obrigado pela compra.")
+	if gemPack then
+		notify(player, "+" .. fmt(gemPack.Gems) .. " gemas! Obrigado pela compra.")
+	elseif tokenPack then
+		notify(player, "+" .. fmt(tokenPack.Tokens) .. " Tokens de Passiva! Obrigado pela compra.")
+	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 

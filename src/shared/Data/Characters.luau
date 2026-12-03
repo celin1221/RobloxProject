@@ -1621,7 +1621,7 @@ function Characters.ByAnime(animeId: string, includePrototype: boolean?): { stri
 	return out
 end
 
--- Passiva ativa do personagem (troca para SecretPassive se estiver Desperto)
+-- Passiva tematica de NPC/Chefe/Ginasio (para jogadores use MemberPassiveId/MemberPassive)
 function Characters.PassiveIdOf(id: string, awakened: boolean?): string?
 	local def = Characters.List[id]
 	if not def then
@@ -1636,6 +1636,20 @@ end
 function Characters.PassiveOf(id: string, awakened: boolean?)
 	local pid = Characters.PassiveIdOf(id, awakened)
 	return if pid then Passives.Get(pid) else nil
+end
+
+-- Passiva ativa real de um personagem da colecao do jogador (nil se nao roletou nem despertou)
+function Characters.MemberPassiveId(member: any): (string?, string?)
+	if typeof(member) ~= "table" then
+		return nil, nil
+	end
+	local def = Characters.List[member.CharacterId]
+	return Passives.ActiveForMember(member, def)
+end
+
+function Characters.MemberPassive(member: any)
+	local pid, source = Characters.MemberPassiveId(member)
+	return if pid then Passives.Get(pid) else nil, source
 end
 
 function Characters.SecretPassiveOf(id: string)

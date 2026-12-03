@@ -38,6 +38,7 @@ local Benefits = require(Data:WaitForChild("Benefits"))
 local Genetics = require(Data:WaitForChild("Genetics"))
 local Training = require(Data:WaitForChild("Training"))
 local Awakening = require(Data:WaitForChild("Awakening"))
+local Passives = require(Data:WaitForChild("Passives"))
 local PvPRank = require(Data:WaitForChild("PvPRank"))
 
 local PlayerDataService = {}
@@ -116,6 +117,8 @@ local function defaultProfile()
 		TrainingMachine = { Level = 1, Job = nil },
 		-- inventario de materiais de Despertar (Essencias, Fragmentos e Nucleo; nao ocupa slots da mochila)
 		Materials = {},
+		-- Tokens usados na Maquina de Roletar Passiva
+		PassiveTokens = 0,
 		-- configuracoes do jogador (volumes de 0 a 100)
 		Settings = { MusicOn = true, MusicVolume = 50, SfxOn = true, SfxVolume = 80, MapFx = true, CharacterAuras = true },
 		-- Refugio (secao 14): nivel da Forja, contadores, Bau ({ {Id, Qty} }), selvagens pendentes e ultimo surgimento
@@ -245,6 +248,7 @@ local function enforceDevInfinite(player: Player?, data)
 	if data.DevInfinite == true then
 		data.Gold = Benefits.DevInfiniteCurrency
 		data.Gems = Benefits.DevInfiniteCurrency
+		data.PassiveTokens = math.max(tonumber(data.PassiveTokens) or 0, Passives.MaxTokens)
 	end
 end
 
@@ -260,6 +264,10 @@ local function sanitize(data)
 	data.Ore = cleanNumber(data.Ore)
 	data.TrainingOres = Training.SanitizeOres(data.TrainingOres, Training.MaxOrePerType)
 	data.Materials = Awakening.SanitizeMaterials(data.Materials)
+	data.PassiveTokens = cleanNumber(data.PassiveTokens, if data.DevInfinite == true then 99999 else Passives.MaxTokens)
+	if data.DevInfinite == true then
+		data.PassiveTokens = math.max(data.PassiveTokens, Passives.MaxTokens)
+	end
 	if typeof(data.Raid) ~= "table" then
 		data.Raid = { ClaimedSlots = {}, Wins = 0 }
 	else
@@ -307,6 +315,9 @@ local function sanitize(data)
 		m.Xp = cleanNumber(m.Xp)
 		m.Awakened = if m.Awakened == true then true else nil
 		m.Favorite = if m.Favorite == true then true else nil
+		m.PassiveId = if typeof(m.PassiveId) == "string" and Passives.IsRollable(m.PassiveId) then m.PassiveId else nil
+		m.PassiveLocked = if m.PassiveLocked == true and m.PassiveId ~= nil then true else nil
+		m.ActivePassiveMode = if m.Awakened == true and (m.ActivePassiveMode == "Rolled" or m.ActivePassiveMode == "Secret") then m.ActivePassiveMode else nil
 		syncMemberLearnset(m, false)
 		local def = Characters.Get(m.CharacterId)
 		if typeof(m.Genetics) ~= "table" then

@@ -33,6 +33,7 @@ local DataSvc = ServerScriptService:WaitForChild("Data")
 local PlayerDataService = require(DataSvc:WaitForChild("PlayerDataService"))
 local AccountLevelService = require(DataSvc:WaitForChild("AccountLevelService"))
 local ProgressionService = require(DataSvc:WaitForChild("ProgressionService"))
+local PassiveRerollService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("PassiveRerollService"))
 local Clock = require(DataSvc:WaitForChild("Clock"))
 
 local BattleFolder = ServerScriptService:WaitForChild("Battle")
@@ -647,6 +648,9 @@ local function runRaidLoop(raid)
 					for _, statKey in ipairs(Training.OreOrder) do
 						data.TrainingOres[statKey] = math.min(Training.MaxOrePerType, (data.TrainingOres[statKey] or 0) + rewards.OrePerStat)
 					end
+					if rewards.PassiveTokens and rewards.PassiveTokens > 0 then
+						PassiveRerollService.AddTokens(data, rewards.PassiveTokens)
+					end
 					PlayerDataService.MarkChanged(p)
 					task.spawn(PlayerDataService.SaveNow, p)
 					canCapture = true
@@ -753,6 +757,7 @@ local function launchLobby(lobby)
 		local activeMoves = if colEntry and typeof(colEntry.Active) == "table" and #colEntry.Active > 0 then colEntry.Active else nil
 		local mult = if colEntry then Progression.MemberMultiplier(colEntry) else 1
 
+		local activePid = if colEntry then Characters.MemberPassiveId(colEntry) else nil
 		slotConfigs[i] = {
 			CharacterId = charId,
 			Level = level,
@@ -766,6 +771,8 @@ local function launchLobby(lobby)
 			Training = colEntry and colEntry.Training,
 			Variant = colEntry and colEntry.Variant,
 			Awakened = colEntry and colEntry.Awakened == true,
+			PassiveId = activePid,
+			NoPassive = activePid == nil,
 			Stars = colEntry and colEntry.Stars or 0,
 		}
 		humanBySlot[i] = m.Player

@@ -1868,3 +1868,32 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - Verificação visual ao vivo no Play Mode (frente e costas): 4 caudas da Kyuubi sem barra/emenda + chakra carmesim cobrindo corpo inteiro no Naruto; Reiatsu escura/carmesim nítida no Ichigo; arco do Hagoromo branco-acinzentado bem definido acabando em fumaça + vapor corporal no Luffy.
 - Auditoria geométrica por raycast 3D da **Meia Máscara Hollow `v3`** (`RotYDeg = 180`) sobre `Ichigo.Head_Mesh`: `49` pontos validados, `0` penetrações (`min = +0,021`, `med = +0,042`, `p75 = +0,053`, `max = +0,129 studs`), sem colisão com as pontas do cabelo (`y = -0,67..-0,07`) e sem bico espichado.
 - Place salvo no Roblox Studio na **versão 413** (`TeamCreate`).
+
+
+## Sistema de Roleta de Passivas (Máquina 3D + Portão Leste, Token de Passiva, 4 Raridades Sem Pity e Troca Livre Secreta ↔ Roletada) (03/12/2026)
+
+**Feito**
+- **1. Camada Data & Core (`Passives.luau`, `Characters.luau`, `BattleEngine.luau`, `RaidEngine.luau`, `ProductIds.luau`, `Benefits.luau`, `Retention.luau`, `Raids.luau`, `Net.luau`):**
+  - **`Passives.luau`:** reestruturado em **4 raridades na roleta (18 passivas, sem pity)**: **Comum `55%`** (5), **Raro `30%`** (4), **Épico `12%`** (3) e **Lendário `3%`** (as 6 Lendárias disponíveis para qualquer personagem mantendo travas de classe originais), mais as **3 Passivas Secretas** exclusivas do Despertar. Adicionados `Passives.Roll(rng, excludeId)`, `Passives.ActiveForMember`, `Passives.GemOffers` (`15`/`135` Gemas) e `Passives.Drops`.
+  - **`Characters.luau` + `BattleEngine.luau` + `RaidEngine.luau`:** adicionados `Characters.MemberPassiveId` / `Characters.MemberPassive` e suporte a `NoPassive = true` — todo personagem novo do jogador nasce **sem passiva** (`nil`), enquanto Líderes de Ginásio, Chefes da Torre e Raid Bosses mantêm suas passivas temáticas. Personagens Despertos têm 1 slot ativo e podem alternar livremente entre **Secreta** e **Roletada** (`ActivePassiveMode`).
+  - **`ProductIds.luau` & `Benefits.luau`:** adicionados 3 pacotes Robux (`PassiveTokens5`, `PassiveTokens15`, `PassiveTokens40`).
+  - **`Retention.luau` & `Raids.luau`:** adicionados drops gratuitos de `PassiveTokens` no Login Diário (Dias 3, 6 e 7), Missões Diárias (`+1` ao concluir as 3) e Raids Globais 4×1 (`1/1/2/3` Tokens por 3★–6★).
+- **2. Camada Server (`PassiveRerollService.luau`, `PlayerDataService.luau`, `ProgressionService.luau`, `AwakeningService.luau`, `MonetizationService.luau`, `RetentionService.luau`, `PvPService.luau`, `TowerService.luau`, `RaidService.luau`, `RefugeService.luau`, `DataMain.server.luau`, `Codes.luau`):**
+  - Novo **`src/server/Economy/PassiveRerollService.luau`**: cria e gerencia `PassiveRerollOpen`, `RollPassive` (substituição direta sem pity + anúncio global ao roletar Lendária), `SetPassiveLock` (cadeado por personagem), `SetActivePassiveMode` (`Secret` ↔ `Rolled` para Despertos) e `BuyPassiveTokens` (compra por Gemas).
+  - `PlayerDataService`: persiste e sanitiza `data.PassiveTokens` e por membro `PassiveId`, `PassiveLocked` e `ActivePassiveMode`.
+  - `ProgressionService`, `PvPService` (Ranqueada & Casual), `TowerService` (Treino) e `RaidService` (Aliados) usam `Characters.MemberPassiveId(m)` com `NoPassive = (pid == nil)`.
+  - `TowerService` entrega Tokens na Torre Difícil (`1` diário garantido / `35%` repetições) e Chefes do Infinito (`35%`, `100%` múltiplos de 15); inimigos não-chefes e selvagens do Refúgio usam `NoPassive = true`.
+  - `MonetizationService.ProcessReceipt` entrega pacotes Robux de Tokens (`Benefits.TokenPacks`); códigos Dev repetíveis **`TOKENS`**, **`DEVTOKENS`** e **`PASSIVATOKEN`** (`+50` Tokens).
+- **3. Extensão 3D no Mapa (`Workspace.Map.PassiveRerollShrine`):**
+  - Aberta passagem no limite Leste (`ParedeL_North/South/Top`) atrás da Loja (`X = 143..242, Z = -22..+22`) com terreno esculpido em ar livre (`FillRegion`), avenida de pedra iluminada, **Portão das Passivas** aberto, pátio murado e **Máquina de Passivas 3D** em `(220, 8.35, 0)` com cristal/anéis giratórios, partículas puras e `PassiveRerollPrompt` (`E`) — **0 sobreposições** com `Plot01..Plot10`.
+- **4. Camada Client & Planilhas (`PassiveRerollClient.client.luau`, `CharacterDetailClient.client.luau`, `AwakeningClient.client.luau`, `ShopClient.client.luau`, `RewardsClient.client.luau`, `RaidClient.client.luau`, `update_characters_sheet.py`, `GDD.md`):**
+  - Nova **`StarterGui/PassiveRerollGui`** (`Midnight-Blue Anime`, 100% `UI.Icons`): lista 3D de personagens, saldo de Tokens, compra rápida por Gemas, catálogo completo das 18 passivas/chances, botão de cadeado (`TRAVAR`/`TRAVADA`), alternador `Secreta ↔ Roletada` para Despertos e animação rápida de giro + sons por raridade.
+  - `CharacterDetailClient`: exibe passiva real do membro (`Sem Passiva` se novo), badge de raridade/cadeado e botão **`ALTERNAR PARA PASSIVA ROLETADA / SECRETA`** em personagens Despertos.
+  - `ShopClient`: cartão **`Token de Passiva`** por Gemas na aba `Itens` + 3 pacotes em Robux na aba `Gemas`.
+  - `GDD.md` atualizado com a **Seção 16** oficial e planilhas Excel regeneradas (`update_characters_sheet.py`).
+
+**Testado (Suíte GDD Test 1..26 + Play Mode E2E Servidor & Cliente)**
+- `python scripts/sync_studio.py status`: **`122/122 scripts 100% in sync`**.
+- `python scripts/sync_studio.py test`: **`PASS` (`Test 1..26`, incluindo `PassiveRerollMachine`)**.
+- Validação ao vivo no Play Mode (`Server` + `Client` reais): **`LIVE_SERVER_E2E_PASS`** (personagem nasce sem passiva → giro consome 1 token → cadeado bloqueia giro → destrava e gira sem repetir → código `TOKENS` `+50` → desperta preservando passiva roletada → alterna `Secreta ↔ Roletada` → perfil restaurado) + **`CLIENT_UI_PASS`** (`PassiveRerollWindow` aberta via `PassiveRerollOpen`, `overlaps = 0`, **`0` erros no Console**).
+- Place salvo no Roblox Studio na **versão 416** (`TeamCreate`).

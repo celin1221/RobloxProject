@@ -96,6 +96,7 @@ function AwakeningService.Awaken(player: Player, uid: any)
 		data.Materials[req.Id] = if nextQty > 0 then nextQty else nil
 	end
 	member.Awakened = true
+	member.ActivePassiveMode = "Secret"
 
 	-- Atualiza HP salvo se estava cheio para manter proporcao limpa
 	if member.Hp ~= nil and member.Hp > 0 then

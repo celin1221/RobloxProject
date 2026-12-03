@@ -218,7 +218,7 @@ for _, statKey in ipairs(Genetics.Stats) do
 	}
 end
 
--- Card de Passiva (mostra Passiva ativa + mistério da Passiva Secreta para Epicos ainda nao despertos)
+-- Card de Passiva (mostra Passiva ativa, alternancia Secreta <-> Roletada para Despertos e pista secreta)
 local passiveCard, passiveFace = UI.panel(statsFace, { Name = "PassiveCard", Color = "panelAlt", Corner = 0.18, Shadow = false, ZIndex = 3 })
 local passiveIcon = UI.icon(passiveFace, "sparkle", { Name = "Icon", ZIndex = 4 })
 local passiveTitle = UI.text(passiveFace, "", { Name = "Title", Role = "Small", AlignX = Enum.TextXAlignment.Left, Rich = true, StrokeMult = 0.45, ZIndex = 4 })
@@ -226,6 +226,18 @@ local passiveDesc = UI.text(passiveFace, "", { Name = "Desc", Role = "Small", Co
 local secretRow = UI.frame(passiveFace, { Name = "SecretRow", Visible = false, ZIndex = 4 })
 local secretIcon = UI.icon(secretRow, "lock", { Name = "LockIcon", ZIndex = 5 })
 local secretText = UI.text(secretRow, "", { Name = "SecretText", Role = "Small", AlignX = Enum.TextXAlignment.Left, Rich = true, Wrap = true, StrokeMult = 0.35, ZIndex = 5 })
+local passiveSwitchBtn = UI.button(passiveFace, {
+	Name = "PassiveSwitchBtn",
+	Text = "USAR ROLETADA",
+	Icon = "swap",
+	Layout = "row",
+	Color = "teal",
+	Role = "Small",
+	Corner = 0.28,
+	Visible = false,
+	ZIndex = 6,
+	Sound = false,
+})
 
 local function layout()
 	local W, H = body.AbsoluteSize.X, body.AbsoluteSize.Y
@@ -328,9 +340,11 @@ local function layout()
 
 	local pw, ph = sW - 12, passH - 8
 	local hasSecretRow = secretRow.Visible
+	local hasSwitchBtn = passiveSwitchBtn.Visible
+	local hasBottomRow = hasSecretRow or hasSwitchBtn
 	local pTitleH = math.max(16, math.floor(ph * 0.24))
-	local secH = if hasSecretRow then math.max(24, math.floor(ph * 0.34)) else 0
-	local pDescH = math.max(20, ph - pTitleH - secH - (if hasSecretRow then 6 else 4))
+	local secH = if hasBottomRow then math.max(26, math.floor(ph * 0.34)) else 0
+	local pDescH = math.max(20, ph - pTitleH - secH - (if hasBottomRow then 6 else 4))
 
 	local icoS = math.max(14, math.min(20, pTitleH))
 	passiveIcon.Position = UDim2.fromOffset(6, 4)
@@ -349,6 +363,10 @@ local function layout()
 		secretIcon.Size = UDim2.fromOffset(lS, lS)
 		secretText.Position = UDim2.fromOffset(lS + 5, 0)
 		secretText.Size = UDim2.fromOffset(math.max(40, pw - lS - 5), secH)
+	end
+	if hasSwitchBtn then
+		passiveSwitchBtn.Position = UDim2.fromOffset(6, ph - secH + 2)
+		passiveSwitchBtn.Size = UDim2.fromOffset(pw, math.max(24, secH - 2))
 	end
 
 	local listY = 5 + hdrH + 4
@@ -544,23 +562,33 @@ refresh = function()
 	local awPow = if awakened then " (+10% Desperto)" else ""
 	powerLabel.Text = string.format("Geral: %d  (Base %d)%s", bd.TotalFinal, bd.TotalBase, awPow)
 
-	-- Atualiza Card de Passiva + pista secreta para Epicos nao despertos
-	local passive = Characters.PassiveOf(def.Id, awakened)
+	-- Atualiza Card de Passiva (passiva roletada/secreta real do membro + botao de troca para Despertos)
+	local passive, passSrc = Characters.MemberPassive(m)
 	local hasSecretLocked = (not awakened) and Characters.HasAwakening(def.Id)
+	local canSwitchMode = awakened and Characters.HasAwakening(def.Id) and typeof(m.PassiveId) == "string" and m.PassiveId ~= ""
 	if passive then
-		local tierColHex = if passive.Tier == "Secret" then "#F578FF" elseif passive.Tier == "Unique" then "#FFD154" else "#76C8FF"
-		local tierTag = if passive.Tier == "Secret" then "PASSIVA SECRETA" elseif passive.Tier == "Unique" then "PASSIVA \u{da}NICA" else "PASSIVA"
-		UI.paint(passiveCard, if passive.Tier == "Secret" then "purple" elseif passive.Tier == "Unique" then "panelAlt" else "panelAlt")
-		UI.setIcon(passiveIcon, if passive.Tier == "Secret" or passive.Tier == "Unique" then "star" else "sparkle")
-		passiveTitle.Text = string.format("<font color='%s'>%s</font>  \u{b7}  <b>%s</b>", tierColHex, tierTag, passive.Name)
+		local tierColHex = passive.Hex or (if passSrc == "Secret" then "#F578FF" elseif passive.Rarity == "Lendario" then "#FFD254" else "#A8BEDF")
+		local tierTag = if passSrc == "Secret" then "PASSIVA SECRETA" else ("PASSIVA " .. string.upper(passive.RarityLabel or passive.Rarity or ""))
+		local lockSuffix = if passSrc == "Rolled" and m.PassiveLocked == true then "  <font color='#FFD254'>[TRAVA]</font>" else ""
+		UI.paint(passiveCard, if passSrc == "Secret" then "purple" elseif passive.Rarity == "Lendario" then "lendario" else "panelAlt")
+		UI.setIcon(passiveIcon, if passSrc == "Secret" or passive.Rarity == "Lendario" then "star" else "sparkle")
+		passiveTitle.Text = string.format("<font color='%s'>%s</font>  \u{b7}  <b>%s</b>%s", tierColHex, tierTag, passive.Name, lockSuffix)
 		passiveDesc.Text = passive.Description or ""
 	else
-		passiveTitle.Text = "PASSIVA  \u{b7}  Nenhuma"
-		passiveDesc.Text = ""
+		UI.paint(passiveCard, "panelAlt")
+		UI.setIcon(passiveIcon, "sparkle")
+		passiveTitle.Text = "<font color='#A8BEDF'>PASSIVA</font>  \u{b7}  <b>Nenhuma</b>"
+		passiveDesc.Text = "Rolete uma passiva na M\u{e1}quina de Passivas (Port\u{e3}o Leste) usando Tokens de Passiva."
 	end
 	secretRow.Visible = hasSecretLocked
 	if hasSecretLocked then
 		secretText.Text = "<font color='#F578FF'><b>Passiva Secreta: ???</b></font>  <font color='#C9C4E8'>" .. Awakening.SecretHint .. "</font>"
+	end
+	passiveSwitchBtn.Visible = canSwitchMode
+	if canSwitchMode then
+		local usingSecret = passSrc == "Secret"
+		UI.setText(passiveSwitchBtn, if usingSecret then "ALTERNAR PARA PASSIVA ROLETADA" else "ALTERNAR PARA PASSIVA SECRETA")
+		UI.setDisabled(passiveSwitchBtn, false, if usingSecret then "teal" else "purple")
 	end
 	layout()
 
@@ -586,6 +614,33 @@ end
 
 win.CloseButton.Activated:Connect(function()
 	portrait.Clear()
+end)
+
+passiveSwitchBtn.Activated:Connect(function()
+	if detailBusy or not currentUid or not profile or not profile.Collection then
+		return
+	end
+	local m = profile.Collection[currentUid]
+	if not m or m.Awakened ~= true or not m.PassiveId then
+		return
+	end
+	local _, curSrc = Characters.MemberPassiveId(m)
+	local nextMode = if curSrc == "Secret" then "Rolled" else "Secret"
+	detailBusy = true
+	local rf = Remotes:FindFirstChild("SetActivePassiveMode")
+	if rf and rf:IsA("RemoteFunction") then
+		local callOk, srvOk = pcall(function()
+			return rf:InvokeServer(currentUid, nextMode)
+		end)
+		if callOk and srvOk then
+			m.ActivePassiveMode = nextMode
+			UI.play("click")
+		else
+			UI.play("error")
+		end
+	end
+	detailBusy = false
+	refresh()
 end)
 
 UI.onOpen("CharacterDetail", function(uid)

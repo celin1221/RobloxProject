@@ -108,6 +108,16 @@ local function grant(player: Player, data, reward): { string }
 		data.Gems += reward.Gems
 		table.insert(lines, "+" .. reward.Gems .. " gemas")
 	end
+	if reward.PassiveTokens and reward.PassiveTokens > 0 then
+		local addTok = math.floor(reward.PassiveTokens)
+		local capTok = if data.DevInfinite == true then 99999 else 9999
+		local haveTok = math.max(0, math.floor(tonumber(data.PassiveTokens) or 0))
+		local giveTok = math.min(addTok, math.max(0, capTok - haveTok))
+		if giveTok > 0 then
+			data.PassiveTokens = haveTok + giveTok
+			table.insert(lines, "+" .. giveTok .. " Token" .. (if giveTok > 1 then "s" else "") .. " de Passiva")
+		end
+	end
 	if typeof(reward.Materials) == "table" then
 		data.Materials = Awakening.SanitizeMaterials(data.Materials)
 		for matId, n in pairs(reward.Materials) do

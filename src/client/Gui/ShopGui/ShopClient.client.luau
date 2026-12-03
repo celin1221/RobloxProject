@@ -18,6 +18,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Items = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("Items"))
 local Base = require(ReplicatedStorage.Data:WaitForChild("Base"))
 local Benefits = require(ReplicatedStorage.Data:WaitForChild("Benefits"))
+local Passives = require(ReplicatedStorage.Data:WaitForChild("Passives"))
 local ProductIds = require(ReplicatedStorage.Data:WaitForChild("ProductIds"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local T = UI.Theme
@@ -131,7 +132,7 @@ local function refreshBenefits()
 	end
 end
 
--- Pacotes de gemas (Developer Products). O maior vem primeiro e maior (destaque).
+-- Pacotes de gemas e Tokens de Passiva (Developer Products em Robux).
 local function refreshPacks()
 	UI.clear(packList)
 	local ids = Benefits.SortedPacks()
@@ -145,6 +146,29 @@ local function refreshPacks()
 		end
 		UI.icon(face, "gem", { Name = "Icon", Size = UDim2.fromScale(0.3 + i * 0.05, 0.3 + i * 0.03), Position = UDim2.fromScale(0.5, 0.32), AnchorPoint = Vector2.new(0.5, 0.5) })
 		UI.text(face, pack.Name, { Name = "Name", Size = UDim2.fromScale(0.9, 0.15), Position = UDim2.fromScale(0.05, 0.5), Role = "Heading", Color = "gems" })
+		priceButton(face, { Name = "Robux", Text = pack.Robux .. " R$", Size = UDim2.fromScale(0.8, 0.27), Position = UDim2.fromScale(0.1, 0.68), Role = "Body",
+			OnClick = function()
+				local productId = ProductIds.DevProducts[id] or 0
+				if productId == 0 then
+					show(false, "Este pacote ainda n\u{e3}o foi criado no painel do Roblox.")
+					return
+				end
+				UI.play("click")
+				MarketplaceService:PromptProductPurchase(player, productId)
+			end,
+		})
+	end
+	local tokenIds = Benefits.SortedTokenPacks()
+	for i, id in ipairs(tokenIds) do
+		local pack = Benefits.TokenPacks[id]
+		local best = i == #tokenIds
+		local card, face = UI.panel(packList, { Name = "TokenPack_" .. id, Color = if best then "purple" else "panelAlt", Corner = T.Corner.Card, Shadow = false, StrokeColor = T.Palette.gems, StrokeMult = 0.9, LayoutOrder = 10 + i })
+		if best then
+			UI.shine(card)
+			UI.chip(face, "MAIS TOKENS", "gold", { Name = "Best", Size = UDim2.fromScale(0.7, 0.11), Position = UDim2.fromScale(0.5, 0.03), AnchorPoint = Vector2.new(0.5, 0) })
+		end
+		UI.icon(face, "sparkle", { Name = "Icon", Size = UDim2.fromScale(0.3 + i * 0.04, 0.3 + i * 0.03), Position = UDim2.fromScale(0.5, 0.32), AnchorPoint = Vector2.new(0.5, 0.5) })
+		UI.text(face, pack.Name, { Name = "Name", Size = UDim2.fromScale(0.92, 0.15), Position = UDim2.fromScale(0.04, 0.5), Role = "Body", Color = "gold" })
 		priceButton(face, { Name = "Robux", Text = pack.Robux .. " R$", Size = UDim2.fromScale(0.8, 0.27), Position = UDim2.fromScale(0.1, 0.68), Role = "Body",
 			OnClick = function()
 				local productId = ProductIds.DevProducts[id] or 0
@@ -173,6 +197,27 @@ local function refreshItems()
 			show(ok, text, "purchase")
 		end,
 	})
+	-- Cartao de Token de Passiva (compra direta por Gemas: 1x = 15 Gemas / 10x = 135 Gemas)
+	local tokCard, tface = UI.panel(list, { Name = "Row_PassiveToken", Color = "purple", Corner = T.Corner.Card, Shadow = false, StrokeColor = Color3.fromRGB(255, 200, 60), StrokeMult = 1.1, LayoutOrder = 0 })
+	UI.shine(tokCard)
+	UI.icon(tface, "sparkle", { Name = "Icon", Size = UDim2.fromScale(0.36, 0.2), Position = UDim2.fromScale(0.5, 0.03), AnchorPoint = Vector2.new(0.5, 0) })
+	UI.text(tface, "Tem " .. UI.fmt(profile.PassiveTokens or 0), { Name = "Owned", Size = UDim2.fromScale(0.38, 0.08), Position = UDim2.fromScale(0.95, 0.03), AnchorPoint = Vector2.new(1, 0), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Right })
+	UI.text(tface, "Token de Passiva", { Name = "Name", Size = UDim2.fromScale(0.9, 0.09), Position = UDim2.fromScale(0.05, 0.24), Role = "Small", Color = "gold" })
+	UI.text(tface, "Roleta passivas no Port\u{e3}o Leste", { Name = "Desc", Size = UDim2.fromScale(0.9, 0.09), Position = UDim2.fromScale(0.05, 0.34), Role = "Small", Color = "inkSoft", StrokeMult = 0.4 })
+	for k, offer in ipairs(Passives.SortedGemOffers()) do
+		priceButton(tface, {
+			Name = "Buy_" .. offer.Id,
+			Icon = "gem",
+			Text = (if offer.Tokens > 1 then ("x" .. offer.Tokens .. " ") else "") .. UI.fmt(offer.Gems),
+			Size = UDim2.fromScale(0.86, 0.2),
+			Position = UDim2.fromScale(0.07, 0.5 + (k - 1) * 0.245),
+			Color = if k == 1 then "purple" else "gold",
+			OnClick = function()
+				local ok, text = Remotes.BuyPassiveTokens:InvokeServer(offer.Id)
+				show(ok, text, "purchase")
+			end,
+		})
+	end
 	for _, id in ipairs(Items.Sorted()) do
 		local item = Items.Get(id)
 		if not item.Price then

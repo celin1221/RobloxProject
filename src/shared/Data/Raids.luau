@@ -59,6 +59,7 @@ Raids.Tiers = {
 			AccountXp = 60,
 			CharXp = 180,
 			OrePerStat = 4,
+			PassiveTokens = 1,
 		},
 		Capture = {
 			SuperiorOnly = false,
@@ -88,6 +89,7 @@ Raids.Tiers = {
 			AccountXp = 110,
 			CharXp = 340,
 			OrePerStat = 8,
+			PassiveTokens = 1,
 		},
 		Capture = {
 			SuperiorOnly = false,
@@ -117,6 +119,7 @@ Raids.Tiers = {
 			AccountXp = 180,
 			CharXp = 550,
 			OrePerStat = 14,
+			PassiveTokens = 2,
 		},
 		Capture = {
 			SuperiorOnly = true,
@@ -146,6 +149,7 @@ Raids.Tiers = {
 			AccountXp = 300,
 			CharXp = 900,
 			OrePerStat = 24,
+			PassiveTokens = 3,
 		},
 		Capture = {
 			SuperiorOnly = true,
@@ -303,6 +307,7 @@ function Raids.ComputeRewards(stars: number, isMvp: boolean)
 		AccountXp = math.floor(r.AccountXp * mult + 0.5),
 		CharXp = math.floor(r.CharXp * mult + 0.5),
 		OrePerStat = r.OrePerStat,
+		PassiveTokens = r.PassiveTokens or 1,
 		IsMvp = isMvp,
 	}
 end

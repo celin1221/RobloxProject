@@ -18,6 +18,8 @@ local TrainingService = require(ServerScriptService.Economy:WaitForChild("Traini
 TrainingService.Init()
 local AwakeningService = require(ServerScriptService.Economy:WaitForChild("AwakeningService"))
 AwakeningService.Init()
+local PassiveRerollService = require(ServerScriptService.Economy:WaitForChild("PassiveRerollService"))
+PassiveRerollService.Init()
 local MonetizationService = require(ServerScriptService.Economy:WaitForChild("MonetizationService"))
 MonetizationService.OnBenefitsChanged(BaseService.RefreshLook)
 MonetizationService.Init()
@@ -179,6 +181,19 @@ if RunService:IsStudio() then
 			return data.Materials
 		elseif action == "awaken" then
 			return AwakeningService.Awaken(player, ...)
+		elseif action == "addtokens" then
+			local data = PlayerDataService.Get(player)
+			local given = PassiveRerollService.AddTokens(data, tonumber((...)) or 10)
+			PlayerDataService.MarkChanged(player)
+			return given, data and data.PassiveTokens or 0
+		elseif action == "rollpassive" then
+			return PassiveRerollService.Roll(player, ...)
+		elseif action == "lockpassive" then
+			return PassiveRerollService.SetLock(player, ...)
+		elseif action == "passivemode" then
+			return PassiveRerollService.SetActiveMode(player, ...)
+		elseif action == "buytokens" then
+			return PassiveRerollService.BuyWithGems(player, ...)
 		elseif action == "raid" then
 			return RaidService.Dev(player, ...)
 		elseif action == "pvp" then

@@ -1272,7 +1272,64 @@ assert(codesMod.DESPERTOS50 and codesMod.DESPERTOS50.Level == 50 and codesMod.DE
 assert(sss.Data.RetentionService.Source:find("reward.Awakened == true", 1, true),
     "RetentionService must apply Awakened = true when redeeming Awakened codes")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 26: Passive Reroll Machine (4 rarities 55/30/12/3, no pity, chars start blank, Secret<->Rolled toggle, 3D Gate & Shrine, Shop/Drops)
+local rateSum = 0
+for _, rInfo in ipairs(Passives.RollRates) do
+    rateSum += rInfo.Weight
+end
+assert(math.abs(rateSum - 1.0) < 0.0001, "Expected Passives.RollRates to sum to 1.0, got " .. tostring(rateSum))
+assert(#Passives.RollableList() == 18, "Expected 18 rollable passives (5 Comum + 4 Raro + 3 Epico + 6 Lendario), got " .. tostring(#Passives.RollableList()))
+assert(#Passives.ListByRarity("Lendario") == 6, "Expected 6 Legendary passives in reroll pool")
+assert(Passives.RollPity == nil, "Passive Reroll Machine must have no pity configured")
+
+-- Brand-new player character starts WITHOUT passive; Awakening gives Secret & allows toggle with Rolled
+local blankMember = { CharacterId = "Luffy", Level = 10, Awakened = false }
+assert(Characters.MemberPassiveId(blankMember) == nil, "New player character must start without a passive")
+local rolledMember = { CharacterId = "Itadori", Level = 30, PassiveId = "InfinitoAbsoluto" }
+local rPid, rSrc = Characters.MemberPassiveId(rolledMember)
+assert(rPid == "InfinitoAbsoluto" and rSrc == "Rolled", "Expected any character to equip a rolled Legendary passive")
+local awBoth = { CharacterId = "Luffy", Level = 50, Awakened = true, PassiveId = "TremorDosMares", ActivePassiveMode = "Secret" }
+local aPid1, aSrc1 = Characters.MemberPassiveId(awBoth)
+assert(aPid1 == "VontadeDeD" and aSrc1 == "Secret", "Expected Awakened member in Secret mode to use SecretPassive")
+awBoth.ActivePassiveMode = "Rolled"
+local aPid2, aSrc2 = Characters.MemberPassiveId(awBoth)
+assert(aPid2 == "TremorDosMares" and aSrc2 == "Rolled", "Expected Awakened member switched to Rolled mode to use rolled passive")
+
+-- Pure RNG roll respects excludeId
+local rollRng = Random.new(4242)
+for _ = 1, 30 do
+    local pRoll, pRar = Passives.Roll(rollRng, "OlhoDeAguia")
+    assert(pRoll and pRoll.Rollable == true and pRoll.Id ~= "OlhoDeAguia", "Passives.Roll must return rollable passive != excludeId")
+    assert(pRar == pRoll.Rarity, "Passives.Roll rarity mismatch")
+end
+
+-- BattleEngine respects NoPassive = true (starts blank) and explicit rolled Legendary PassiveId on any character
+local bNoPass = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Zoro", Level = 30, NoPassive = true, Moves = { "CorteBasico" } } } },
+    Enemy = { Team = { { CharacterId = "Itadori", Level = 30, PassiveId = "InfinitoAbsoluto", Moves = { "SocoDireto" } } }, AI = "Facil" },
+    Mode = "PvP", EnemyHuman = true, Seed = 26,
+})
+assert(bNoPass:Active("Player").PassiveId == nil, "Expected NoPassive=true battler to have nil PassiveId")
+assert(bNoPass:Active("Enemy").PassiveId == "InfinitoAbsoluto", "Expected rolled Legendary passive active on Itadori")
+
+-- 3D Passive Gate & Machine in Map (zero Plot overlap!) + ScreenGui + Server service + Shop/Codes
+local pShrine = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("PassiveRerollShrine")
+assert(pShrine and pShrine:FindFirstChild("PassiveRerollPrompt", true), "Missing Workspace.Map.PassiveRerollShrine with PassiveRerollPrompt")
+local pCF, pSz = pShrine:GetBoundingBox()
+local pMin26, pMax26 = pCF.Position - pSz * 0.5, pCF.Position + pSz * 0.5
+for _, pl in ipairs(plotsFolder:GetChildren()) do
+    local plcf, plsz = pl:GetBoundingBox()
+    local plMin, plMax = plcf.Position - plsz * 0.5, plcf.Position + plsz * 0.5
+    local ov = (pMin26.X <= plMax.X and pMax26.X >= plMin.X) and (pMin26.Z <= plMax.Z and pMax26.Z >= plMin.Z)
+    assert(not ov, "PassiveRerollShrine must NOT overlap " .. pl.Name)
+end
+assert(sg:FindFirstChild("PassiveRerollGui") and sg.PassiveRerollGui:IsA("ScreenGui") and sg.PassiveRerollGui:FindFirstChild("PassiveRerollClient"),
+    "Missing StarterGui.PassiveRerollGui ScreenGui / PassiveRerollClient")
+assert(sss.Economy:FindFirstChild("PassiveRerollService"), "Missing ServerScriptService.Economy.PassiveRerollService")
+assert(Passives.GemOffers.Token1 and Passives.GemOffers.Token1.Gems == 15 and Benefits.TokenPacks.PassiveTokens5, "Missing Passive Token Gem/Robux shop offers")
+assert(codesMod.TOKENS and codesMod.TOKENS.PassiveTokens == 50, "Missing TOKENS dev code")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

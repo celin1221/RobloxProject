@@ -113,7 +113,14 @@ local function newAllySlot(slotIndex: number, cfg)
 	end
 
 	local awakened = cfg.Awakened == true
-	local passiveId = if typeof(cfg.PassiveId) == "string" then cfg.PassiveId else Characters.PassiveIdOf(cfg.CharacterId, awakened)
+	local passiveId: string?
+	if cfg.NoPassive == true then
+		passiveId = nil
+	elseif typeof(cfg.PassiveId) == "string" then
+		passiveId = cfg.PassiveId
+	else
+		passiveId = Characters.PassiveIdOf(cfg.CharacterId, awakened)
+	end
 	local isNpc = cfg.IsNpc == true
 
 	return {

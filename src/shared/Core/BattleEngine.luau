@@ -106,7 +106,14 @@ local function newBattler(characterId: string, level: number, moveIds: { string 
 		moves[i] = { Id = moveId, Pp = if typeof(pp) == "number" then math.clamp(pp, 0, move.PP) else move.PP, MaxPp = move.PP }
 	end
 	local awakened = extra.Awakened == true
-	local passiveId = if typeof(extra.PassiveId) == "string" then extra.PassiveId else Characters.PassiveIdOf(characterId, awakened)
+	local passiveId: string?
+	if extra.NoPassive == true then
+		passiveId = nil
+	elseif typeof(extra.PassiveId) == "string" then
+		passiveId = extra.PassiveId
+	else
+		passiveId = Characters.PassiveIdOf(characterId, awakened)
+	end
 	return {
 		Id = characterId,
 		Name = def.Name,

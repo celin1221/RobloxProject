@@ -51,15 +51,15 @@ function Retention.SeasonEnd(t: number): number
 	return daysFromCivil(y, m, 1) * 86400
 end
 
--- Login diario: 7 dias, reinicia se pular um (inclui Selos para Captura e Raids)
+-- Login diario: 7 dias, reinicia se pular um (inclui Selos para Captura/Raids e Tokens de Passiva)
 Retention.Login = {
 	{ Gold = 300 },
 	{ Gold = 600, Items = { SeloContrato = 1 } },
-	{ Gold = 900 },
+	{ Gold = 900, PassiveTokens = 1 },
 	{ Gold = 1200, Items = { SeloContrato = 1 } },
 	{ Gold = 1800, Items = { SeloSuperior = 1 } },
-	{ Gold = 2500, Items = { SeloContrato = 2 } },
-	{ Tickets = { Premium = 1 }, Items = { SeloSuperior = 1 } },
+	{ Gold = 2500, Items = { SeloContrato = 2 }, PassiveTokens = 1 },
+	{ Tickets = { Premium = 1 }, Items = { SeloSuperior = 1 }, PassiveTokens = 2 },
 }
 
 -- Baus por tempo online no dia (cada um 1 vez por dia)
@@ -74,7 +74,7 @@ Retention.Chests = {
 Retention.Daily = {
 	Count = 3,
 	Reward = { Gold = 600, Xp = 120 }, -- cada missao; Xp para cada personagem do time
-	AllReward = { Gems = 10 }, -- completar as 3
+	AllReward = { Gems = 10, PassiveTokens = 1 }, -- completar as 3
 	Pool = {
 		Win3 = { Text = "Vencer %d batalhas", Goal = 3, Event = "Win" },
 		Tower3 = { Text = "Vencer %d batalhas na torre", Goal = 3, Event = "TowerWin" },

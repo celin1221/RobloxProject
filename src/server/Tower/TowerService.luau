@@ -24,6 +24,7 @@ local AccountLevel = require(Data:WaitForChild("AccountLevel"))
 local Benefits = require(Data.Benefits)
 local Genetics = require(Data:WaitForChild("Genetics"))
 local Awakening = require(Data:WaitForChild("Awakening"))
+local Passives = require(Data:WaitForChild("Passives"))
 
 local BattleService = require(ServerScriptService:WaitForChild("Battle"):WaitForChild("BattleService"))
 local Config = require(ServerScriptService.Battle:WaitForChild("BattleConfig"))
@@ -32,6 +33,7 @@ local AccountLevelService = require(ServerScriptService.Data:WaitForChild("Accou
 local ProgressionService = require(ServerScriptService.Data:WaitForChild("ProgressionService"))
 local RetentionService = require(ServerScriptService.Data:WaitForChild("RetentionService"))
 local AwakeningService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("AwakeningService"))
+local PassiveRerollService = require(ServerScriptService.Economy:WaitForChild("PassiveRerollService"))
 local Clock = require(ServerScriptService.Data:WaitForChild("Clock"))
 local Retention = require(Data:WaitForChild("Retention"))
 
@@ -265,13 +267,15 @@ local function enemyTeamFor(run)
 	if run.Mode == "Infinito" then
 		local floor = run.Floor
 		local level = Tower.FloorLevel(floor)
+		local isBoss = Tower.IsBossFloor(floor)
 		return npcTeam(mode.TeamSize, function()
 			return level
-		end, { StatMultiplier = Tower.FloorStatMultiplier(floor) }, "Infinito")
+		end, { StatMultiplier = Tower.FloorStatMultiplier(floor), NoPassive = not isBoss }, "Infinito")
 	end
+	local isFinalBoss = (run.Index + 1) >= (mode.Battles or 1)
 	return npcTeam(mode.TeamSize, function()
 		return rng:NextInteger(mode.MinLevel, mode.MaxLevel)
-	end, nil, run.Mode)
+	end, { NoPassive = not isFinalBoss }, run.Mode)
 end
 
 local CLASS_LIST = { "Espadachim", "Lutador", "Mago", "Atirador" }
@@ -313,6 +317,7 @@ local function practiceTeamFor(player: Player, levelMode: string): ({ any }?, st
 		if m then
 			local lvl = if levelMode == "Equal50" then (Config.PvPLevel or 50) else m.Level
 			levelSum += lvl
+			local activePid = Characters.MemberPassiveId(m)
 			table.insert(team, {
 				CharacterId = m.CharacterId,
 				Level = lvl,
@@ -322,6 +327,8 @@ local function practiceTeamFor(player: Player, levelMode: string): ({ any }?, st
 				Genetics = m.Genetics,
 				Training = m.Training,
 				Awakened = m.Awakened == true,
+				PassiveId = activePid,
+				NoPassive = activePid == nil,
 			})
 		end
 	end
@@ -390,6 +397,21 @@ local function completeMode(player: Player, run, lines)
 			grantMaterial(data, "NucleoDespertar", 1, lines)
 		elseif dropCfg.CoreChance and dropCfg.CoreChance > 0 and rng:NextNumber() < dropCfg.CoreChance then
 			grantMaterial(data, "NucleoDespertar", 1, lines)
+		end
+	end
+	-- Drops de Token de Passiva na Torre Dificil
+	if run.Mode == "Dificil" then
+		local giveTok = 0
+		if firstHardToday and (Passives.Drops.TowerHardDaily or 0) > 0 then
+			giveTok = Passives.Drops.TowerHardDaily
+		elseif rng:NextNumber() < (Passives.Drops.TowerHardRepeatChance or 0.35) then
+			giveTok = 1
+		end
+		if giveTok > 0 then
+			local added = PassiveRerollService.AddTokens(data, giveTok)
+			if added > 0 then
+				table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
+			end
 		end
 	end
 	local nextMode = Tower.NextMode(run.Mode)
@@ -540,6 +562,14 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			local coreChance = if floor % 15 == 0 then 1.0 else math.min(infDrop.BossCoreMax or 0.90, (infDrop.BossCoreBase or 0.35) + (bossNum - 1) * (infDrop.BossCoreStep or 0.25))
 			if rng:NextNumber() < coreChance then
 				grantMaterial(data, "NucleoDespertar", 1, lines)
+			end
+			-- Token de Passiva em Chefes do Infinito (garantido a cada 15 andares, 35% nos demais chefes)
+			local tokChance = if floor % 15 == 0 then 1.0 else (Passives.Drops.TowerInfiniteBossChance or 0.35)
+			if rng:NextNumber() < tokChance then
+				local added = PassiveRerollService.AddTokens(data, 1)
+				if added > 0 then
+					table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
+				end
 			end
 		elseif rng:NextNumber() < (infDrop.FloorEssenceChance or 0.25) then
 			grantMaterial(data, leadEss, 1, lines)

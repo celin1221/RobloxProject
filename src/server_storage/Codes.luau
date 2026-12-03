@@ -300,6 +300,20 @@ return {
 		Repeatable = true,
 	},
 
+	-- Codigos de Dev para Tokens da Maquina de Passivas
+	TOKENS = {
+		PassiveTokens = 50,
+		Repeatable = true,
+	},
+	DEVTOKENS = {
+		PassiveTokens = 50,
+		Repeatable = true,
+	},
+	PASSIVATOKEN = {
+		PassiveTokens = 50,
+		Repeatable = true,
+	},
+
 	-- Codigo de Dev para receber todos os personagens principais de uma vez
 	DEVALL = {
 		Characters = {

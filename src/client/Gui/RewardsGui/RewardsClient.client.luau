@@ -46,6 +46,9 @@ local function rewardText(r): string
 	if r.Gems then
 		table.insert(parts, r.Gems .. " gemas")
 	end
+	if r.PassiveTokens and r.PassiveTokens > 0 then
+		table.insert(parts, r.PassiveTokens .. " Token" .. (if r.PassiveTokens > 1 then "s" else "") .. " Passiva")
+	end
 	local ids = {}
 	for id in pairs(r.Items or {}) do
 		table.insert(ids, id)
@@ -168,7 +171,7 @@ local function renderLogin()
 		end
 		UI.text(face, "DIA " .. i, { Name = "Day", Size = UDim2.fromScale(0.9, 0.16), Position = UDim2.fromScale(0.05, 0.04), Role = "Small" })
 		UI.icon(face, rewardIcon(r), { Name = "Icon", Size = UDim2.fromScale(0.75, 0.32), Position = UDim2.fromScale(0.5, 0.24), AnchorPoint = Vector2.new(0.5, 0) })
-		local tallReward = r.Tickets ~= nil or r.Items ~= nil
+		local tallReward = r.Tickets ~= nil or r.Items ~= nil or r.PassiveTokens ~= nil
 		UI.text(face, rewardText(r), { Name = "Reward", Size = UDim2.fromScale(0.92, if tallReward then 0.30 else 0.20), Position = UDim2.fromScale(0.04, if tallReward then 0.54 else 0.58), Role = "Small", Color = if r.Tickets then "gems" else "gold" })
 		if done then
 			UI.icon(face, "tick", { Name = "Done", Size = UDim2.fromScale(0.5, if tallReward then 0.13 else 0.18), Position = UDim2.fromScale(0.5, if tallReward then 0.85 else 0.80), AnchorPoint = Vector2.new(0.5, 0) })

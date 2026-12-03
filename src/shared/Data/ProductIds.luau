@@ -18,6 +18,9 @@
 	  Gems500           "500 Gemas"            49 Robux
 	  Gems1500          "1.500 Gemas"         129 Robux
 	  Gems5000          "5.000 Gemas"         399 Robux
+	  PassiveTokens5    "5 Tokens Passiva"     49 Robux
+	  PassiveTokens15   "15 Tokens Passiva"   129 Robux
+	  PassiveTokens40   "40 Tokens Passiva"   299 Robux
 ]]
 
 return {
@@ -36,5 +39,8 @@ return {
 		Gems500 = 0,
 		Gems1500 = 0,
 		Gems5000 = 0,
+		PassiveTokens5 = 0,
+		PassiveTokens15 = 0,
+		PassiveTokens40 = 0,
 	},
 }

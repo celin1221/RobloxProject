@@ -26,6 +26,12 @@ Benefits.GemPacks = {
 	Gems5000 = { Name = "5.000 Gemas", Gems = 5000, Robux = 399, Order = 3 },
 }
 
+Benefits.TokenPacks = {
+	PassiveTokens5 = { Name = "5 Tokens de Passiva", Tokens = 5, Robux = 49, Order = 1 },
+	PassiveTokens15 = { Name = "15 Tokens de Passiva", Tokens = 15, Robux = 129, Order = 2 },
+	PassiveTokens40 = { Name = "40 Tokens de Passiva", Tokens = 40, Robux = 299, Order = 3 },
+}
+
 Benefits.BagBonus = 20
 Benefits.CollectionBase = 100 -- vagas de personagens (GDD nao define; registrado em PROGRESSO.md)
 Benefits.CollectionBonus = 50
@@ -56,6 +62,17 @@ function Benefits.SortedPacks(): { string }
 	end
 	table.sort(ids, function(a, b)
 		return Benefits.GemPacks[a].Order < Benefits.GemPacks[b].Order
+	end)
+	return ids
+end
+
+function Benefits.SortedTokenPacks(): { string }
+	local ids = {}
+	for id in pairs(Benefits.TokenPacks) do
+		table.insert(ids, id)
+	end
+	table.sort(ids, function(a, b)
+		return Benefits.TokenPacks[a].Order < Benefits.TokenPacks[b].Order
 	end)
 	return ids
 end

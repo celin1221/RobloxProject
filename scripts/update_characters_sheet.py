@@ -839,9 +839,17 @@ def parse_moves() -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
     return moves, class_defaults
 
 
+PASSIVE_RARITY_DISPLAY = {
+    "Comum": "Comum (55%)",
+    "Raro": "Raro (30%)",
+    "Epico": "Épico (12%)",
+    "Lendario": "Lendário (3%)",
+    "Secreta": "Secreta (Despertar)",
+}
+PASSIVE_RARITY_ORDER = {"Comum": 1, "Raro": 2, "Epico": 3, "Lendario": 4, "Secreta": 5}
 PASSIVE_TIER_DISPLAY = {
-    "Generic": "Comum (Genérica)",
-    "Unique": "Única (Lendário)",
+    "Generic": "Roleta (Comum/Raro/Épico)",
+    "Unique": "Roleta (Lendário 3%)",
     "Secret": "Secreta (Despertar)",
 }
 PASSIVE_TIER_ORDER = {"Generic": 1, "Unique": 2, "Secret": 3}
@@ -857,13 +865,17 @@ def parse_passives() -> dict[str, dict[str, Any]]:
         top = strip_named_block(body, "Effect")
         name_m = re.search(r'Name\s*=\s*"([^"]+)"', top)
         tier_m = re.search(r'Tier\s*=\s*"([^"]+)"', top)
+        rar_m = re.search(r'Rarity\s*=\s*"([^"]+)"', top)
         owner_m = re.search(r'Owner\s*=\s*"([^"]+)"', top)
         short_m = re.search(r'Short\s*=\s*"([^"]+)"', top)
         desc_m = re.search(r'Description\s*=\s*"([^"]+)"', top)
+        tier = tier_m.group(1) if tier_m else "Generic"
+        rarity = rar_m.group(1) if rar_m else ("Secreta" if tier == "Secret" else ("Lendario" if tier == "Unique" else "Comum"))
         out[pid] = {
             "Id": pid,
             "Name": decode_luau_str(name_m.group(1)) if name_m else pid,
-            "Tier": tier_m.group(1) if tier_m else "Generic",
+            "Tier": tier,
+            "Rarity": rarity,
             "Owner": owner_m.group(1) if owner_m else "",
             "Short": decode_luau_str(short_m.group(1)) if short_m else "",
             "Description": decode_luau_str(desc_m.group(1)) if desc_m else "",
@@ -1545,19 +1557,19 @@ def build_workbook(
 
     sorted_passives = sorted(
         passives.values(),
-        key=lambda p: (PASSIVE_TIER_ORDER.get(p["Tier"], 99), p["Name"].lower()),
+        key=lambda p: (PASSIVE_RARITY_ORDER.get(p.get("Rarity", "Comum"), 99), p["Name"].lower()),
     )
 
     ps_headers = [
         "ID",
         "Nome (In-Game)",
         "Ref. Anime / Original",
-        "Categoria",
+        "Raridade / Chance",
         "Resumo do Efeito",
         "Descrição Completa em Batalha",
-        "Qtd. Usuários",
-        "Personagens que Usam",
-        "Como Obter / Receita de Despertar",
+        "Qtd. NPCs Temáticos",
+        "NPCs/Chefes Temáticos (Jogadores Roletam Qualquer Uma)",
+        "Como Obter (Máquina de Passivas / Despertar)",
     ]
     ws_ps.append(ps_headers)
     ws_ps.row_dimensions[1].height = 26
@@ -1576,15 +1588,14 @@ def build_workbook(
 
     for r_idx, p in enumerate(sorted_passives, start=2):
         users = users_by_passive.get(p["Id"], [])
+        rar = p.get("Rarity", "Comum")
         if p["Tier"] == "Secret":
             rec = awakening_recipes.get(p["Owner"])
             how = f"Altar Secreto (Passagem nos Montes): {rec['Summary']}" if rec else "Altar Secreto do Despertar (Nv. 35+)"
-        elif p["Tier"] == "Unique":
-            how = "Inata do Lendário / Secreto"
         else:
-            how = "Inata (Pool Genérico)"
-        users_str = ", ".join(users) if users else "Disponível no Pool p/ futuros personagens"
-        tier_label = PASSIVE_TIER_DISPLAY.get(p["Tier"], p["Tier"])
+            how = f"Máquina de Passivas (Portão Leste · 1 Token · {PASSIVE_RARITY_DISPLAY.get(rar, rar)}, sem pity)"
+        users_str = ", ".join(users) if users else "Qualquer personagem via Máquina de Passivas"
+        tier_label = PASSIVE_RARITY_DISPLAY.get(rar, PASSIVE_TIER_DISPLAY.get(p["Tier"], p["Tier"]))
         p_ref = PASSIVE_ANIME_REF.get(p["Id"], "-")
         ws_ps.append(
             [

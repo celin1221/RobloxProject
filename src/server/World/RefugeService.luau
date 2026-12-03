@@ -672,6 +672,7 @@ startWild = function(player: Player, entryId)
 			Genetics = entry.Genetics,
 			Training = Genetics.ZeroTable(),
 			StatMultipliers = Genetics.MultipliersFor(entry.Genetics, nil),
+			NoPassive = true,
 		} },
 		EnemyAI = Encounters.AI,
 		Mode = "Wild",
