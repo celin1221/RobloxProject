@@ -107,15 +107,17 @@ local function refreshBenefits()
 		if owned then
 			UI.chip(face, "ATIVO", "green", { Name = "Owned", Icon = "tick", Size = UDim2.fromScale(0.3, 0.6), Position = UDim2.fromScale(0.97, 0.5), AnchorPoint = Vector2.new(1, 0.5), Role = "Body" })
 		else
-			priceButton(face, { Name = "Robux", Text = def.Robux .. " R$", Size = UDim2.fromScale(0.2, 0.68), Position = UDim2.fromScale(0.56, 0.5), AnchorPoint = Vector2.new(0, 0.5),
+			local passId = ProductIds.GamePasses[id] or 0
+			local hasPass = passId > 0
+			priceButton(face, { Name = "Robux", Text = if hasPass then (def.Robux .. " R$") else "EM BREVE", Color = if hasPass then "green" else "grey", Size = UDim2.fromScale(0.2, 0.68), Position = UDim2.fromScale(0.56, 0.5), AnchorPoint = Vector2.new(0, 0.5),
 				OnClick = function()
-					local passId = ProductIds.GamePasses[id] or 0
-					if passId == 0 then
-						show(false, "Este passe ainda n\u{e3}o foi criado no painel do Roblox.")
+					local curId = ProductIds.GamePasses[id] or 0
+					if curId == 0 then
+						show(false, "Dispon\u{ed}vel no lan\u{e7}amento oficial! Compras em Gemas e Gold j\u{e1} funcionam.")
 						return
 					end
 					UI.play("click")
-					MarketplaceService:PromptGamePassPurchase(player, passId)
+					MarketplaceService:PromptGamePassPurchase(player, curId)
 				end,
 			})
 			priceButton(face, { Name = "Gems", Icon = if def.Gems then "gem" else nil, Text = if def.Gems then UI.fmt(def.Gems) else "S\u{f3} Robux", Color = if def.Gems then "purple" else "grey", Size = UDim2.fromScale(0.2, 0.68), Position = UDim2.fromScale(0.78, 0.5), AnchorPoint = Vector2.new(0, 0.5),
@@ -146,15 +148,17 @@ local function refreshPacks()
 		end
 		UI.icon(face, "gem", { Name = "Icon", Size = UDim2.fromScale(0.3 + i * 0.05, 0.3 + i * 0.03), Position = UDim2.fromScale(0.5, 0.32), AnchorPoint = Vector2.new(0.5, 0.5) })
 		UI.text(face, pack.Name, { Name = "Name", Size = UDim2.fromScale(0.9, 0.15), Position = UDim2.fromScale(0.05, 0.5), Role = "Heading", Color = "gems" })
-		priceButton(face, { Name = "Robux", Text = pack.Robux .. " R$", Size = UDim2.fromScale(0.8, 0.27), Position = UDim2.fromScale(0.1, 0.68), Role = "Body",
+		local prodId = ProductIds.DevProducts[id] or 0
+		local hasProd = prodId > 0
+		priceButton(face, { Name = "Robux", Text = if hasProd then (pack.Robux .. " R$") else "EM BREVE", Color = if hasProd then "green" else "grey", Size = UDim2.fromScale(0.8, 0.27), Position = UDim2.fromScale(0.1, 0.68), Role = "Body",
 			OnClick = function()
-				local productId = ProductIds.DevProducts[id] or 0
-				if productId == 0 then
-					show(false, "Este pacote ainda n\u{e3}o foi criado no painel do Roblox.")
+				local curId = ProductIds.DevProducts[id] or 0
+				if curId == 0 then
+					show(false, "Dispon\u{ed}vel no lan\u{e7}amento oficial! Ganhe Gemas minerando, na Torre e nas Miss\u{f5}es.")
 					return
 				end
 				UI.play("click")
-				MarketplaceService:PromptProductPurchase(player, productId)
+				MarketplaceService:PromptProductPurchase(player, curId)
 			end,
 		})
 	end
@@ -169,15 +173,17 @@ local function refreshPacks()
 		end
 		UI.icon(face, "sparkle", { Name = "Icon", Size = UDim2.fromScale(0.3 + i * 0.04, 0.3 + i * 0.03), Position = UDim2.fromScale(0.5, 0.32), AnchorPoint = Vector2.new(0.5, 0.5) })
 		UI.text(face, pack.Name, { Name = "Name", Size = UDim2.fromScale(0.92, 0.15), Position = UDim2.fromScale(0.04, 0.5), Role = "Body", Color = "gold" })
-		priceButton(face, { Name = "Robux", Text = pack.Robux .. " R$", Size = UDim2.fromScale(0.8, 0.27), Position = UDim2.fromScale(0.1, 0.68), Role = "Body",
+		local tokProdId = ProductIds.DevProducts[id] or 0
+		local hasTokProd = tokProdId > 0
+		priceButton(face, { Name = "Robux", Text = if hasTokProd then (pack.Robux .. " R$") else "EM BREVE", Color = if hasTokProd then "green" else "grey", Size = UDim2.fromScale(0.8, 0.27), Position = UDim2.fromScale(0.1, 0.68), Role = "Body",
 			OnClick = function()
-				local productId = ProductIds.DevProducts[id] or 0
-				if productId == 0 then
-					show(false, "Este pacote ainda n\u{e3}o foi criado no painel do Roblox.")
+				local curId = ProductIds.DevProducts[id] or 0
+				if curId == 0 then
+					show(false, "Dispon\u{ed}vel no lan\u{e7}amento oficial! Voc\u{ea} pode comprar Tokens por Gemas na aba Itens.")
 					return
 				end
 				UI.play("click")
-				MarketplaceService:PromptProductPurchase(player, productId)
+				MarketplaceService:PromptProductPurchase(player, curId)
 			end,
 		})
 	end

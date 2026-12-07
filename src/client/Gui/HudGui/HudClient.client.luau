@@ -30,6 +30,7 @@ local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
 
 local profile = nil
+local showToast
 local canvas = UI.screen(gui)
 gui.DisplayOrder = 5
 
@@ -186,7 +187,7 @@ trackBtn.Activated:Connect(function()
 		UI.open(currentTrackStep.HintAction)
 	else
 		UI.play("click")
-		showToast(currentTrackStep.Desc)
+		showToast(currentTrackStep.HintToast or currentTrackStep.Desc)
 	end
 end)
 
@@ -395,7 +396,7 @@ local toastScale = Instance.new("UIScale")
 toastScale.Parent = toastHolder
 local toastLabel = UI.text(toastFace, "", { Name = "Text", Size = UDim2.fromScale(0.92, 0.72), Position = UDim2.fromScale(0.04, 0.14), Role = "Small", ZIndex = 31 })
 local toastId = 0
-local function showToast(text, kind)
+showToast = function(text, kind)
 	toastId += 1
 	local id = toastId
 	toastLabel.Text = tostring(text)
@@ -731,31 +732,99 @@ pg:GetAttributeChangedSignal("WeekendEventId"):Connect(syncAttrs)
 syncAttrs()
 
 --------------------------------------------------------------------
--- Escolha do inicial
+-- Escolha do inicial (com retratos 3D ao vivo no padrao da Equipe)
 --------------------------------------------------------------------
-local starterWin = UI.window(canvas, { Name = "Starter", Title = "ESCOLHA SEU PARCEIRO", Icon = "star", Size = UDim2.fromScale(0.86, 0.8), Aspect = 1.9 })
+local starterWin = UI.window(canvas, { Name = "Starter", Title = "ESCOLHA SEU PARCEIRO", Icon = "star", Size = UDim2.fromScale(0.90, 0.84), Aspect = 1.82 })
 starterWin.CloseButton.Visible = false
-local starterMsg = UI.text(starterWin.Body, "", { Name = "Message", Size = UDim2.fromScale(1, 0.1), Position = UDim2.fromScale(0, 0.9), Role = "Small", Color = "hpLow" })
-local cards = UI.frame(starterWin.Body, { Name = "Cards", Size = UDim2.fromScale(1, 0.86), Position = UDim2.fromScale(0, 0.02) })
+UI.text(starterWin.Body, "Escolha seu primeiro her\u{f3}i (Nv. 5) + 600 Gold, 3 Po\u{e7}\u{f5}es e 3 Selos para come\u{e7}ar!", {
+	Name = "Subtitle",
+	Size = UDim2.fromScale(0.96, 0.075),
+	Position = UDim2.fromScale(0.02, 0.005),
+	Role = "Small",
+	Color = "gold",
+	StrokeMult = 0.45,
+})
+local starterMsg = UI.text(starterWin.Body, "", { Name = "Message", Size = UDim2.fromScale(1, 0.075), Position = UDim2.fromScale(0, 0.92), Role = "Small", Color = "hpLow" })
+local cards = UI.frame(starterWin.Body, { Name = "Cards", Size = UDim2.fromScale(1, 0.82), Position = UDim2.fromScale(0, 0.09) })
 local cardsLayout = Instance.new("UIListLayout")
 cardsLayout.FillDirection = Enum.FillDirection.Horizontal
 cardsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 cardsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-cardsLayout.Padding = UDim.new(0.03, 0)
+cardsLayout.Padding = UDim.new(0.028, 0)
 cardsLayout.Parent = cards
+
+local starterPortraits = {}
+local starterTurnConn: RBXScriptConnection? = nil
+
+local function clearStarterPortraits()
+	if starterTurnConn then
+		starterTurnConn:Disconnect()
+		starterTurnConn = nil
+	end
+	for _, pCard in ipairs(starterPortraits) do
+		pcall(pCard.Clear)
+	end
+	table.clear(starterPortraits)
+end
+
+local function startStarterTurn()
+	if starterTurnConn then
+		starterTurnConn:Disconnect()
+		starterTurnConn = nil
+	end
+	local t0 = 0
+	starterTurnConn = RunService.RenderStepped:Connect(function(dt)
+		if not starterWin.IsOpen() then
+			if starterTurnConn then
+				starterTurnConn:Disconnect()
+				starterTurnConn = nil
+			end
+			return
+		end
+		t0 += dt
+		for idx, pCard in ipairs(starterPortraits) do
+			pCard.SetAngle(math.sin(t0 * 0.9 + idx * 1.1) * 0.35)
+		end
+	end)
+end
 
 local choosing = false
 local function buildStarterCards()
+	clearStarterPortraits()
 	UI.clear(cards)
 	for i, id in ipairs(Characters.Starters()) do
 		local def = Characters.Get(id)
 		local animeInfo = def.Anime and Characters.Animes and Characters.Animes[def.Anime]
 		local animeName = (animeInfo and animeInfo.Name) or def.Anime or ""
-		local card, face = UI.panel(cards, { Name = "Card_" .. id, Size = UDim2.fromScale(0.31, 1), Color = "panelAlt", Corner = T.Corner.Card, Aspect = 0.72, LayoutOrder = i })
-		UI.stroke(face, typeColor(def.Type), 1.3)
-		UI.text(face, def.Name, { Name = "Name", Size = UDim2.fromScale(0.9, 0.11), Position = UDim2.fromScale(0.05, 0.03), Role = "Heading" })
-		UI.text(face, UI.upper(animeName), { Name = "Anime", Size = UDim2.fromScale(0.9, 0.07), Position = UDim2.fromScale(0.05, 0.145), Role = "Small", Color = "gold", StrokeMult = 0.4 })
-		local classRow = UI.frame(face, { Name = "ClassRow", Size = UDim2.fromScale(0.84, 0.10), Position = UDim2.fromScale(0.08, 0.23) })
+		local card, face = UI.panel(cards, { Name = "Card_" .. id, Size = UDim2.fromScale(0.31, 1), Color = "panelAlt", Corner = T.Corner.Card, Aspect = 0.68, LayoutOrder = i })
+		UI.stroke(face, typeColor(def.Type), 1.35)
+
+		-- Retrato 3D do personagem inicial (mesmo padrao visual da HUD de Equipe)
+		local portraitBox = UI.frame(face, {
+			Name = "PortraitBox",
+			Size = UDim2.fromScale(0.62, 0.35),
+			Position = UDim2.fromScale(0.5, 0.03),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Aspect = 1,
+			AspectAxis = Enum.DominantAxis.Height,
+			Color = "slot",
+			Corner = T.Corner.Card,
+		})
+		UI.stroke(portraitBox, typeColor(def.Type), 1.0)
+		local pCard = TeamCards.new(portraitBox, {
+			Name = "Portrait",
+			CompactPortrait = true,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+		})
+		pCard.Root.Active = false
+		pCard.Root.Selectable = false
+		pCard.Set("starter_" .. id, { CharacterId = id, Level = Progression.StarterLevel, Stars = 0 })
+		table.insert(starterPortraits, pCard)
+
+		UI.text(face, def.Name, { Name = "Name", Size = UDim2.fromScale(0.9, 0.095), Position = UDim2.fromScale(0.05, 0.39), Role = "Heading" })
+		UI.text(face, UI.upper(animeName), { Name = "Anime", Size = UDim2.fromScale(0.9, 0.06), Position = UDim2.fromScale(0.05, 0.485), Role = "Small", Color = "gold", StrokeMult = 0.4 })
+		local classRow = UI.frame(face, { Name = "ClassRow", Size = UDim2.fromScale(0.84, 0.088), Position = UDim2.fromScale(0.08, 0.55) })
 		local iconKey = UI.TypeIcon[def.Type]
 		if iconKey then
 			UI.icon(classRow, iconKey, { Name = "ClassIcon", Size = UDim2.fromScale(0.22, 0.92), Position = UDim2.fromScale(0.02, 0.04), AspectAxis = Enum.DominantAxis.Height })
@@ -765,14 +834,13 @@ local function buildStarterCards()
 			Size = UDim2.fromScale(if iconKey then 0.74 else 0.9, 0.86),
 			Position = UDim2.fromScale(if iconKey then 0.24 else 0.05, 0.07),
 		})
-		UI.text(face, def.Concept or "", { Name = "Concept", Size = UDim2.fromScale(0.88, 0.18), Position = UDim2.fromScale(0.06, 0.345), Role = "Small", Color = "inkSoft", StrokeMult = 0.4 })
 		local st = Characters.StatsAt(id, Progression.StarterLevel)
-		UI.text(face, string.format("HP %d  ATQ %d\nDEF %d  VEL %d", st.HP, st.Attack, st.Defense, st.Speed), { Name = "Stats", Size = UDim2.fromScale(0.88, 0.16), Position = UDim2.fromScale(0.06, 0.53), Role = "Small" })
+		UI.text(face, string.format("HP %d  ATQ %d\nDEF %d  VEL %d", st.HP, st.Attack, st.Defense, st.Speed), { Name = "Stats", Size = UDim2.fromScale(0.88, 0.115), Position = UDim2.fromScale(0.06, 0.645), Role = "Small" })
 		if animeName ~= "" then
-			UI.text(face, "Libera Banner " .. animeName, { Name = "BannerUnlock", Size = UDim2.fromScale(0.88, 0.075), Position = UDim2.fromScale(0.06, 0.70), Role = "Small", Color = "gold", StrokeMult = 0.4 })
+			UI.text(face, "Libera Banner " .. animeName, { Name = "BannerUnlock", Size = UDim2.fromScale(0.88, 0.062), Position = UDim2.fromScale(0.06, 0.765), Role = "Small", Color = "gold", StrokeMult = 0.4 })
 		end
 		UI.button(face, {
-			Name = "Choose_" .. id, Text = "ESCOLHER", Color = "green", Size = UDim2.fromScale(0.8, 0.14), Position = UDim2.fromScale(0.1, 0.8), Role = "Body",
+			Name = "Choose_" .. id, Text = "ESCOLHER", Color = "green", Size = UDim2.fromScale(0.82, 0.135), Position = UDim2.fromScale(0.09, 0.84), Role = "Body",
 			Sound = "reward",
 			OnClick = function()
 				if choosing then
@@ -783,7 +851,9 @@ local function buildStarterCards()
 				local ok, err = Remotes.ChooseStarter:InvokeServer(id)
 				choosing = false
 				if ok then
+					clearStarterPortraits()
 					starterWin.Close()
+					showToast("Parceiro escolhido! Siga o GUIA no canto superior direito.")
 				else
 					starterMsg.Text = err or "Tente de novo."
 					UI.play("error")
@@ -791,6 +861,7 @@ local function buildStarterCards()
 			end,
 		})
 	end
+	startStarterTurn()
 end
 
 --------------------------------------------------------------------
@@ -1452,12 +1523,26 @@ local function apply(p)
 	refreshStarterTrack()
 	layoutRightStack()
 	if not p.StarterChosen then
+		hud.Visible = false
 		if not starterWin.IsOpen() then
-			buildStarterCards()
-			starterWin.Open()
+			task.spawn(function()
+				-- Aguarda a tela de carregamento terminar para exibir os 3 modelos 3D ja carregados
+				local t0 = os.clock()
+				while pg:GetAttribute("LoadingDone") == false and (os.clock() - t0) < 11 do
+					task.wait(0.1)
+				end
+				if profile and not profile.StarterChosen and not starterWin.IsOpen() then
+					buildStarterCards()
+					starterWin.Open()
+				end
+			end)
 		end
-	elseif starterWin.IsOpen() then
-		starterWin.Close()
+	else
+		hud.Visible = not UI.inBattle()
+		if starterWin.IsOpen() then
+			clearStarterPortraits()
+			starterWin.Close()
+		end
 	end
 	if teamWin.IsOpen() then
 		local m = selectedUid and p.Collection[selectedUid]
@@ -1490,9 +1575,9 @@ task.spawn(function()
 	end
 end)
 
--- Esconde o HUD durante a batalha
+-- Esconde o HUD durante a batalha (ou antes de escolher o inicial)
 UI.onBattle(function(inBattle)
-	hud.Visible = not inBattle
+	hud.Visible = (not inBattle) and (profile ~= nil and profile.StarterChosen == true)
 	if inBattle then
 		clearListPortraits()
 		UI.closeAllWindows()

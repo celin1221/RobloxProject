@@ -123,6 +123,10 @@ Consulte o detalhamento completo em [`Blender/PROGRESSO.md`](./Blender/PROGRESSO
   * **Máquina de Passivas 3D** em extensão aberta após o **Portão das Passivas** a Leste da Loja (`X = 143..242, Z = -22..+22`, `0` sobreposição com `Plot01..Plot10`), usando **`1 Token de Passiva`** por giro em **4 raridades sem pity** (**Comum `55%` · Raro `30%` · Épico `12%` · Lendário `3%`** — todas as 6 Lendárias disponíveis mantendo travas de classe originais), substituição direta + botão de cadeado (`PassiveLocked`).
   * Despertos mantêm **1 slot ativo** alternável livremente (`Secreta ↔ Roletada`) na ficha (`CharacterDetailGui`) e na Máquina.
   * Economia do Token: drops na Torre Difícil, Chefes do Infinito, Raids Globais 4×1, Login Diário e Missões Diárias + Loja por Gemas (`15`/`135`) e pacotes Robux (`ProductIds.DevProducts.PassiveTokens5/15/40`) + códigos Dev **`TOKENS`** / **`DEVTOKENS`** / **`PASSIVATOKEN`** (`+50`). **122 scripts** sincronizados (`Test 26` PASS) e documentado na **Seção 16** do `Blender/GDD.md`.
+* **Preparação para Beta Test (`ReplicatedFirst/LoadingScreen`, Códigos `DevOnly` + `BETATEST`, Início 3D e Loja Beta, 07/12/2026 · Place v419):**
+  * Tela de carregamento em `src/replicated_first/LoadingScreen.client.luau` (pré-carrega ícones, sons, músicas e texturas 3D dos 39 personagens com `ContentProvider:PreloadAsync`, botão `PULAR` após `2.5s` e timeout de `10s`).
+  * Todos os códigos Dev/personagens/sandbox marcados `DevOnly = true` (restritos no servidor a `RunService:IsStudio()` e aos 2 devs em `Benefits.DevModeUserIds`); criado código público único **`BETATEST`** (`+350 Gold`, `+2x Poção`, `+2x Selo de Contrato`, `+1 Token de Passiva`).
+  * Cast livre da tecla `R` (`HollowPurple`) restrito ao Modo Desenvolvedor; corrigido bug `showToast` no `StarterTrack` (`HudClient`), adicionados retratos 3D na tela `ESCOLHA SEU PARCEIRO`, `RewardsClient` não atropela o 1º minuto de novatos e botões Robux `0` na Loja exibem `EM BREVE`. **123 scripts** sincronizados (`Test 27` PASS).
 
 ---
 

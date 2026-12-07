@@ -18,6 +18,11 @@ local CollectionService = game:GetService("CollectionService")
 
 local HollowPurpleFolder = ReplicatedStorage:WaitForChild("HollowPurple")
 local Config = require(HollowPurpleFolder:WaitForChild("Config"))
+local Benefits = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("Benefits"))
+
+local function canFreeRoamCast(player: Player): boolean
+	return RunService:IsStudio() or Benefits.IsDeveloperUserId(player.UserId)
+end
 
 -- Garante a existencia da pasta de VFX e do RemoteEvent
 local vfxContainer = workspace:FindFirstChild(Config.WorkspaceFolderName)
@@ -339,6 +344,10 @@ end
 
 hollowRemote.OnServerEvent:Connect(function(player: Player, action: any, payload: any)
 	if action == "CastRequest" then
+		-- Disparo livre fora de batalha (tecla R) restrito ao Modo Desenvolvedor; em batalha, Setero usa TudoRoxo normalmente
+		if not canFreeRoamCast(player) then
+			return
+		end
 		local char = player.Character
 		local hrp = char and (char:FindFirstChild("HumanoidRootPart") :: BasePart?)
 		if not hrp then

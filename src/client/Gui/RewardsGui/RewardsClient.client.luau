@@ -432,8 +432,9 @@ task.spawn(function()
 	end
 end)
 
--- Primeira carga: abre no Login se houver recompensa do dia
+-- Primeira carga: abre no Login apenas para jogadores que ja escolheram inicial antes (sem atropelar o 1o minuto do novato!)
 task.spawn(function()
+	local pg = player:WaitForChild("PlayerGui")
 	local ok, p = pcall(function()
 		return Remotes:WaitForChild("GetProfile"):InvokeServer()
 	end)
@@ -441,10 +442,10 @@ task.spawn(function()
 		applyProfile(p)
 	end
 	local t0 = os.clock()
-	while os.clock() - t0 < 120 and not (profile and profile.StarterChosen) do
-		task.wait(1)
+	while pg:GetAttribute("LoadingDone") == false and (os.clock() - t0) < 11 do
+		task.wait(0.1)
 	end
-	if profile and profile.StarterChosen and not UI.inBattle() then
+	if profile and profile.StarterChosen and not UI.inBattle() and not UI.anyWindowOpen() then
 		local _, claimed = loginState()
 		if not claimed then
 			UI.open("Rewards", "Login")

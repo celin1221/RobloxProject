@@ -1897,3 +1897,36 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - `python scripts/sync_studio.py test`: **`PASS` (`Test 1..26`, incluindo `PassiveRerollMachine`)**.
 - Validação ao vivo no Play Mode (`Server` + `Client` reais): **`LIVE_SERVER_E2E_PASS`** (personagem nasce sem passiva → giro consome 1 token → cadeado bloqueia giro → destrava e gira sem repetir → código `TOKENS` `+50` → desperta preservando passiva roletada → alterna `Secreta ↔ Roletada` → perfil restaurado) + **`CLIENT_UI_PASS`** (`PassiveRerollWindow` aberta via `PassiveRerollOpen`, `overlaps = 0`, **`0` erros no Console**).
 - Place salvo no Roblox Studio na **versão 416** (`TeamCreate`).
+
+
+## Preparação para Beta Test: Tela de Carregamento (`ReplicatedFirst`), Códigos `DevOnly` + `BETATEST` e Polimento do Início do Jogo (07/12/2026)
+
+**Feito**
+- **1. Tela de Carregamento Real (`src/replicated_first/LoadingScreen.client.luau`, `default.project.json`, `scripts/sync_studio.py`):**
+  - Criado script dedicado em `ReplicatedFirst` (suportado pelo sincronizador `sync_studio.py` via `src/replicated_first/`) no tema `Midnight-Blue Anime`, chamando `ReplicatedFirst:RemoveDefaultLoadingScreen()` no frame 0.
+  - Pré-carrega em lotes com `ContentProvider:PreloadAsync`: todos os 68 ícones/banners (`UI.Icons`), 15 sons (`UI.Sounds`), 2 músicas (`Audio.Music`) e as texturas/malhas 3D dos 39 personagens (`ReplicatedStorage/CharacterPreviews`), além de aguardar brevemente o teleporte inicial para a Base (`PlotId`) para eliminar o "salto" visual.
+  - Proteções anti-travamento: botão `PULAR` liberado após `2.5s`, timeout máximo rígido de `10s`, fade-out limpo e atributo `PlayerGui:SetAttribute("LoadingDone", true)`.
+- **2. Proteção de Códigos Dev + Código Público `BETATEST` (`src/server_storage/Codes.luau`, `src/server/Data/RetentionService.luau`, `src/shared/Data/Benefits.luau`):**
+  - Todos os códigos de personagens, evoluções, despertar, tokens e modo infinito (e os reservados de lançamento `LANCAMENTO`/`BEMVINDO`/`PORTAL3`) marcados com `DevOnly = true`.
+  - `RetentionService.Redeem` agora valida `IsDeveloperMode` (`RunService:IsStudio() or Benefits.IsDeveloperUserId(player.UserId)` — cobrindo os 2 devs `5565234433` e `12009032821` + `CreatorId`), além de defesa em profundidade para qualquer código `Repeatable`/personagem/`DevInfinite`, retornando `"Código inválido."` para jogadores comuns em servidor publicado.
+  - Criado código público de uso único **`BETATEST`**: `+350 Gold`, `+2x Poção`, `+2x Selo de Contrato` e `+1 Token de Passiva` (equilibrado para não quebrar a progressão).
+- **3. Bloqueio da Tecla `R` Livre (`HollowPurple`) para Jogadores Comuns (`src/server/HollowPurpleServer.server.luau`, `src/client/PlayerScripts/HollowPurpleClient.client.luau`):**
+  - Cast livre na praça (tecla `R`) restrito ao Modo Desenvolvedor (`canFreeRoamCast`), impedindo que jogadores Nv. 1 disparem o Vazio Roxo fora de batalha agitando a câmera/iluminação de todo o servidor; a ultimate `TudoRoxo` do Setero nas batalhas por turnos segue 100% intacta.
+- **4. Auditoria e Polimento do Início do Jogo e Loja (`HudClient.client.luau`, `RewardsClient.client.luau`, `StarterTrack.luau`, `ShopClient.client.luau`):**
+  - **Corrigido bug crítico no `HudClient`:** `showToast` era chamado no clique do `StarterTrack` (`GUIA 1/7`) antes da sua declaração `local function showToast` (erro `attempt to call a nil value` ao resgatar/clicar no guia inicial). Adicionada declaração antecipada `local showToast`.
+  - **Tela `ESCOLHA SEU PARCEIRO` com Retratos 3D (`TeamCards`):** os 3 cartões de inicial (`Luffen`, `Narito`, `Ichiro`) agora exibem os modelos 3D girando suavemente, aguardam `LoadingDone` para abrir já carregados e mantêm o HUD oculto até a escolha ser concluída.
+  - **`RewardsClient`:** não abre mais o popup de Login Diário por cima do 1º segundo do jogador novo após escolher o inicial (mantendo abertura automática no retorno de dias seguintes e o selo `!` no botão `PRÊMIOS`).
+  - **`StarterTrack`:** adicionadas dicas diretas de navegação no mapa (`HintToast`) para os passos `Summon1`, `Refuge1`, `TowerEasy` e `Gym1`.
+  - **`ShopClient`:** passes/pacotes Robux com `ProductId = 0` agora aparecem em cinza como **`EM BREVE`** com aviso amigável (mantendo compras em Gold e Gemas 100% ativas).
+- **5. Guardrail `Test 27 (BetaReady)` & Planilhas:**
+  - Adicionado `Test 27` em `scripts/sync_studio.py` e regeneradas as planilhas `Planilha_Personagens.xlsx`.
+
+**Testado (Suíte GDD Test 1..27 + Play Mode E2E Servidor & Cliente)**
+- `python scripts/sync_studio.py status`: **`123/123 scripts 100% in sync`**.
+- `python scripts/sync_studio.py test`: **`PASS` (`Test 1..27`, incluindo `BetaReady`)**.
+- Validação ao vivo no Play Mode (`Server` + `Client` reais): **`SERVER_BETA_E2E_PASS`** (`BETATEST` resgatado 1× e bloqueado na 2ª tentativa; 11 códigos Dev/Lançamento 100% bloqueados em produção para jogador comum e liberados para os 2 devs) + **`CLIENT_UI_PASS`** (`LoadingDone=true`, `LoadingCleaned=true`, `StarterOpen=true`, `HudHiddenDuringStarter=true`, `Starter3DModels=3/3`, `StarterCardOverlap=false`, **`0` erros no Console**).
+- Place salvo no Roblox Studio na **versão 419** (`TeamCreate`).
+
+**Pendências (Configuração no Painel do Roblox antes de abrir o Beta)**
+- Ajustar **Max Players por servidor de `60` para `10`** no Creator Hub / Game Settings > Places (o mapa possui exatamente 10 Bases `Plot01..Plot10` e 10 Arenas `Arena01..Arena10`).
+- Confirmar **Enable Studio Access to API Services** e publicar a versão (`Publish to Roblox`) para o Beta.

@@ -39,10 +39,25 @@ Benefits.QuickSummonCount = 3
 
 -- Modo sandbox de teste para desenvolvedor (ouro/gemas/vagas infinitas apenas para contas autorizadas ou flag DevInfinite)
 Benefits.DevUserIds = {
+	[5565234433] = true, -- jhoniz1312 (CreatorId)
+}
+-- Contas autorizadas para Modo Desenvolvedor (codigos DevOnly e ferramentas de teste mesmo fora do Studio)
+Benefits.DevModeUserIds = {
 	[5565234433] = true, -- jhoniz1312
+	[12009032821] = true, -- celin1221
 }
 Benefits.DevInfiniteCurrency = 999999999
 Benefits.DevInfiniteSlots = 99999
+
+function Benefits.IsDeveloperUserId(userId: number?): boolean
+	if typeof(userId) ~= "number" then
+		return false
+	end
+	if game.CreatorId > 0 and userId == game.CreatorId then
+		return true
+	end
+	return Benefits.DevUserIds[userId] == true or Benefits.DevModeUserIds[userId] == true
+end
 
 function Benefits.Sorted(): { string }
 	local ids = {}

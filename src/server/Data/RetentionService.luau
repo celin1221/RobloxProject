@@ -11,6 +11,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 local DataStoreService = game:GetService("DataStoreService")
 
@@ -510,6 +511,41 @@ end
 --------------------------------------------------------------------
 -- Codigos
 --------------------------------------------------------------------
+local function isDevCode(def): boolean
+	if typeof(def) ~= "table" then
+		return false
+	end
+	if def.DevOnly == true then
+		return true
+	end
+	-- Defesa em profundidade: codigos que entregam personagens, modo infinito ou repetiveis exigem Modo Desenvolvedor
+	if def.Repeatable == true or def.Character ~= nil or def.Characters ~= nil or def.AllAwakened == true or def.DevInfinite ~= nil then
+		return true
+	end
+	return false
+end
+
+function RetentionService.IsDeveloperMode(player: Player?, forceProduction: boolean?): boolean
+	if not forceProduction and RunService:IsStudio() then
+		return true
+	end
+	if not player then
+		return false
+	end
+	return Benefits.IsDeveloperUserId(player.UserId)
+end
+
+function RetentionService.IsCodeAllowedFor(player: Player?, key: string, forceProduction: boolean?): boolean
+	local def = Codes[string.upper((key:gsub("%s", "")))]
+	if typeof(def) ~= "table" then
+		return false
+	end
+	if isDevCode(def) and not RetentionService.IsDeveloperMode(player, forceProduction) then
+		return false
+	end
+	return true
+end
+
 function RetentionService.Redeem(player: Player, text)
 	local data = PlayerDataService.Get(player)
 	if not data then
@@ -530,6 +566,10 @@ function RetentionService.Redeem(player: Player, text)
 	local key = string.upper((text:gsub("%s", "")))
 	local def = Codes[key]
 	if typeof(def) ~= "table" then
+		return false, "C\u{f3}digo inv\u{e1}lido."
+	end
+	-- Codigos DevOnly (personagens, infinito, tokens, despertar) so funcionam em Modo Desenvolvedor
+	if isDevCode(def) and not RetentionService.IsDeveloperMode(player, false) then
 		return false, "C\u{f3}digo inv\u{e1}lido."
 	end
 	if def.Expires and Clock.Now() > def.Expires then

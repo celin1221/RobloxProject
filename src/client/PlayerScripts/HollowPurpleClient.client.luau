@@ -9,21 +9,30 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local HollowPurpleFolder = ReplicatedStorage:WaitForChild("HollowPurple")
 local Config = require(HollowPurpleFolder:WaitForChild("Config"))
 local HollowPurpleVFX = require(HollowPurpleFolder:WaitForChild("HollowPurpleVFX"))
+local Benefits = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("Benefits"))
 
 local localPlayer = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild(Config.RemoteName) :: RemoteEvent
 
 local lastClientRequest = -999.0
 
+local function canUseFreeRoamKey(): boolean
+	return RunService:IsStudio() or Benefits.IsDeveloperUserId(localPlayer.UserId)
+end
+
 local function isInTurnBasedBattle(): boolean
 	local pg = localPlayer:FindFirstChildOfClass("PlayerGui")
 	if not pg then
 		return false
+	end
+	if pg:GetAttribute("InBattle") == true then
+		return true
 	end
 	local bg = pg:FindFirstChild("BattleGui")
 	if bg and bg:IsA("ScreenGui") and bg.Enabled then
@@ -85,6 +94,9 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessedEv
 	if input.KeyCode ~= Config.ActivationKey then
 		return
 	end
+	if not canUseFreeRoamKey() then
+		return
+	end
 	if isInTurnBasedBattle() then
 		return
 	end
@@ -114,12 +126,21 @@ remote.OnClientEvent:Connect(function(eventType: string, data: any)
 		local castId = data.CastId :: string?
 		local aimDir = data.AimDir :: Vector3?
 		if casterModel and casterModel.Parent and typeof(castId) == "string" and typeof(aimDir) == "Vector3" then
+			-- Evita afetar camera/iluminacao de quem esta em batalha por turnos ou distante do cast livre
+			local allowCamLight = not isInTurnBasedBattle()
+			if allowCamLight then
+				local cam = workspace.CurrentCamera
+				local casterHrp = casterModel:FindFirstChild("HumanoidRootPart")
+				if cam and casterHrp and casterHrp:IsA("BasePart") then
+					allowCamLight = (cam.CFrame.Position - casterHrp.Position).Magnitude <= 140
+				end
+			end
 			HollowPurpleVFX.PlayCast({
 				CastId = castId,
 				CasterModel = casterModel,
 				AimDirection = aimDir,
 				TimeScale = 1.0,
-				EnableCameraAndLighting = true,
+				EnableCameraAndLighting = allowCamLight,
 			})
 		end
 	elseif eventType == "LaunchSync" then

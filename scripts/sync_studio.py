@@ -73,6 +73,8 @@ def disk_to_studio(rel: Path) -> tuple[str, str, str]:
 
     if root_group == "shared":
         parent = "/".join(["ReplicatedStorage"] + sub)
+    elif root_group == "replicated_first":
+        parent = "/".join(["ReplicatedFirst"] + sub)
     elif root_group == "server":
         parent = "/".join(["ServerScriptService"] + sub)
     elif root_group == "server_storage":
@@ -1329,7 +1331,38 @@ assert(sss.Economy:FindFirstChild("PassiveRerollService"), "Missing ServerScript
 assert(Passives.GemOffers.Token1 and Passives.GemOffers.Token1.Gems == 15 and Benefits.TokenPacks.PassiveTokens5, "Missing Passive Token Gem/Robux shop offers")
 assert(codesMod.TOKENS and codesMod.TOKENS.PassiveTokens == 50, "Missing TOKENS dev code")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 27: Beta Test Readiness (ReplicatedFirst LoadingScreen, DevOnly codes locked, BETATEST balanced public code, 3D Starter Selection & showToast fix, HollowPurple R dev-gated)
+local rf = game:GetService("ReplicatedFirst")
+local loadScript = rf:FindFirstChild("LoadingScreen")
+assert(loadScript and loadScript:IsA("LocalScript"), "Missing ReplicatedFirst.LoadingScreen LocalScript")
+local loadSrc = loadScript.Source
+assert(loadSrc:find("RemoveDefaultLoadingScreen", 1, true) and loadSrc:find("PreloadAsync", 1, true) and loadSrc:find("LoadingDone", 1, true),
+    "LoadingScreen must remove default screen, preload assets and set LoadingDone")
+assert(codesMod.BETATEST and codesMod.BETATEST.DevOnly ~= true and codesMod.BETATEST.Repeatable ~= true,
+    "BETATEST must be a one-time public code")
+assert((codesMod.BETATEST.Gold or 0) <= 500 and codesMod.BETATEST.Character == nil and codesMod.BETATEST.Characters == nil and codesMod.BETATEST.DevInfinite == nil,
+    "BETATEST must stay light and balanced without characters or DevInfinite")
+for codeKey, def in pairs(codesMod) do
+    if typeof(def) == "table" then
+        if def.Character ~= nil or def.Characters ~= nil or def.AllAwakened == true or def.DevInfinite ~= nil or def.Repeatable == true then
+            assert(def.DevOnly == true, "Dev/character/repeatable code MUST have DevOnly = true: " .. tostring(codeKey))
+        end
+    end
+end
+assert(BenefitsMod.IsDeveloperUserId(5565234433) == true and BenefitsMod.IsDeveloperUserId(12009032821) == true and BenefitsMod.IsDeveloperUserId(999999999) == false,
+    "Benefits.IsDeveloperUserId must allow devs and reject regular players")
+assert(sss.Data.RetentionService.Source:find("isDevCode(def)", 1, true) and sss.Data.RetentionService.Source:find("IsDeveloperMode", 1, true),
+    "RetentionService must gate DevOnly codes behind DeveloperMode")
+assert(sss.HollowPurpleServer.Source:find("canFreeRoamCast", 1, true),
+    "HollowPurpleServer must gate free-roam R cast behind DeveloperMode")
+local hudSrc27 = sg.HudGui.HudClient.Source
+local fwdIdx = hudSrc27:find("local showToast", 1, true)
+local callIdx = hudSrc27:find("showToast(text)", 1, true)
+assert(fwdIdx and callIdx and fwdIdx < callIdx, "HudClient must forward-declare local showToast before trackBtn.Activated")
+assert(hudSrc27:find("starterPortraits", 1, true) and hudSrc27:find('TeamCards.new(portraitBox', 1, true),
+    "HudClient starter selection must render 3D TeamCards portraits")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

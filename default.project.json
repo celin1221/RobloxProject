@@ -2,6 +2,11 @@
   "name": "RobloxProjetoX",
   "tree": {
     "$className": "DataModel",
+    "ReplicatedFirst": {
+      "$className": "ReplicatedFirst",
+      "$ignoreUnknownInstances": true,
+      "$path": "src/replicated_first"
+    },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "$ignoreUnknownInstances": true,
@@ -112,6 +117,16 @@
         "$className": "ScreenGui",
         "$ignoreUnknownInstances": true,
         "$path": "src/client/Gui/AwakeningGui"
+      },
+      "RaidGui": {
+        "$className": "ScreenGui",
+        "$ignoreUnknownInstances": true,
+        "$path": "src/client/Gui/RaidGui"
+      },
+      "PassiveRerollGui": {
+        "$className": "ScreenGui",
+        "$ignoreUnknownInstances": true,
+        "$path": "src/client/Gui/PassiveRerollGui"
       }
     },
     "StarterPlayer": {
