@@ -32,6 +32,7 @@ local T = UI.Theme
 local MAX = 6
 
 local profile = nil
+local selectedSlot, pickedUid = nil, nil
 local picker = nil -- modo seletor visual para maquinas/base/mochila (UI.pickCharacter)
 local pickerUid = nil
 local pickerBusy = false
@@ -323,7 +324,6 @@ grid.ScrollingDirection = Enum.ScrollingDirection.Y
 grid.CanvasSize = UDim2.new()
 grid.Parent = body
 
-local selectedSlot, pickedUid = nil, nil
 local pending, pendingAt = false, 0
 local list = {} -- uids filtrados e ordenados
 local cell, gap, cols = 60, 6, 6

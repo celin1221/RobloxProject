@@ -1694,6 +1694,9 @@ assert(Moves.Get("FocoInterior").PP == 5 and Moves.Get("Recuperacao").PP == 5, "
 assert(eqCliSrc29:find("FavModeButton", 1, true) and eqCliSrc29:find("FavModeBar", 1, true) and eqCliSrc29:find("SellAllUnfavBtn", 1, true),
     "EquipeClient must include dedicated FavModeButton/FavModeBar and preserve SellAllUnfavBtn")
 assert(not eqCliSrc29:find("SellFavBtn", 1, true), "EquipeClient SellModeBar must NOT contain SellFavBtn")
+local selDeclIdx = eqCliSrc29:find("local selectedSlot", 1, true)
+local inspSlotIdx = eqCliSrc29:find('Name = "InspectSlot"', 1, true)
+assert(selDeclIdx and inspSlotIdx and selDeclIdx < inspSlotIdx, "EquipeClient must declare local selectedSlot before InspectSlot OnClick")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
