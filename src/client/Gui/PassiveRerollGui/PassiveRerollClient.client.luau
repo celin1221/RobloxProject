@@ -28,7 +28,20 @@ local profile = nil
 local selectedUid: string? = nil
 local busy = false
 local listCards = {}
-local activeOverlay: string? = nil -- "Catalog" | "Buy" | nil
+local activeOverlay: string? = nil -- "Catalog" | "Buy" | "AutoTargets" | nil
+local autoTargets: { [string]: boolean } = {}
+local autoRolling = false
+local autoRollCancel = false
+
+local function countAutoTargets(): number
+	local n = 0
+	for _, on in pairs(autoTargets) do
+		if on then
+			n += 1
+		end
+	end
+	return n
+end
 
 local RARITY_PANEL = {
 	Comum = "panelAlt",
@@ -137,11 +150,33 @@ local oddsLbl = UI.text(rightFace,
 local statusMsg = UI.text(rightFace, "", { Name = "Message", Role = "Small", Color = "gold", StrokeMult = 0.45, ZIndex = 4 })
 local rollBtn = UI.button(rightFace, {
 	Name = "RollButton",
-	Text = "ROLETAR PASSIVA (1 TOKEN)",
+	Text = "ROLETAR (1 TOKEN)",
 	Icon = "sparkle",
 	Layout = "row",
 	Color = "teal",
-	Role = "Body",
+	Role = "Small",
+	Corner = 0.24,
+	ZIndex = 5,
+	Sound = false,
+})
+local autoTargetsBtn = UI.button(rightFace, {
+	Name = "AutoTargetsBtn",
+	Text = "ALVOS (0)",
+	Icon = "book",
+	Layout = "row",
+	Color = "blue",
+	Role = "Small",
+	Corner = 0.24,
+	ZIndex = 5,
+	Sound = false,
+})
+local autoRollBtn = UI.button(rightFace, {
+	Name = "AutoRollBtn",
+	Text = "AUTO-ROLL",
+	Icon = "swap",
+	Layout = "row",
+	Color = "purple",
+	Role = "Small",
 	Corner = 0.24,
 	ZIndex = 5,
 	Sound = false,
@@ -218,8 +253,16 @@ local function layout()
 	local msgH = 18
 	local oddsH = 18
 	local btnY = H - btnH - 6
+	local actGap = 6
+	local targW = math.clamp(math.floor(rw * 0.23), 86, 130)
+	local autoW = math.clamp(math.floor(rw * 0.27), 98, 148)
+	local rollW = math.max(110, rw - targW - autoW - actGap * 2)
 	rollBtn.Position = UDim2.fromOffset(pad, btnY)
-	rollBtn.Size = UDim2.fromOffset(rw, btnH)
+	rollBtn.Size = UDim2.fromOffset(rollW, btnH)
+	autoTargetsBtn.Position = UDim2.fromOffset(pad + rollW + actGap, btnY)
+	autoTargetsBtn.Size = UDim2.fromOffset(targW, btnH)
+	autoRollBtn.Position = UDim2.fromOffset(pad + rollW + targW + actGap * 2, btnY)
+	autoRollBtn.Size = UDim2.fromOffset(autoW, btnH)
 
 	statusMsg.Position = UDim2.fromOffset(pad, btnY - msgH - 3)
 	statusMsg.Size = UDim2.fromOffset(rw, msgH)
@@ -415,9 +458,83 @@ local function renderOverlay()
 			})
 		end
 		UI.text(overlayScroll,
-			"Tamb\u{e9}m dropa gr\u{e1}tis na Torre Dif\u{ed}cil, Chefes do Infinito, Raids Globais, Login e Miss\u{f5}es Di\u{e1}rias (e pacotes Robux na Loja).",
+			"Tamb\u{e9}m dropa gr\u{e1}tis nas Torres F\u{e1}cil, M\u{e9}dio, Dif\u{ed}cil e Infinito, Raids Globais, Login e Miss\u{f5}es Di\u{e1}rias (e pacotes Robux na Loja).",
 			{ Name = "Hint", Size = UDim2.fromScale(0.98, 0), Aspect = 10, RowMax = 44, Role = "Small", Color = "inkSoft", Wrap = true, LayoutOrder = 10, ZIndex = 14 }
 		)
+	elseif activeOverlay == "AutoTargets" then
+		local selCount = countAutoTargets()
+		overlayTitle.Text = string.format("ALVOS DO AUTO-ROLL (%d SELECIONADAS)", selCount)
+		UI.text(overlayScroll,
+			"Marque as passivas desejadas. O Auto-Roll roleta uma por uma com anima\u{e7}\u{e3}o e para somente ao obter uma marcada ou acabar os Tokens.",
+			{ Name = "AutoHint", Size = UDim2.fromScale(0.98, 0), Aspect = 12, RowMax = 38, Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, Wrap = true, LayoutOrder = 1, ZIndex = 14 }
+		)
+		UI.button(overlayScroll, {
+			Name = "ClearTargetsBtn",
+			Text = "LIMPAR TODAS (" .. selCount .. ")",
+			Color = if selCount > 0 then "red" else "grey",
+			Size = UDim2.fromScale(0.98, 0),
+			Aspect = 13,
+			RowMax = 34,
+			Role = "Small",
+			Corner = 0.26,
+			LayoutOrder = 2,
+			ZIndex = 14,
+			OnClick = function()
+				table.clear(autoTargets)
+				UI.play("click")
+				refreshRight()
+			end,
+		})
+		local orderIdx = 2
+		-- Mostra de Lendario para Comum para facilitar selecionar as mais raras primeiro
+		for idx = #Passives.RollRates, 1, -1 do
+			local rateInfo = Passives.RollRates[idx]
+			local rar = rateInfo.Rarity
+			local pct = math.floor(rateInfo.Weight * 100 + 0.5)
+			local rarLabel = Passives.RarityLabels[rar] or rar
+			local rarHex = Passives.RarityHex[rar] or "#FFFFFF"
+			orderIdx += 1
+			UI.text(overlayScroll,
+				string.format("<font color='%s'><b>%s  \u{b7}  %d%%</b></font>", rarHex, string.upper(rarLabel), pct),
+				{ Name = "AutoHdr_" .. rar, Size = UDim2.fromScale(0.98, 0), Aspect = 15, RowMax = 24, Role = "Small", AlignX = Enum.TextXAlignment.Left, Rich = true, LayoutOrder = orderIdx, ZIndex = 14 }
+			)
+			for _, p in ipairs(Passives.ListByRarity(rar)) do
+				orderIdx += 1
+				local picked = autoTargets[p.Id] == true
+				local rowBtn, rface = UI.button(overlayScroll, {
+					Name = "AutoPick_" .. p.Id,
+					Color = if picked then "green" else "panelAlt",
+					Size = UDim2.fromScale(0.98, 0),
+					Aspect = 8.8,
+					RowMax = 52,
+					Corner = 0.20,
+					Shadow = false,
+					LayoutOrder = orderIdx,
+					ZIndex = 14,
+					OnClick = function()
+						if autoRolling then
+							return
+						end
+						autoTargets[p.Id] = if autoTargets[p.Id] then nil else true
+						UI.play("click")
+						refreshRight()
+					end,
+				})
+				UI.text(rface, string.format("<font color='%s'><b>%s</b></font>", rarHex, p.Name), {
+					Name = "Name", Size = UDim2.fromScale(0.74, 0.44), Position = UDim2.fromScale(0.03, 0.06), Role = "Small", AlignX = Enum.TextXAlignment.Left, Rich = true, ZIndex = 15,
+				})
+				UI.text(rface, p.Short or p.Description, {
+					Name = "Desc", Size = UDim2.fromScale(0.74, 0.44), Position = UDim2.fromScale(0.03, 0.50), Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, Wrap = true, StrokeMult = 0.3, ZIndex = 15,
+				})
+				UI.chip(rface, if picked then "ALVO" else "MARCAR", if picked then "gold" else "slot", {
+					Name = "Badge",
+					Size = UDim2.fromScale(0.20, 0.60),
+					Position = UDim2.fromScale(0.97, 0.5),
+					AnchorPoint = Vector2.new(1, 0.5),
+					ZIndex = 15,
+				})
+			end
+		end
 	end
 end
 
@@ -498,15 +615,30 @@ local function refreshRight()
 	end
 
 	local canAfford = (profile and profile.DevInfinite == true) or tokens >= (Passives.TokenCost or 1)
-	if locked then
-		UI.setText(rollBtn, "PASSIVA TRAVADA (DESTRAVE O CADEADO)")
+	local targetCount = countAutoTargets()
+	UI.setText(autoTargetsBtn, "ALVOS (" .. targetCount .. ")")
+	UI.setDisabled(autoTargetsBtn, autoRolling, if targetCount > 0 then "blue" else "panelAlt")
+
+	if autoRolling then
+		UI.setText(rollBtn, "EM AUTO-ROLL...")
 		UI.setDisabled(rollBtn, true, "grey")
+		UI.setText(autoRollBtn, if autoRollCancel then "PARANDO..." else "PARAR")
+		UI.setDisabled(autoRollBtn, autoRollCancel, "red")
+	elseif locked then
+		UI.setText(rollBtn, "PASSIVA TRAVADA")
+		UI.setDisabled(rollBtn, true, "grey")
+		UI.setText(autoRollBtn, "AUTO-ROLL")
+		UI.setDisabled(autoRollBtn, true, "grey")
 	elseif not canAfford then
-		UI.setText(rollBtn, "SEM TOKENS (PRECISA DE 1 TOKEN)")
+		UI.setText(rollBtn, "SEM TOKENS")
 		UI.setDisabled(rollBtn, true, "grey")
+		UI.setText(autoRollBtn, "AUTO-ROLL")
+		UI.setDisabled(autoRollBtn, true, "grey")
 	else
-		UI.setText(rollBtn, if rolledDef then "ROLETAR NOVA PASSIVA (1 TOKEN)" else "ROLETAR PASSIVA (1 TOKEN)")
+		UI.setText(rollBtn, if rolledDef then "ROLETAR (1 TOKEN)" else "ROLETAR (1 TOKEN)")
 		UI.setDisabled(rollBtn, false, "teal")
+		UI.setText(autoRollBtn, "AUTO-ROLL")
+		UI.setDisabled(autoRollBtn, false, if targetCount > 0 then "purple" else "grey")
 	end
 
 	renderOverlay()
@@ -587,12 +719,13 @@ refresh = function()
 	refreshRight()
 end
 
--- Animacao rapida de giro na carta de passiva (~0.32s)
-local function playSpinPreview()
+-- Animacao de giro passiva por passiva (usa Passives.AutoRollSpeedMult para futuro Game Pass de giro rapido)
+local function playSpinPreview(speedMult: number?)
 	local pool = Passives.RollableList()
 	if #pool == 0 then
 		return
 	end
+	local spd = math.max(0.25, tonumber(speedMult) or 1.0)
 	UI.play("summon_charge")
 	for step = 1, 6 do
 		local pick = pool[math.random(1, #pool)]
@@ -600,9 +733,165 @@ local function playSpinPreview()
 		passNameLbl.Text = pick.Name
 		passDescLbl.Text = pick.Short or ""
 		UI.paint(passCard, RARITY_PANEL[pick.Rarity] or "panelAlt")
-		task.wait(0.045 + step * 0.008)
+		task.wait((0.045 + step * 0.008) / spd)
 	end
 end
+
+local function applyRolledCardVisual(res)
+	if typeof(res) ~= "table" then
+		return
+	end
+	local pCol = RARITY_PANEL[res.Rarity] or "panelAlt"
+	UI.paint(passCard, pCol)
+	UI.setIcon(passIcon, if res.Rarity == "Lendario" then "star" else "sparkle")
+	passRarityLbl.Text = string.format("<font color='%s'><b>PASSIVA %s</b></font>",
+		res.RarityHex or "#FFFFFF", string.upper(res.RarityLabel or res.Rarity or ""))
+	passNameLbl.Text = res.PassiveName or ""
+	passDescLbl.Text = res.PassiveDesc or res.PassiveShort or ""
+	if res.TokensLeft ~= nil and profile and profile.DevInfinite ~= true then
+		profile.PassiveTokens = res.TokensLeft
+		tokenLabel.Text = UI.fmt(res.TokensLeft) .. " Tokens"
+	end
+end
+
+autoTargetsBtn.Activated:Connect(function()
+	if autoRolling or busy then
+		return
+	end
+	UI.play("click")
+	activeOverlay = if activeOverlay == "AutoTargets" then nil else "AutoTargets"
+	renderOverlay()
+end)
+
+autoRollBtn.Activated:Connect(function()
+	if autoRolling then
+		autoRollCancel = true
+		UI.setText(autoRollBtn, "PARANDO...")
+		UI.setDisabled(autoRollBtn, true, "red")
+		UI.play("click")
+		return
+	end
+	if busy or not selectedUid then
+		return
+	end
+	local m = profile and profile.Collection and profile.Collection[selectedUid]
+	if not m then
+		return
+	end
+	if m.PassiveLocked == true then
+		statusMsg.TextColor3 = T.Palette.hpLow
+		statusMsg.Text = "Destrave o cadeado antes de iniciar o Auto-Roll."
+		UI.play("error")
+		return
+	end
+	if countAutoTargets() == 0 then
+		statusMsg.TextColor3 = T.Palette.gold
+		statusMsg.Text = "Escolha pelo menos 1 passiva alvo primeiro!"
+		activeOverlay = "AutoTargets"
+		renderOverlay()
+		UI.play("click")
+		return
+	end
+	local tokens = (profile and profile.PassiveTokens) or 0
+	if profile.DevInfinite ~= true and tokens < (Passives.TokenCost or 1) then
+		statusMsg.TextColor3 = T.Palette.hpLow
+		statusMsg.Text = "Sem Tokens de Passiva para iniciar o Auto-Roll."
+		UI.play("error")
+		return
+	end
+	if typeof(m.PassiveId) == "string" and autoTargets[m.PassiveId] == true then
+		local curDef = Passives.Get(m.PassiveId)
+		statusMsg.TextColor3 = T.Palette.gold
+		statusMsg.Text = "Este personagem j\u{e1} possui o alvo: " .. (curDef and curDef.Name or m.PassiveId) .. "!"
+		UI.play("click")
+		return
+	end
+
+	activeOverlay = nil
+	renderOverlay()
+	busy = true
+	autoRolling = true
+	autoRollCancel = false
+	refreshRight()
+
+	local targetUid = selectedUid
+	local rollsDone = 0
+	local speedMult = math.max(0.25, tonumber(Passives.AutoRollSpeedMult) or 1.0)
+	local stopReason = "Parado pelo jogador."
+	local hitTarget = false
+
+	while autoRolling and not autoRollCancel and win.IsOpen() and selectedUid == targetUid do
+		local curTok = (profile and profile.PassiveTokens) or 0
+		if profile and profile.DevInfinite ~= true and curTok < (Passives.TokenCost or 1) then
+			stopReason = string.format("Tokens esgotados ap\u{f3}s %d giro%s.", rollsDone, if rollsDone == 1 then "" else "s")
+			break
+		end
+
+		rollsDone += 1
+		statusMsg.TextColor3 = T.Palette.gold
+		statusMsg.Text = string.format("AUTO-ROLL · Giro #%d · buscando passiva alvo...", rollsDone)
+
+		local resultOk, resultPayload
+		local done = false
+		task.spawn(function()
+			resultOk, resultPayload = Remotes.RollPassive:InvokeServer(targetUid)
+			done = true
+		end)
+
+		playSpinPreview(speedMult)
+		while not done do
+			task.wait(0.03)
+		end
+
+		if not resultOk or typeof(resultPayload) ~= "table" then
+			stopReason = tostring(resultPayload or "Auto-Roll interrompido.")
+			UI.play("error")
+			break
+		end
+
+		applyRolledCardVisual(resultPayload)
+		if resultPayload.Rarity == "Lendario" then
+			UI.play("summon_legendary")
+		elseif resultPayload.Rarity == "Epico" then
+			UI.play("summon_epic")
+		else
+			UI.play("summon_reveal")
+		end
+
+		-- Para EXCLUSIVAMENTE se caiu em uma das passivas marcadas pelo usuario
+		if autoTargets[resultPayload.PassiveId] == true then
+			hitTarget = true
+			stopReason = string.format("Alvo obtido: %s (%s) em %d giro%s!",
+				resultPayload.PassiveName or resultPayload.PassiveId,
+				resultPayload.RarityLabel or resultPayload.Rarity or "",
+				rollsDone,
+				if rollsDone == 1 then "" else "s"
+			)
+			break
+		end
+
+		if profile and profile.DevInfinite ~= true and (resultPayload.TokensLeft or 0) < (Passives.TokenCost or 1) then
+			stopReason = string.format("Tokens esgotados ap\u{f3}s %d giro%s.", rollsDone, if rollsDone == 1 then "" else "s")
+			break
+		end
+
+		-- Pausa breve para o jogador ler a passiva sorteada antes do proximo giro (controlada por speedMult)
+		task.wait(0.24 / speedMult)
+	end
+
+	autoRolling = false
+	autoRollCancel = false
+	local okP, fresh = pcall(function()
+		return Remotes.GetProfile:InvokeServer()
+	end)
+	if okP and typeof(fresh) == "table" then
+		profile = fresh
+	end
+	busy = false
+	statusMsg.TextColor3 = if hitTarget then T.Palette.hpHigh else T.Palette.gold
+	statusMsg.Text = stopReason
+	refresh()
+end)
 
 rollBtn.Activated:Connect(function()
 	if busy or not selectedUid then
@@ -734,6 +1023,8 @@ overlayCloseBtn.Activated:Connect(function()
 end)
 
 win.CloseButton.Activated:Connect(function()
+	autoRollCancel = true
+	autoRolling = false
 	activeOverlay = nil
 	portrait.Clear()
 	clearListCards()
@@ -772,6 +1063,8 @@ end)
 
 UI.onBattle(function(on)
 	if on and win.IsOpen() then
+		autoRollCancel = true
+		autoRolling = false
 		activeOverlay = nil
 		portrait.Clear()
 		clearListCards()

@@ -662,9 +662,9 @@ assert(hpCfg.ActivationKey == Enum.KeyCode.R and hpCfg.Combat.ProjectileSpeed ==
 local secRar = Characters.Rarities.Secreto
 local legRar = Characters.Rarities.Lendario
 assert(secRar and secRar.StatMultiplier > legRar.StatMultiplier, "Expected Secreto StatMultiplier > Lendario")
-assert(Summon.SecretChance == 0.00001 and Summon.SecretMinAccountLevel == 15, "Expected Secreto 0.001% chance & Lv 15+ requirement")
-assert(Summon.RatesFor("Comum", nil, 14).Secreto == 0 and Summon.RatesFor("Comum", nil, 15).Secreto == 0.00001, "Expected Secreto gated at Account Lv 15 on Comum")
-assert(Summon.RatesFor("Premium", nil, 14).Secreto == 0 and Summon.RatesFor("Premium", nil, 15).Secreto == 0.00001, "Expected Secreto gated at Account Lv 15 on Premium")
+assert(math.abs(Summon.SecretChance - (1 / 15000)) < 1e-9 and Summon.SecretMinAccountLevel == 15, "Expected Secreto 1/15000 chance & Lv 15+ requirement")
+assert(Summon.RatesFor("Comum", nil, 14).Secreto == 0 and math.abs(Summon.RatesFor("Comum", nil, 15).Secreto - (1 / 15000)) < 1e-9, "Expected Secreto gated at Account Lv 15 on Comum")
+assert(Summon.RatesFor("Premium", nil, 14).Secreto == 0 and math.abs(Summon.RatesFor("Premium", nil, 15).Secreto - (1 / 15000)) < 1e-9, "Expected Secreto gated at Account Lv 15 on Premium")
 local secCol = Summon.RarityColor.Secreto
 assert(secCol and secCol.R < 0.15 and secCol.G < 0.15 and secCol.B < 0.15, "Expected black color for Secreto rarity")
 local sukDef = Characters.Get("Sukuna")
@@ -1728,7 +1728,63 @@ for _, elem in ipairs({ "Doton", "Katon", "Suiton" }) do
     assert(dRoot.Parent == nil, "Expected 0 leaked dragon instances after cleanup for " .. elem)
 end
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 34: UpdateBatch2 (Tower Passive Drops, Auto-Sell, Sukuna 1/15k, Passive Auto-Roll, Shiny Transfer Machine, Gym Locks, Stage Transition)
+assert(Passives.Drops.TowerEasyChance == 0.35 and Passives.Drops.TowerMediumChance == 0.75, "Expected Tower Easy 35% / Medium 75% passive token drops")
+assert(Passives.Drops.TowerHardDaily == 2 and Passives.Drops.TowerHardRepeat == 1, "Expected Tower Hard 2 daily / 1 repeat guaranteed")
+assert(Passives.Drops.TowerInfiniteFloorChance == 0.25 and Passives.Drops.TowerInfiniteHighFloorChance == 0.40, "Expected Infinite floor passive token drops 25%/40%")
+assert(Passives.Drops.TowerInfiniteBossQty(5) == 1 and Passives.Drops.TowerInfiniteBossQty(15) == 2 and Passives.Drops.TowerInfiniteBossQty(30) == 3,
+    "Expected Infinite Boss passive token scaling 1/2/3 at floors 5/15/30")
+assert(math.abs(Summon.SecretChance - (1 / 15000)) < 1e-9, "Expected Sukuna SecretChance == 1/15000")
+
+local asCfg = Summon.SanitizeAutoSell({ Comum = true, Raro = true, Epico = true, Lendario = true, Secreto = true, KeepNew = true })
+assert(asCfg.Comum and asCfg.Raro and asCfg.Epico and asCfg.KeepNew and asCfg.Lendario == nil and asCfg.Secreto == nil, "SanitizeAutoSell must only allow Comum/Raro/Epico + KeepNew")
+assert(Summon.ShouldAutoSell(asCfg, "Comum", false, false) == true, "AutoSell should sell non-shiny non-new Comum")
+assert(Summon.ShouldAutoSell(asCfg, "Comum", true, false) == false, "AutoSell must NEVER sell Shiny")
+assert(Summon.ShouldAutoSell(asCfg, "Comum", false, true) == false, "AutoSell must protect new when KeepNew=true")
+assert(Summon.ShouldAutoSell({ Comum = true, KeepNew = false }, "Comum", false, true) == true, "AutoSell must sell new when KeepNew=false")
+assert(Summon.ShouldAutoSell(asCfg, "Lendario", false, false) == false and Summon.ShouldAutoSell(asCfg, "Secreto", false, false) == false, "AutoSell must NEVER sell Lendario/Secreto")
+assert(sg.SummonGui.SummonClient.Source:find("AutoSellPanel", 1, true) and sss.Economy.SummonService.Source:find("SetAutoSell", 1, true),
+    "SummonClient/SummonService must implement Auto-Sell")
+
+assert(sg.PassiveRerollGui.PassiveRerollClient.Source:find("AutoRollBtn", 1, true) and sg.PassiveRerollGui.PassiveRerollClient.Source:find("AutoTargetsBtn", 1, true),
+    "PassiveRerollClient must include AutoRollBtn and AutoTargetsBtn")
+assert(typeof(Passives.AutoRollSpeedMult) == "number" and Passives.AutoRollSpeedMult > 0, "Passives.AutoRollSpeedMult must be defined")
+
+assert(Summon.ShinyTokenGemCost == 50 and Summon.ShinyTokenOffers.Shiny1.Gems == 50, "Expected Shiny Token price == 50 Gems")
+assert(Summon.ShinyTransferCost("Comum") == 2000 and Summon.ShinyTransferCost("Raro") == 5000 and Summon.ShinyTransferCost("Epico") == 12000 and Summon.ShinyTransferCost("Lendario") == 25000 and Summon.ShinyTransferCost("Secreto") == 50000,
+    "Expected ShinyTransferCost 2k/5k/12k/25k/50k")
+assert(AccountLevel.RewardFor(20).ShinyTokens == 1 and AccountLevel.RewardFor(40).ShinyTokens == 1 and AccountLevel.RewardFor(50).ShinyTokens == 1,
+    "Expected ShinyToken milestone at Account Lv 20, 40, 50")
+assert(codesMod.SHINYTOKEN and codesMod.SHINYTOKEN.ShinyTokens == 10, "Missing SHINYTOKEN dev code")
+assert(sss.Economy:FindFirstChild("ShinyTransferService"), "Missing ServerScriptService.Economy.ShinyTransferService")
+assert(sg:FindFirstChild("ShinyTransferGui") and sg.ShinyTransferGui:FindFirstChild("ShinyTransferClient"), "Missing StarterGui.ShinyTransferGui.ShinyTransferClient")
+local shinyShrine34 = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("ShinyTransferShrine")
+assert(shinyShrine34 and shinyShrine34:FindFirstChild("ShinyTransferPrompt", true), "Missing Workspace.Map.ShinyTransferShrine with ShinyTransferPrompt")
+local shCF34, shSz34 = shinyShrine34:GetBoundingBox()
+local shMin34, shMax34 = shCF34.Position - shSz34 * 0.5, shCF34.Position + shSz34 * 0.5
+for _, pl in ipairs(workspace.Plots:GetChildren()) do
+    local pCF, pSz = pl:GetBoundingBox()
+    local pMin, pMax = pCF.Position - pSz * 0.5, pCF.Position + pSz * 0.5
+    local ov = (shMin34.X <= pMax.X and shMax34.X >= pMin.X) and (shMin34.Z <= pMax.Z and shMax34.Z >= pMin.Z)
+    assert(not ov, "ShinyTransferShrine must NOT overlap " .. pl.Name)
+end
+
+assert(Gyms.IsUnlocked({}, "Naruto") == true, "1st Gym (Naruto) must be unlocked initially")
+local okOne, reqOne = Gyms.IsUnlocked({}, "OnePiece")
+assert(not okOne and reqOne and reqOne.Id == "Naruto", "2nd Gym (OnePiece) must require Naruto cleared")
+assert(Gyms.IsUnlocked({ Naruto = true }, "OnePiece") == true, "OnePiece must unlock after Naruto cleared")
+local okDb, reqDb = Gyms.IsUnlocked({ Naruto = true, OnePiece = true, Bleach = true }, "DragonBall")
+assert(not okDb and reqDb and reqDb.Id == "JujutsuKaisen", "DragonBall Gym must require JujutsuKaisen cleared")
+assert(Gyms.IsUnlocked({ Naruto = true, OnePiece = true, Bleach = true, JujutsuKaisen = true }, "DragonBall") == true, "DragonBall must unlock after JujutsuKaisen cleared")
+assert(sss.Tower.TowerService.Source:find("Gyms.IsUnlocked", 1, true) and sg.TowerGui.TowerClient.Source:find("Gyms.IsUnlocked", 1, true),
+    "TowerService and TowerClient must enforce sequential Gyms.IsUnlocked")
+
+assert(sss.Tower.TowerService.Source:find("NextTransition", 1, true) and sss.Battle.BattleService.Source:find("NextTransition", 1, true),
+    "TowerService and BattleService must pass NextTransition for stage swaps")
+assert(sg.BattleGui.BattleClient.Source:find("StageTransitionOverlay", 1, true) and sg.BattleGui.BattleClient.Source:find("showStageTransition", 1, true),
+    "BattleClient must render StageTransitionOverlay during Tower/Gym fight transitions")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

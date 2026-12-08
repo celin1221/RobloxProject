@@ -73,6 +73,7 @@ export type LevelReward = {
 	Title: string,
 	Gold: number?,
 	Gems: number?,
+	ShinyTokens: number?,
 	Tickets: { Comum: number?, Premium: number? }?,
 	Items: { [string]: number }?,
 }
@@ -99,12 +100,14 @@ function AccountLevel.RewardFor(level: number): LevelReward
 		local gems = math.min(120, 20 + tierIdx * 10)
 		local premTickets = if tierIdx >= 5 then 3 elseif tierIdx >= 3 then 2 else 1
 		local doceEpico = math.min(5, tierIdx)
+		local shinyTokens = if lv == 20 or lv == 40 or lv == 50 then 1 else nil
 		return {
 			Level = lv,
 			Tier = "Lendario",
 			Title = "Marco Lend\u{e1}rio \u{b7} N\u{ed}vel " .. lv,
 			Gold = gold,
 			Gems = gems,
+			ShinyTokens = shinyTokens,
 			Tickets = { Premium = premTickets },
 			Items = { DoceEpico = doceEpico },
 		}

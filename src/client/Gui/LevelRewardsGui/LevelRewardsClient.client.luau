@@ -37,6 +37,9 @@ local function rewardText(r: AccountLevel.LevelReward): string
 	if r.Gems and r.Gems > 0 then
 		table.insert(parts, UI.fmt(r.Gems) .. " Gemas")
 	end
+	if r.ShinyTokens and r.ShinyTokens > 0 then
+		table.insert(parts, r.ShinyTokens .. "x Token Shiny")
+	end
 	if r.Tickets then
 		if r.Tickets.Premium and r.Tickets.Premium > 0 then
 			table.insert(parts, r.Tickets.Premium .. "x Invoca\u{e7}\u{e3}o Premium")
@@ -63,6 +66,9 @@ local function rewardText(r: AccountLevel.LevelReward): string
 end
 
 local function rewardIcon(r: AccountLevel.LevelReward): string
+	if r.ShinyTokens and r.ShinyTokens > 0 then
+		return "sparkle"
+	end
 	if r.Tickets then
 		return "ticket"
 	end

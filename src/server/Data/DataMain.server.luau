@@ -22,6 +22,8 @@ local PassiveRerollService = require(ServerScriptService.Economy:WaitForChild("P
 PassiveRerollService.Init()
 local StarEvolutionService = require(ServerScriptService.Economy:WaitForChild("StarEvolutionService"))
 StarEvolutionService.Init()
+local ShinyTransferService = require(ServerScriptService.Economy:WaitForChild("ShinyTransferService"))
+ShinyTransferService.Init()
 local MonetizationService = require(ServerScriptService.Economy:WaitForChild("MonetizationService"))
 MonetizationService.OnBenefitsChanged(BaseService.RefreshLook)
 MonetizationService.Init()
@@ -198,6 +200,17 @@ if RunService:IsStudio() then
 			return PassiveRerollService.BuyWithGems(player, ...)
 		elseif action == "starevolve" then
 			return StarEvolutionService.Evolve(player, ...)
+		elseif action == "addshinytokens" then
+			local data = PlayerDataService.Get(player)
+			local given = ShinyTransferService.AddTokens(data, tonumber((...)) or 5)
+			PlayerDataService.MarkChanged(player)
+			return given, data and data.ShinyTokens or 0
+		elseif action == "shinytransfer" then
+			return ShinyTransferService.Transfer(player, ...)
+		elseif action == "buyshinytokens" then
+			return ShinyTransferService.BuyWithGems(player, ...)
+		elseif action == "setautosell" then
+			return require(ServerScriptService.Economy.SummonService).SetAutoSell(player, ...)
 		elseif action == "raid" then
 			return RaidService.Dev(player, ...)
 		elseif action == "pvp" then

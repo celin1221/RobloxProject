@@ -87,6 +87,15 @@ local function grantReward(player: Player, data: any, r: AccountLevel.LevelRewar
 		data.Gems = (data.Gems or 0) + r.Gems
 		table.insert(parts, "+" .. r.Gems .. " gemas")
 	end
+	if r.ShinyTokens and r.ShinyTokens > 0 then
+		local cap = if data.DevInfinite == true then 99999 else 999
+		local have = math.max(0, math.floor(tonumber(data.ShinyTokens) or 0))
+		local given = math.min(math.floor(r.ShinyTokens), math.max(0, cap - have))
+		if given > 0 then
+			data.ShinyTokens = have + given
+			table.insert(parts, "+" .. given .. " Token Shiny")
+		end
+	end
 	if r.Tickets then
 		data.Tickets = data.Tickets or { Comum = 0, Premium = 0 }
 		if r.Tickets.Comum and r.Tickets.Comum > 0 then

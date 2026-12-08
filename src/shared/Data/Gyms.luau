@@ -205,6 +205,38 @@ function Gyms.Get(id: string?)
 	return if typeof(id) == "string" then Gyms.List[id] else nil
 end
 
+function Gyms.Index(id: string?): number
+	if typeof(id) ~= "string" then
+		return 0
+	end
+	return table.find(Gyms.Order, id) or 0
+end
+
+-- Retorna o Ginasio imediatamente anterior na progressao obrigatoria (nil para o 1o ginasio)
+function Gyms.PreviousGym(id: string?)
+	local idx = Gyms.Index(id)
+	if idx <= 1 then
+		return nil
+	end
+	return Gyms.List[Gyms.Order[idx - 1]]
+end
+
+-- Confere se o ginasio esta liberado (exige ter vencido o ginasio anterior em GymsCleared)
+function Gyms.IsUnlocked(gymsCleared, id: string?): (boolean, any)
+	local gym = Gyms.Get(id)
+	if not gym then
+		return false, nil
+	end
+	local prev = Gyms.PreviousGym(gym.Id)
+	if not prev then
+		return true, nil
+	end
+	if typeof(gymsCleared) == "table" and gymsCleared[prev.Id] == true then
+		return true, nil
+	end
+	return false, prev
+end
+
 function Gyms.ByAnime(animeId: string?)
 	if typeof(animeId) ~= "string" then
 		return nil

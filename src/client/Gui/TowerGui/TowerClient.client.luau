@@ -603,23 +603,36 @@ local function refreshGymsView()
 
 		local card = gymCards[gymId]
 		if card then
+			local unlocked, prevGym = Gyms.IsUnlocked(clearedMap, gymId)
 			local bannerOpen = bannersMap[card.Gym.Anime] == true
-			card.EmblemIcon.ImageColor3 = if cleared then Color3.new(1, 1, 1) else Color3.fromRGB(130, 130, 145)
-			card.EmblemIcon.ImageTransparency = if cleared then 0 else 0.4
-			if cleared then
+			card.EmblemIcon.ImageColor3 = if cleared then Color3.new(1, 1, 1) elseif unlocked then Color3.fromRGB(165, 175, 200) else Color3.fromRGB(85, 88, 102)
+			card.EmblemIcon.ImageTransparency = if cleared then 0 elseif unlocked then 0.25 else 0.65
+			if not unlocked then
+				local prevName = if prevGym then prevGym.Name else "Gin\u{e1}sio anterior"
+				card.StatusChip.Face.Label.Text = "BLOQUEADO"
+				UI.paint(card.StatusChip, "red")
+				UI.setText(card.Button, "TRANCADO")
+				UI.setDisabled(card.Button, true, "grey")
+				card.RewardLabel.Text = "Ven\u{e7}a o " .. prevName .. " primeiro para liberar."
+			elseif cleared then
 				card.StatusChip.Face.Label.Text = "CONQUISTADO"
 				UI.paint(card.StatusChip, "green")
 				UI.setText(card.Button, "REVANCHE")
+				UI.setDisabled(card.Button, false, card.Gym.Color or "orange")
+				card.RewardLabel.Text = gymRewardText(card.Gym, cleared)
 			elseif bannerOpen then
 				card.StatusChip.Face.Label.Text = "BANNER ABERTO"
 				UI.paint(card.StatusChip, "blue")
 				UI.setText(card.Button, "DESAFIAR")
+				UI.setDisabled(card.Button, false, card.Gym.Color or "orange")
+				card.RewardLabel.Text = gymRewardText(card.Gym, cleared)
 			else
 				card.StatusChip.Face.Label.Text = "LIBERA BANNER"
 				UI.paint(card.StatusChip, "orange")
 				UI.setText(card.Button, "DESAFIAR")
+				UI.setDisabled(card.Button, false, card.Gym.Color or "orange")
+				card.RewardLabel.Text = gymRewardText(card.Gym, cleared)
 			end
-			card.RewardLabel.Text = gymRewardText(card.Gym, cleared)
 		end
 	end
 	badgesTitle.Text = string.format("INS\u{cd}GNIAS %d/%d", count, #Gyms.Order)

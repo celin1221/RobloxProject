@@ -30,6 +30,7 @@ local DataFolder = ServerScriptService:WaitForChild("Data")
 local PlayerDataService = require(DataFolder:WaitForChild("PlayerDataService"))
 local AccountLevelService = require(DataFolder:WaitForChild("AccountLevelService"))
 local ProgressionService = require(DataFolder:WaitForChild("ProgressionService"))
+local AlbumService = require(DataFolder:WaitForChild("AlbumService"))
 local RetentionService = require(DataFolder:WaitForChild("RetentionService"))
 local BattleService = require(ServerScriptService:WaitForChild("Battle"):WaitForChild("BattleService"))
 
@@ -166,8 +167,11 @@ function SummonService.Summon(player: Player, portalId: string, count: number, b
 	if portal.PaidRandom and player:GetAttribute("PaidRandomRestricted") ~= false then
 		return false, "O " .. portal.Name .. " n\u{e3}o est\u{e1} dispon\u{ed}vel na sua regi\u{e3}o. Use o Portal Comum."
 	end
+	local autoSellCfg = Summon.SanitizeAutoSell(data.AutoSell)
+	local anyAutoSell = autoSellCfg.Comum or autoSellCfg.Raro or autoSellCfg.Epico
 	local free = Benefits.CollectionMax(data) - Benefits.CollectionCount(data)
-	if free < count then
+	local minFreeNeeded = if anyAutoSell then 1 else count
+	if free < minFreeNeeded then
 		return false, "Dep\u{f3}sito de personagens cheio (" .. Benefits.CollectionCount(data) .. "/" .. Benefits.CollectionMax(data) .. "). Venda ou funda repetidos."
 	end
 	if not data.StarterChosen then
@@ -206,6 +210,7 @@ function SummonService.Summon(player: Player, portalId: string, count: number, b
 	local rates = Summon.RatesFor(portalId, data.Benefits, accountLevel, bannerCfg.Id)
 	local allowedAnimes = if not animeFilter then unlockedAnimeSet(data) else nil
 	local banner = if bannerCfg.CommonOnly then nil else SummonService.BannerOf(portalId, bannerCfg.Id, allowedAnimes)
+	local totalAutoSoldGold = 0
 	for i = 1, count do
 		local rarity, forced, newPity, shiny = Summon.Roll(portalId, rng, pity, rates, accountLevel, bannerCfg.Id)
 		pity = newPity
@@ -213,26 +218,60 @@ function SummonService.Summon(player: Player, portalId: string, count: number, b
 		local def = Characters.Get(charId)
 		local isNew = data.Album.Owned[charId] == nil
 		local variant = if shiny then "Brilhante" else nil
-		local toTeam = #data.Team < MAX_TEAM
-		local uid, albumLines = ProgressionService.AddCharacter(player, charId, Summon.SummonLevel, toTeam, variant, nil, { Source = "Summon" })
-		local member = data.Collection[uid]
-		table.insert(results, {
-			Uid = uid,
-			CharacterId = charId,
-			Name = def.Name,
-			ModelName = def.ModelName or charId,
-			Anime = def.Anime or "Generico",
-			BannerId = bannerCfg.Id,
-			Type = def.Type,
-			Rarity = def.Rarity, -- raridade do personagem entregue
-			Rolled = rarity, -- raridade sorteada
-			Forced = forced, -- veio pela garantia
-			Banner = banner ~= nil and charId == banner,
-			Variant = variant,
-			Genetics = member and member.Genetics,
-			New = isNew,
-			Album = albumLines,
-		})
+		local willAutoSell = Summon.ShouldAutoSell(autoSellCfg, def.Rarity, shiny, isNew)
+		if willAutoSell then
+			local albumLines = AlbumService.Record(data, charId, variant)
+			local soldGold = Summon.SellPrice[def.Rarity] or 0
+			if soldGold > 0 then
+				data.Gold = (data.Gold or 0) + soldGold
+				totalAutoSoldGold += soldGold
+			end
+			table.insert(results, {
+				Uid = nil,
+				CharacterId = charId,
+				Name = def.Name,
+				ModelName = def.ModelName or charId,
+				Anime = def.Anime or "Generico",
+				BannerId = bannerCfg.Id,
+				Type = def.Type,
+				Rarity = def.Rarity,
+				Rolled = rarity,
+				Forced = forced,
+				Banner = banner ~= nil and charId == banner,
+				Variant = variant,
+				Genetics = nil,
+				New = isNew,
+				Album = albumLines,
+				AutoSold = true,
+				SoldGold = soldGold,
+			})
+		else
+			local toTeam = #data.Team < MAX_TEAM
+			local uid, albumLines = ProgressionService.AddCharacter(player, charId, Summon.SummonLevel, toTeam, variant, nil, { Source = "Summon" })
+			local member = data.Collection[uid]
+			table.insert(results, {
+				Uid = uid,
+				CharacterId = charId,
+				Name = def.Name,
+				ModelName = def.ModelName or charId,
+				Anime = def.Anime or "Generico",
+				BannerId = bannerCfg.Id,
+				Type = def.Type,
+				Rarity = def.Rarity, -- raridade do personagem entregue
+				Rolled = rarity, -- raridade sorteada
+				Forced = forced, -- veio pela garantia
+				Banner = banner ~= nil and charId == banner,
+				Variant = variant,
+				Genetics = member and member.Genetics,
+				New = isNew,
+				Album = albumLines,
+				AutoSold = false,
+				SoldGold = 0,
+			})
+		end
+	end
+	if totalAutoSoldGold > 0 then
+		player:SetAttribute("LiveGold", data.Gold)
 	end
 	if not bannerCfg.NoPity then
 		data.SummonPity[portal.PityKey] = pity
@@ -302,6 +341,21 @@ local function collectionCount(data): number
 		n += 1
 	end
 	return n
+end
+
+-- Salva configuracao de Auto-Sell do Summon no perfil (somente Comum/Raro/Epico + KeepNew; Brilhantes sempre protegidos)
+function SummonService.SetAutoSell(player: Player, cfg: any)
+	local data = PlayerDataService.Get(player)
+	if not data then
+		return false, "Dados ainda carregando."
+	end
+	if typeof(cfg) ~= "table" then
+		return false, "Configura\u{e7}\u{e3}o inv\u{e1}lida."
+	end
+	data.AutoSell = Summon.SanitizeAutoSell(cfg)
+	PlayerDataService.MarkChanged(player)
+	task.spawn(PlayerDataService.SaveNow, player)
+	return true, table.clone(data.AutoSell)
 end
 
 -- Alterna o selo Favorito de um personagem (protege contra venda individual, venda em lote e fusao)
@@ -547,6 +601,7 @@ function SummonService.Init()
 	ensureRF("ToggleFavorite").OnServerInvoke = guarded(SummonService.ToggleFavorite)
 	ensureRF("SellCharacter").OnServerInvoke = guarded(SummonService.SellCharacter)
 	ensureRF("SellUnfavorited").OnServerInvoke = guarded(SummonService.SellUnfavorited)
+	ensureRF("SetAutoSell").OnServerInvoke = guarded(SummonService.SetAutoSell)
 	Players.PlayerRemoving:Connect(function(player)
 		busy[player] = nil
 	end)

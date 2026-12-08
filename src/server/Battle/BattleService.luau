@@ -459,9 +459,21 @@ local function finish(session)
 	if sessions[session.Player] ~= session then
 		return
 	end
-	BattleEndRE:FireClient(session.Player, session.Id, { Result = result, Reason = battle.EndReason })
+	local nextTransition = nil
+	if session.Opts and typeof(session.Opts.NextTransition) == "function" then
+		local okT, tData = pcall(session.Opts.NextTransition, result)
+		if okT and typeof(tData) == "table" then
+			nextTransition = tData
+		end
+	end
+	BattleEndRE:FireClient(session.Player, session.Id, {
+		Result = result,
+		Reason = battle.EndReason,
+		NextTransition = nextTransition,
+	})
 	playVictoryModels(session, battle.Winner)
-	task.wait(Config.EndScreenTime * (Config.TimeScale or 1))
+	local waitSecs = if nextTransition ~= nil then math.min(0.65, Config.EndScreenTime) else Config.EndScreenTime
+	task.wait(waitSecs * (Config.TimeScale or 1))
 	cleanup(session, not (session.Opts and session.Opts.KeepPlayer))
 end
 

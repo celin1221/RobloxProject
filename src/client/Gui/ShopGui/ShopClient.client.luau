@@ -19,6 +19,7 @@ local Items = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("Items
 local Base = require(ReplicatedStorage.Data:WaitForChild("Base"))
 local Benefits = require(ReplicatedStorage.Data:WaitForChild("Benefits"))
 local Passives = require(ReplicatedStorage.Data:WaitForChild("Passives"))
+local Summon = require(ReplicatedStorage.Data:WaitForChild("Summon"))
 local ProductIds = require(ReplicatedStorage.Data:WaitForChild("ProductIds"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local T = UI.Theme
@@ -221,6 +222,28 @@ local function refreshItems()
 			OnClick = function()
 				local ok, text = Remotes.BuyPassiveTokens:InvokeServer(offer.Id)
 				show(ok, text, "purchase")
+			end,
+		})
+	end
+	-- Cartao de Token Shiny (compra direta por Gemas: 1x = 50 Gemas / 5x = 225 Gemas)
+	local sTokCard, stface = UI.panel(list, { Name = "Row_ShinyToken", Color = "teal", Corner = T.Corner.Card, Shadow = false, StrokeColor = Color3.fromRGB(115, 244, 255), StrokeMult = 1.2, LayoutOrder = 0 })
+	UI.shine(sTokCard)
+	UI.icon(stface, "sparkle", { Name = "Icon", Size = UDim2.fromScale(0.36, 0.2), Position = UDim2.fromScale(0.5, 0.03), AnchorPoint = Vector2.new(0.5, 0) })
+	UI.text(stface, "Tem " .. UI.fmt(profile.ShinyTokens or 0), { Name = "Owned", Size = UDim2.fromScale(0.38, 0.08), Position = UDim2.fromScale(0.95, 0.03), AnchorPoint = Vector2.new(1, 0), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Right })
+	UI.text(stface, "Token Shiny", { Name = "Name", Size = UDim2.fromScale(0.9, 0.09), Position = UDim2.fromScale(0.05, 0.24), Role = "Small", Color = "gold" })
+	UI.text(stface, "Transfere Shiny no Port\u{e3}o Oeste", { Name = "Desc", Size = UDim2.fromScale(0.9, 0.09), Position = UDim2.fromScale(0.05, 0.34), Role = "Small", Color = "inkSoft", StrokeMult = 0.4 })
+	for k, offer in ipairs(Summon.SortedShinyTokenOffers()) do
+		priceButton(stface, {
+			Name = "Buy_" .. offer.Id,
+			Icon = "gem",
+			Text = (if offer.Tokens > 1 then ("x" .. offer.Tokens .. " ") else "") .. UI.fmt(offer.Gems),
+			Size = UDim2.fromScale(0.86, 0.2),
+			Position = UDim2.fromScale(0.07, 0.5 + (k - 1) * 0.245),
+			Color = if k == 1 then "purple" else "gold",
+			OnClick = function()
+				local ok, res = Remotes:WaitForChild("BuyShinyTokens"):InvokeServer(offer.Id)
+				local txt = if typeof(res) == "table" then (res.Message or "Token Shiny adquirido!") else tostring(res or "")
+				show(ok, txt, "purchase")
 			end,
 		})
 	end

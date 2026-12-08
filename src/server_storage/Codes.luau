@@ -355,6 +355,18 @@ return {
 		DevOnly = true,
 	},
 
+	-- Tokens da Maquina de Transferencia Shiny
+	SHINYTOKEN = {
+		ShinyTokens = 10,
+		Repeatable = true,
+		DevOnly = true,
+	},
+	DEVSHINYTOKEN = {
+		ShinyTokens = 10,
+		Repeatable = true,
+		DevOnly = true,
+	},
+
 	-- Todos os personagens principais de uma vez no nivel maximo (Nv. 50)
 	DEVALL = {
 		Characters = {

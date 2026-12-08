@@ -24,6 +24,7 @@ local Progression = require(Data:WaitForChild("Progression"))
 local Training = require(Data:WaitForChild("Training"))
 local Benefits = require(Data:WaitForChild("Benefits"))
 local Items = require(Data:WaitForChild("Items"))
+local Summon = require(Data:WaitForChild("Summon"))
 local VariantController = require(ReplicatedStorage:WaitForChild("VariantController"))
 
 local Core = ReplicatedStorage:WaitForChild("Core")
@@ -34,6 +35,7 @@ local PlayerDataService = require(DataSvc:WaitForChild("PlayerDataService"))
 local AccountLevelService = require(DataSvc:WaitForChild("AccountLevelService"))
 local ProgressionService = require(DataSvc:WaitForChild("ProgressionService"))
 local PassiveRerollService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("PassiveRerollService"))
+local ShinyTransferService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("ShinyTransferService"))
 local Clock = require(DataSvc:WaitForChild("Clock"))
 
 local BattleFolder = ServerScriptService:WaitForChild("Battle")
@@ -684,6 +686,15 @@ local function runRaidLoop(raid)
 					end
 					if rewards.PassiveTokens and rewards.PassiveTokens > 0 then
 						PassiveRerollService.AddTokens(data, rewards.PassiveTokens)
+					end
+					local shinyChance = Summon.ShinyTokenDrops
+						and Summon.ShinyTokenDrops.RaidByStars
+						and Summon.ShinyTokenDrops.RaidByStars[raid.Stars]
+					if shinyChance and rng:NextNumber() < shinyChance then
+						local givenShiny = ShinyTransferService.AddTokens(data, 1)
+						if givenShiny > 0 then
+							rewards.ShinyTokens = givenShiny
+						end
 					end
 					PlayerDataService.MarkChanged(p)
 					task.spawn(PlayerDataService.SaveNow, p)

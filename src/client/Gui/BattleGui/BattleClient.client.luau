@@ -1512,7 +1512,156 @@ local function setInBattle(on: boolean)
 	end
 end
 
+-- Cortina rapida de transicao entre lutas consecutivas (Torre / Ginasio) para eliminar zoom-out/zoom-in da camera
+local transitionOverlay = Instance.new("Frame")
+transitionOverlay.Name = "StageTransitionOverlay"
+transitionOverlay.Size = UDim2.fromScale(1.2, 1.2)
+transitionOverlay.Position = UDim2.fromScale(0.5, 0.5)
+transitionOverlay.AnchorPoint = Vector2.new(0.5, 0.5)
+transitionOverlay.BackgroundColor3 = Color3.fromRGB(16, 21, 52)
+transitionOverlay.BackgroundTransparency = 1
+transitionOverlay.BorderSizePixel = 0
+transitionOverlay.Visible = false
+transitionOverlay.ZIndex = 90
+transitionOverlay.Parent = gui
+do
+	local grad = Instance.new("UIGradient")
+	grad.Rotation = 90
+	grad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(14, 18, 46)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(28, 38, 92)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 14, 34)),
+	})
+	grad.Parent = transitionOverlay
+end
+
+local transCenter = Instance.new("Frame")
+transCenter.Name = "Center"
+transCenter.Size = UDim2.fromScale(0.66, 0.28)
+transCenter.Position = UDim2.fromScale(0.5, 0.5)
+transCenter.AnchorPoint = Vector2.new(0.5, 0.5)
+transCenter.BackgroundTransparency = 1
+transCenter.ZIndex = 91
+transCenter.Parent = transitionOverlay
+
+local transLineTop = Instance.new("Frame")
+transLineTop.Name = "LineTop"
+transLineTop.Size = UDim2.new(0.45, 0, 0, 3)
+transLineTop.Position = UDim2.fromScale(0.5, 0.14)
+transLineTop.AnchorPoint = Vector2.new(0.5, 0.5)
+transLineTop.BackgroundColor3 = Color3.fromRGB(90, 215, 255)
+transLineTop.BackgroundTransparency = 1
+transLineTop.BorderSizePixel = 0
+transLineTop.ZIndex = 92
+transLineTop.Parent = transCenter
+
+local transBadgeLbl = UI.text(transCenter, "", {
+	Name = "Badge",
+	Size = UDim2.fromScale(0.94, 0.22),
+	Position = UDim2.fromScale(0.5, 0.20),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Role = "Small",
+	Color = "gold",
+	ZIndex = 92,
+})
+transBadgeLbl.TextTransparency = 1
+
+local transTitleLbl = UI.text(transCenter, "", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.94, 0.36),
+	Position = UDim2.fromScale(0.5, 0.42),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Role = "Title",
+	Color = "onDark",
+	ZIndex = 92,
+})
+transTitleLbl.TextTransparency = 1
+
+local transSubLbl = UI.text(transCenter, "", {
+	Name = "Subtitle",
+	Size = UDim2.fromScale(0.94, 0.22),
+	Position = UDim2.fromScale(0.5, 0.78),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Role = "Body",
+	Color = "teal",
+	ZIndex = 92,
+})
+transSubLbl.TextTransparency = 1
+
+local transLineBot = Instance.new("Frame")
+transLineBot.Name = "LineBot"
+transLineBot.Size = UDim2.new(0.45, 0, 0, 3)
+transLineBot.Position = UDim2.fromScale(0.5, 0.99)
+transLineBot.AnchorPoint = Vector2.new(0.5, 0.5)
+transLineBot.BackgroundColor3 = Color3.fromRGB(255, 210, 82)
+transLineBot.BackgroundTransparency = 1
+transLineBot.BorderSizePixel = 0
+transLineBot.ZIndex = 92
+transLineBot.Parent = transCenter
+
+local transitionActive = false
+local transitionToken = 0
+
+local function showStageTransition(info)
+	transitionToken += 1
+	local myTok = transitionToken
+	transitionActive = true
+	transBadgeLbl.Text = tostring((info and info.Badge) or "PR\u{d3}XIMA LUTA")
+	transTitleLbl.Text = tostring((info and info.Title) or "PREPARANDO OPONENTE")
+	transSubLbl.Text = tostring((info and info.Subtitle) or "")
+	transitionOverlay.Visible = true
+	transitionOverlay.BackgroundTransparency = 1
+	transBadgeLbl.TextTransparency = 1
+	transTitleLbl.TextTransparency = 1
+	transSubLbl.TextTransparency = 1
+	transLineTop.BackgroundTransparency = 1
+	transLineBot.BackgroundTransparency = 1
+	local tw = TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(transitionOverlay, tw, { BackgroundTransparency = 0.02 }):Play()
+	TweenService:Create(transBadgeLbl, tw, { TextTransparency = 0 }):Play()
+	TweenService:Create(transTitleLbl, tw, { TextTransparency = 0 }):Play()
+	TweenService:Create(transSubLbl, tw, { TextTransparency = 0 }):Play()
+	TweenService:Create(transLineTop, tw, { BackgroundTransparency = 0 }):Play()
+	TweenService:Create(transLineBot, tw, { BackgroundTransparency = 0 }):Play()
+	-- Failsafe: se o servidor nao iniciar a proxima luta em 6s, libera a cortina e a camera com seguranca
+	task.delay(6, function()
+		if transitionToken == myTok and transitionActive then
+			transitionActive = false
+			transitionOverlay.Visible = false
+			if not current then
+				setInBattle(false)
+				restoreCamera()
+				setControls(true)
+			end
+		end
+	end)
+end
+
+local function fadeOutStageTransition()
+	if not transitionActive and not transitionOverlay.Visible then
+		return
+	end
+	transitionToken += 1
+	local myTok = transitionToken
+	transitionActive = false
+	local tw = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(transitionOverlay, tw, { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(transBadgeLbl, tw, { TextTransparency = 1 }):Play()
+	TweenService:Create(transTitleLbl, tw, { TextTransparency = 1 }):Play()
+	TweenService:Create(transSubLbl, tw, { TextTransparency = 1 }):Play()
+	TweenService:Create(transLineTop, tw, { BackgroundTransparency = 1 }):Play()
+	TweenService:Create(transLineBot, tw, { BackgroundTransparency = 1 }):Play()
+	task.delay(0.30, function()
+		if transitionToken == myTok then
+			transitionOverlay.Visible = false
+		end
+	end)
+end
+
 local function closeBattle()
+	transitionToken += 1
+	transitionActive = false
+	transitionOverlay.Visible = false
 	current = nil
 	turnPlan = nil
 	replacePlan = nil
@@ -1801,6 +1950,9 @@ local function beginReplacePrompt()
 end
 
 StartBattle.OnClientEvent:Connect(function(battleId, payload)
+	StatusVfx.Cleanup()
+	VfxController.Cleanup()
+	clearAllMemberPreviews()
 	current = {
 		Id = battleId,
 		State = payload.State,
@@ -1832,6 +1984,9 @@ StartBattle.OnClientEvent:Connect(function(battleId, payload)
 				StatusVfx.Set(m, mem.Status)
 			end
 		end
+	end
+	if transitionActive or transitionOverlay.Visible then
+		task.delay(0.08, fadeOutStageTransition)
 	end
 end)
 
@@ -2109,11 +2264,22 @@ BattleEnd.OnClientEvent:Connect(function(battleId, data)
 	TweenService:Create(resultScale, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
 	UI.play(if data.Result == "Win" then "reward" else "close")
 	local id = battleId
-	task.delay(3, function()
-		if current and current.Id == id then
-			closeBattle()
-		end
-	end)
+	if typeof(data.NextTransition) == "table" then
+		-- Transicao continua (Torre/Ginasio): cobre a arena com cortina rapida e mantem a camera travada ate a proxima luta!
+		local nextInfo = data.NextTransition
+		task.delay(0.32, function()
+			if current and current.Id == id then
+				resultLabel.Visible = false
+				showStageTransition(nextInfo)
+			end
+		end)
+	else
+		task.delay(3, function()
+			if current and current.Id == id then
+				closeBattle()
+			end
+		end)
+	end
 end)
 
 UI.preloadSounds()

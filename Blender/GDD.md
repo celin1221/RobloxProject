@@ -72,7 +72,7 @@ Todos os personagens são originais. Personagens e técnicas de animes existente
 | Raro | 1,10 | 28% | 18 |
 | Épico | 1,20 | 10% | 30 |
 | Lendário | 1,35 | 2% | 50 |
-| Secreto | 1,50 | 0% (0,001% em qualquer banner a partir do Nv. 15) | 110 |
+| Secreto | 1,50 | 0% (1 em 15.000 ≈ 0,0067% em qualquer banner a partir do Nv. 15) | 110 |
 
 **Personagens do protótipo (nível 10)**
 
@@ -365,7 +365,7 @@ Decisões em aberto: nome do jogo; troca de personagens entre jogadores; validar
 | Raro | 23% | 72% |
 | Épico | 6% | 25% |
 | Lendário | 1% | 3% |
-| Secreto (cor preta, Nv. 15+ da conta) | 0,001% (global em qualquer banner) | 0,001% (global em qualquer banner) |
+| Secreto (cor preta, Nv. 15+ da conta) | 1 em 15.000 ≈ 0,0067% (global em qualquer banner) | 1 em 15.000 ≈ 0,0067% (global em qualquer banner) |
 | Garantia | Lendário na 200ª seguida sem Lendário | Lendário na 60ª |
 
 - Variante Brilhante: 1% em toda invocação; outras variantes por evento.
@@ -374,6 +374,10 @@ Decisões em aberto: nome do jogo; troca de personagens entre jogadores; validar
 - Chances sempre visíveis na tela.
 - Banner da semana: 1 Lendário em destaque fica com metade da chance de Lendário do Portal Premium.
 - Repetidos: 3 iguais viram +1 estrela (até 5, +5% de atributos cada); sobras vendidas por gold (Comum 50, Raro 150, Épico 500, Lendário 3.000, Secreto 12.000).
+- **Auto-Sell Configurável no HUD de Invocação (`SummonGui`):** painel compacto salvo no perfil permitindo marcar `Comum`, `Raro` e `Épico` (nunca Lendário/Secreto), **sempre protegendo Brilhantes (Shiny)**, com toggle `Manter inéditos` (ligado por padrão), registrando no Álbum antes da venda e pagando o `SellPrice` em Gold.
+- **Máquina de Transferência Shiny (`Workspace.Map.ShinyTransferShrine` — Portão Oeste):** posicionada simetricamente ao lado da Máquina de Evolução de Estrelas; sacrifica `1` cópia Brilhante livre da **mesma espécie** + **`1 Token Shiny`** + Gold escalonado por raridade (`Comum 2.000g · Raro 5.000g · Épico 12.000g · Lendário 25.000g · Secreto 50.000g`) para transferir o status Brilhante (`+10%` atributos) ao receptor preservando 100% de Nível, Genética, Treino, Estrelas, Passiva e Despertar. `Token Shiny` disponível por **`50 Gemas`** (5 por `225`), Raids `5★/6★` (`10%/20%`), Chefes do Infinito andar `15+` (`10%`, garantido a cada `30` andares) e marcos do Nível da Conta (`Nv. 20, 40, 50`).
+- **Bloqueio Sequencial de Ginásios:** os 5 Ginásios exigem vencer o anterior em ordem (`Folha -> Mares -> Almas -> Maldições -> Esfera`).
+- **Transição Contínua na Torre e Ginásio:** cortina rápida azul-noturna anime (`~1s`) com título da próxima luta/andar mantendo a câmera travada na arena (zero zoom-out/zoom-in entre equipes inimigas).
 - Álbum: completar cada tipo e cada raridade paga gold e gemas uma vez.
 
 | Mecânica | Como funciona | Recompensa |
@@ -460,6 +464,8 @@ Decisões em aberto: nome do jogo; troca de personagens entre jogadores; validar
   * Localizada em um pátio aberto dedicado após o **Portão das Passivas** a Leste da Loja (`Workspace.Map.PassiveRerollShrine`, sem poluir a praça dos Portais e com zero sobreposição às 10 bases).
   * Custa **`1 Token de Passiva`** por giro (**substituição direta**, sem pop-up de confirmação a cada giro e **sem pity**). Nunca sorteia exatamente a mesma passiva já equipada no personagem.
   * **Botão de Cadeado (`Travar Passiva`):** trava opcional por personagem para impedir sobrescrever acidentalmente uma passiva boa.
+  * **Auto-Roll de Passivas:** seletor das 18 passivas alvo; executa animação completa passiva por passiva (parametrizada por `Passives.AutoRollSpeedMult` para futuro Game Pass de velocidade), parando exclusivamente ao obter uma das marcadas, acabar os tokens ou clicar `PARAR`.
+  * **Drops de Tokens de Passiva na Torre:** Fácil `35%` (+1), Médio `75%` (+1), Difícil `2` garantidos na 1ª do dia / `1` garantido nas repetições; Infinito `25%` por andar normal (`40%` no andar `20+`) + Chefe garantido a cada 5 andares (`1` nos andares `5/10`, `2` em `15/20/25`, `3` em `30+`).
 * **Pool de 18 Passivas na Roleta (4 Raridades — travas de classe originais mantidas):**
   * **Comum (`55%`):** `Olho de Águia`, `Passos Velozes`, `Regeneração`, `Contra-Espinhos`, `Mente Tática`.
   * **Raro (`30%`):** `Firmeza`, `Chama Interior`, `Escudo Natural`, `Espírito Guerreiro`.

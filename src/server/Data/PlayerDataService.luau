@@ -39,6 +39,7 @@ local Genetics = require(Data:WaitForChild("Genetics"))
 local Training = require(Data:WaitForChild("Training"))
 local Awakening = require(Data:WaitForChild("Awakening"))
 local Passives = require(Data:WaitForChild("Passives"))
+local Summon = require(Data:WaitForChild("Summon"))
 local PvPRank = require(Data:WaitForChild("PvPRank"))
 
 local PlayerDataService = {}
@@ -118,8 +119,11 @@ local function defaultProfile()
 		TrainingMachine = { Level = 1, Job = nil },
 		-- inventario de materiais de Despertar (Essencias, Fragmentos e Nucleo; nao ocupa slots da mochila)
 		Materials = {},
-		-- Tokens usados na Maquina de Roletar Passiva
+		-- Tokens usados na Maquina de Roletar Passiva e na Maquina de Transferencia Shiny
 		PassiveTokens = 0,
+		ShinyTokens = 0,
+		-- Configuracao salva de Auto-Sell no Summon (somente Comum/Raro/Epico; protege Brilhantes e ineditos)
+		AutoSell = Summon.DefaultAutoSell(),
 		-- configuracoes do jogador (volumes de 0 a 100)
 		Settings = { MusicOn = true, MusicVolume = 50, SfxOn = true, SfxVolume = 80, MapFx = true, CharacterAuras = true },
 		-- Refugio (secao 14): nivel da Forja, contadores, Bau ({ {Id, Qty} }), selvagens pendentes e ultimo surgimento
@@ -250,6 +254,7 @@ local function enforceDevInfinite(player: Player?, data)
 		data.Gold = Benefits.DevInfiniteCurrency
 		data.Gems = Benefits.DevInfiniteCurrency
 		data.PassiveTokens = math.max(tonumber(data.PassiveTokens) or 0, Passives.MaxTokens)
+		data.ShinyTokens = math.max(tonumber(data.ShinyTokens) or 0, Summon.ShinyTokenMax)
 	end
 end
 
@@ -266,9 +271,12 @@ local function sanitize(data)
 	data.TrainingOres = Training.SanitizeOres(data.TrainingOres, Training.MaxOrePerType)
 	data.Materials = Awakening.SanitizeMaterials(data.Materials)
 	data.PassiveTokens = cleanNumber(data.PassiveTokens, if data.DevInfinite == true then 99999 else Passives.MaxTokens)
+	data.ShinyTokens = cleanNumber(data.ShinyTokens, if data.DevInfinite == true then 99999 else Summon.ShinyTokenMax)
 	if data.DevInfinite == true then
 		data.PassiveTokens = math.max(data.PassiveTokens, Passives.MaxTokens)
+		data.ShinyTokens = math.max(data.ShinyTokens, Summon.ShinyTokenMax)
 	end
+	data.AutoSell = Summon.SanitizeAutoSell(data.AutoSell)
 	if typeof(data.Raid) ~= "table" then
 		data.Raid = { ClaimedSlots = {}, Wins = 0 }
 	else

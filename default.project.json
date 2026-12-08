@@ -132,6 +132,11 @@
         "$className": "ScreenGui",
         "$ignoreUnknownInstances": true,
         "$path": "src/client/Gui/StarEvolutionGui"
+      },
+      "ShinyTransferGui": {
+        "$className": "ScreenGui",
+        "$ignoreUnknownInstances": true,
+        "$path": "src/client/Gui/ShinyTransferGui"
       }
     },
     "StarterPlayer": {

@@ -57,11 +57,29 @@ Passives.GemOffers = {
 	Token10 = { Id = "Token10", Name = "10 Tokens de Passiva", Tokens = 10, Gems = 135, Order = 2, Badge = "10% OFF" },
 }
 
+-- Multiplicador de velocidade da animacao de Auto-Roll (1.0 padrao; pronto para futuro Game Pass de giro rapido)
+Passives.AutoRollSpeedMult = 1.0
+
 -- Fontes gratuitas de Token de Passiva (usadas por TowerService, RaidService e Retention)
 Passives.Drops = {
-	TowerHardDaily = 1, -- 1 Token garantido na 1a conclusao diaria da Torre Dificil
-	TowerHardRepeatChance = 0.35, -- 35% nas conclusoes repetidas da Torre Dificil
-	TowerInfiniteBossChance = 0.35, -- 35% em Chefes do Infinito (100% em andares multiplos de 15)
+	TowerEasyChance = 0.35, -- 35% de +1 Token na Torre Facil (3 lutas)
+	TowerMediumChance = 0.75, -- 75% de +1 Token na Torre Medio (5 lutas)
+	TowerHardDaily = 2, -- 2 Tokens garantidos na 1a conclusao diaria da Torre Dificil (7 lutas)
+	TowerHardRepeat = 1, -- 1 Token garantido nas conclusoes repetidas da Torre Dificil
+	TowerHardRepeatChance = 1.0, -- 100% nas repeticoes da Dificil
+	TowerInfiniteFloorChance = 0.25, -- 25% por andar normal (< 20)
+	TowerInfiniteHighFloorMin = 20, -- a partir do andar 20 sobe para 40%
+	TowerInfiniteHighFloorChance = 0.40,
+	TowerInfiniteBossChance = 1.0, -- 100% garantido em todo Chefe (5 em 5)
+	TowerInfiniteBossQty = function(floor: number): number
+		local fl = math.max(1, math.floor(tonumber(floor) or 1))
+		if fl >= 30 then
+			return 3
+		elseif fl >= 15 then
+			return 2
+		end
+		return 1
+	end,
 	RaidByStars = {
 		[3] = 1,
 		[4] = 1,

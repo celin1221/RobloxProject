@@ -23,6 +23,7 @@ export type RemoteEventName =
 	| "AwakeningOpen" -- Server -> Client: abre tela do Altar Secreto do Despertar
 	| "PassiveRerollOpen" -- Server -> Client: abre tela da Maquina de Passivas no Portao Leste
 	| "StarEvolutionOpen" -- Server -> Client: abre tela da Maquina de Estrelas no Portao Oeste
+	| "ShinyTransferOpen" -- Server -> Client: abre tela da Maquina de Transferencia Shiny no Portao Oeste
 	| "AccountXpGain" -- Server -> Client: ganho de XP / subida de nivel da conta
 	| "RaidState"     -- Server -> Client: status global da Raid, lobby, combate 4x1 e captura pos-raid
 
@@ -64,6 +65,9 @@ export type RemoteFunctionName =
 	| "SetActivePassiveMode" -- Client -> Server: alterna passiva ativa em personagem Desperto ("Secret" | "Rolled")
 	| "BuyPassiveTokens" -- Client -> Server: compra Tokens de Passiva com Gemas
 	| "StarEvolve"    -- Client -> Server: evolui +1 estrela de um personagem sacrificando 2 copias escolhidas + Gold
+	| "SetAutoSell"   -- Client -> Server: salva configuracao de Auto-Sell do Summon (Comum/Raro/Epico/KeepNew)
+	| "ShinyTransfer" -- Client -> Server: transfere variante Brilhante sacrificando 1 copia Shiny + 1 Token Shiny + Gold
+	| "BuyShinyTokens"-- Client -> Server: compra Tokens Shiny com Gemas
 	| "RaidAction"    -- Client -> Server: entrar/sair/escolher lutador/iniciar/atacar/capturar na Raid Global
 	| "SaveSettings"  -- Client -> Server: salva configuracoes do cliente (som, qualidade baixa, etc.)
 

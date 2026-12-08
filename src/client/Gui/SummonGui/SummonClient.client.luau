@@ -46,7 +46,11 @@ local busy = false
 
 local function pct(x)
 	local p = x * 100
-	if p > 0 and p < 0.05 then
+	if p > 0 and p < 0.01 then
+		local s = string.format("%.4f", p):gsub("0+$", ""):gsub("%.$", "")
+		return s .. "%"
+	end
+	if p > 0 and p < 0.1 then
 		local s = string.format("%.3f", p):gsub("0+$", ""):gsub("%.$", "")
 		return s .. "%"
 	end
@@ -628,8 +632,196 @@ fitBannerButtons()
 task.defer(fitBannerButtons)
 updateBannerSelection()
 
--- === 3. PAINEL LATERAL DIREITO COMPACTO: CHANCES + DESTAQUE SEMANAL + TICKETS ===
+-- === 3. PAINEL LATERAL DIREITO COMPACTO: CHANCES + DESTAQUE SEMANAL + TICKETS + AUTO-SELL ===
 local rightRail, rightRailStroke = makeGlassCard(bannerHud, "RatesRail", UDim2.fromScale(0.175, 0.56), UDim2.fromScale(0.982, 0.145), Vector2.new(1, 0), 16, 25)
+local autoSellBtn, autoSellBtnFace = UI.button(bannerHud, {
+	Name = "AutoSellBtn",
+	Text = "AUTO-SELL",
+	Icon = "coin",
+	Layout = "row",
+	Color = "panelAlt",
+	Role = "Small",
+	Corner = 0.24,
+	ZIndex = 27,
+	Sound = false,
+})
+local autoSellPanel, autoSellStroke = makeGlassCard(bannerHud, "AutoSellPanel", UDim2.fromScale(0.24, 0.37), UDim2.fromScale(0.795, 0.72), Vector2.new(1, 1), 16, 36)
+autoSellPanel.Visible = false
+autoSellPanel.BackgroundTransparency = 0.05
+autoSellStroke.Color = Color3.fromRGB(255, 206, 74)
+autoSellStroke.Thickness = 2
+do
+	local sc = Instance.new("UISizeConstraint")
+	sc.MinSize = Vector2.new(210, 210)
+	sc.MaxSize = Vector2.new(310, 290)
+	sc.Parent = autoSellPanel
+end
+
+UI.icon(autoSellPanel, "coin", {
+	Name = "Icon",
+	Size = UDim2.fromScale(0.10, 0.10),
+	Position = UDim2.fromScale(0.05, 0.05),
+	AspectAxis = Enum.DominantAxis.Height,
+	ZIndex = 37,
+})
+UI.text(autoSellPanel, "AUTO-SELL", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.62, 0.11),
+	Position = UDim2.fromScale(0.18, 0.045),
+	Role = "Body",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	ZIndex = 37,
+})
+local autoSellClose = UI.button(autoSellPanel, {
+	Name = "Close",
+	Text = "X",
+	Color = "red",
+	Size = UDim2.fromScale(0.15, 0.12),
+	Position = UDim2.fromScale(0.95, 0.04),
+	AnchorPoint = Vector2.new(1, 0),
+	Role = "Small",
+	Corner = 0.28,
+	ZIndex = 38,
+})
+autoSellClose.Activated:Connect(function()
+	autoSellPanel.Visible = false
+end)
+
+local autoSellRows: { [string]: { Button: TextButton, Label: TextLabel } } = {}
+local autoSellBusy = false
+local function currentAutoSell()
+	return Summon.SanitizeAutoSell(profile and profile.AutoSell)
+end
+local refreshAutoSellUi
+local function saveAutoSell(nextCfg)
+	if autoSellBusy then
+		return
+	end
+	autoSellBusy = true
+	UI.play("click")
+	local ok, saved = Remotes:WaitForChild("SetAutoSell"):InvokeServer(nextCfg)
+	if ok and typeof(saved) == "table" and profile then
+		profile.AutoSell = saved
+	end
+	autoSellBusy = false
+	if refreshAutoSellUi then
+		refreshAutoSellUi()
+	end
+end
+
+local autoSellItems = {
+	{ Key = "Comum", Label = "Comum", Sub = "+" .. tostring(Summon.SellPrice.Comum or 50) .. "g", Color = "comum" },
+	{ Key = "Raro", Label = "Raro", Sub = "+" .. tostring(Summon.SellPrice.Raro or 150) .. "g", Color = "raro" },
+	{ Key = "Epico", Label = "\u{c9}pico", Sub = "+" .. tostring(Summon.SellPrice.Epico or 600) .. "g", Color = "epico" },
+	{ Key = "KeepNew", Label = "Manter in\u{e9}ditos", Sub = "\u{c1}lbum", Color = "teal" },
+}
+for idx, it in ipairs(autoSellItems) do
+	local rowY = 0.19 + (idx - 1) * 0.165
+	local row = UI.frame(autoSellPanel, {
+		Name = "Row_" .. it.Key,
+		Size = UDim2.fromScale(0.90, 0.145),
+		Position = UDim2.fromScale(0.05, rowY),
+		ZIndex = 37,
+	})
+	local dot, _ = UI.panel(row, {
+		Name = "Tag",
+		Size = UDim2.fromScale(0.58, 0.92),
+		Position = UDim2.fromScale(0, 0.04),
+		Color = it.Color,
+		Corner = 0.24,
+		Shadow = false,
+		ZIndex = 37,
+	})
+	UI.text(dot.Face, it.Label .. " (" .. it.Sub .. ")", {
+		Name = "Txt",
+		Size = UDim2.fromScale(0.92, 0.86),
+		Position = UDim2.fromScale(0.04, 0.07),
+		Role = "Small",
+		AlignX = Enum.TextXAlignment.Left,
+		ZIndex = 38,
+	})
+	local togBtn = UI.button(row, {
+		Name = "Toggle_" .. it.Key,
+		Text = "OFF",
+		Color = "grey",
+		Size = UDim2.fromScale(0.38, 0.92),
+		Position = UDim2.fromScale(1, 0.04),
+		AnchorPoint = Vector2.new(1, 0),
+		Role = "Small",
+		Corner = 0.26,
+		ZIndex = 38,
+		Sound = false,
+	})
+	togBtn.Activated:Connect(function()
+		local cfg = currentAutoSell()
+		cfg[it.Key] = not (cfg[it.Key] == true)
+		saveAutoSell(cfg)
+	end)
+	autoSellRows[it.Key] = { Button = togBtn }
+end
+
+local shinyGuardRow = UI.frame(autoSellPanel, {
+	Name = "ShinyGuard",
+	Size = UDim2.fromScale(0.90, 0.12),
+	Position = UDim2.fromScale(0.05, 0.86),
+	ZIndex = 37,
+})
+UI.icon(shinyGuardRow, "sparkle", {
+	Name = "Icon",
+	Size = UDim2.fromScale(0.11, 0.82),
+	Position = UDim2.fromScale(0, 0.5),
+	AnchorPoint = Vector2.new(0, 0.5),
+	AspectAxis = Enum.DominantAxis.Height,
+	ZIndex = 38,
+})
+UI.text(shinyGuardRow, "Brilhantes (Shiny) sempre protegidos", {
+	Name = "Txt",
+	Size = UDim2.fromScale(0.86, 0.92),
+	Position = UDim2.fromScale(0.13, 0.04),
+	Role = "Small",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.4,
+	ZIndex = 38,
+})
+
+refreshAutoSellUi = function()
+	local cfg = currentAutoSell()
+	local activeCount = 0
+	for _, rar in ipairs(Summon.AutoSellRarities) do
+		if cfg[rar] == true then
+			activeCount += 1
+		end
+	end
+	for _, it in ipairs(autoSellItems) do
+		local entry = autoSellRows[it.Key]
+		if entry then
+			local on = cfg[it.Key] == true
+			UI.setText(entry.Button, if on then "ON" else "OFF")
+			UI.paint(entry.Button, if on then "green" else "grey")
+		end
+	end
+	if activeCount > 0 then
+		UI.setText(autoSellBtn, "AUTO-SELL (" .. activeCount .. ")")
+		UI.paint(autoSellBtn, "gold")
+	else
+		UI.setText(autoSellBtn, "AUTO-SELL")
+		UI.paint(autoSellBtn, "panelAlt")
+	end
+end
+
+autoSellBtn.Activated:Connect(function()
+	if busy then
+		return
+	end
+	UI.play("click")
+	autoSellPanel.Visible = not autoSellPanel.Visible
+	if autoSellPanel.Visible then
+		refreshAutoSellUi()
+	end
+end)
+
 -- Garante que BannerRail e RatesRail sempre comecem abaixo do TopBar sem colidir em telas pequenas
 local function layoutBannerRails()
 	local H = bannerHud.AbsoluteSize.Y
@@ -640,8 +832,13 @@ local function layoutBannerRails()
 	local railH = math.max(120, H - topBottom - math.floor(H * 0.04))
 	leftRail.Position = UDim2.new(0.018, 0, 0, topBottom)
 	leftRail.Size = UDim2.new(0.168, 0, 0, math.min(math.floor(H * 0.68), railH))
+	local rightH = math.min(math.floor(H * 0.56), math.max(120, railH - 48))
 	rightRail.Position = UDim2.new(0.982, 0, 0, topBottom)
-	rightRail.Size = UDim2.new(0.175, 0, 0, math.min(math.floor(H * 0.56), railH))
+	rightRail.Size = UDim2.new(0.175, 0, 0, rightH)
+	autoSellBtn.AnchorPoint = Vector2.new(1, 0)
+	autoSellBtn.Position = UDim2.new(0.982, 0, 0, topBottom + rightH + 8)
+	autoSellBtn.Size = UDim2.new(0.175, 0, 0, math.clamp(math.floor(H * 0.068), 36, 46))
+	autoSellPanel.Position = UDim2.new(0.80, 0, 0, topBottom + rightH + 46)
 end
 bannerHud:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutBannerRails)
 topBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutBannerRails)
@@ -1171,6 +1368,9 @@ refreshMain = function()
 		setSummonButton(ten, "INVOCAR 10", cost10, icon, false)
 	end
 	updateBannerSelection()
+	if refreshAutoSellUi then
+		refreshAutoSellUi()
+	end
 
 	-- Placas dos 3 personagens em destaque
 	refreshSlotNameplates()
@@ -1685,6 +1885,8 @@ local function showCards(results)
 	local info = {}
 	grid.CellSize = if #results <= 3 then UDim2.fromScale(0.26, 0.92) else UDim2.fromScale(0.18, 0.45)
 	reveal.Open()
+	local autoSoldCount = 0
+	local autoSoldGoldTotal = 0
 	for i, r in ipairs(results) do
 		local rare = r.Rarity == "Epico" or r.Rarity == "Lendario" or r.Rarity == "Secreto" or r.Variant ~= nil
 		local card, face = UI.panel(cardsBox, { Name = "Card" .. i, Color = rarityColor(r.Rarity), Corner = T.Corner.Card, LayoutOrder = i, Visible = false })
@@ -1720,13 +1922,25 @@ local function showCards(results)
 			table.insert(tags, UI.upper(r.Variant))
 			UI.icon(face, "sparkle", { Name = "ShinyIcon", Size = UDim2.fromScale(0.16, 0.13), Position = UDim2.fromScale(0.84, 0.06), ZIndex = 6 })
 		end
+		if r.AutoSold == true then
+			autoSoldCount += 1
+			autoSoldGoldTotal += (r.SoldGold or 0)
+			table.insert(tags, "VENDIDO +" .. UI.fmt(r.SoldGold or 0) .. "G")
+		end
 		if r.New then
 			table.insert(tags, "NOVO")
 		end
 		if r.Banner then
 			table.insert(tags, "DESTAQUE")
 		end
-		UI.text(face, table.concat(tags, " \u{b7} "), { Name = "Tags", Size = UDim2.fromScale(0.9, 0.12), Position = UDim2.fromScale(0.05, 0.85), Role = "Small", Color = "gold", StrokeMult = 0.45 })
+		UI.text(face, table.concat(tags, " \u{b7} "), {
+			Name = "Tags",
+			Size = UDim2.fromScale(0.9, 0.12),
+			Position = UDim2.fromScale(0.05, 0.85),
+			Role = "Small",
+			Color = if r.AutoSold == true then "hpHigh" else "gold",
+			StrokeMult = 0.45,
+		})
 		if rare then
 			UI.shine(card)
 		end
@@ -1762,6 +1976,9 @@ local function showCards(results)
 			end
 		end)
 	end
+	if autoSoldCount > 0 then
+		table.insert(info, 1, string.format("Auto-Sell: %d vendido%s automaticamente (+%s gold).", autoSoldCount, if autoSoldCount > 1 then "s" else "", UI.fmt(autoSoldGoldTotal)))
+	end
 	revealInfo.Text = table.concat(info, "\n")
 end
 
@@ -1777,6 +1994,7 @@ local function doSummon(count)
 		return
 	end
 	busy = true
+	autoSellPanel.Visible = false
 	msg.Text = ""
 	bannerMsg.Text = ""
 	local ok, res = Remotes.Summon:InvokeServer(PORTAL, count, selectedBannerId)

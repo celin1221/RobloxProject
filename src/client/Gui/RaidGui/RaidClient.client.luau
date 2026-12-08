@@ -1533,13 +1533,17 @@ local function refreshLobbyWindow()
 		rewardBoxStroke.Thickness = 1.0
 		rewardTitleLbl.Text = "RECOMPENSAS (+25% GOLD/XP PARA MVP)"
 		rewardTitleLbl.TextColor3 = T.Palette.gold
+		local shinyHint = if (globalStatus.Stars or 0) >= 5
+			then string.format(" | %d%% Token Shiny", if (globalStatus.Stars or 0) >= 6 then 20 else 10)
+			else ""
 		rewardBodyLbl.Text = string.format(
-			"%s Gold | +%d XP Conta | +%d XP Lutador | +%d Min\u{e9}rio/stat | +%d Token Passiva",
+			"%s Gold | +%d XP Conta | +%d XP Lutador | +%d Min\u{e9}rio/stat | +%d Token Passiva%s",
 			UI.fmt(rw.Gold or 0),
 			rw.AccountXp or 0,
 			rw.CharXp or 0,
 			rw.OrePerStat or 0,
-			rw.PassiveTokens or 1
+			rw.PassiveTokens or 1,
+			shinyHint
 		)
 		rewardBodyLbl.TextColor3 = T.Palette.onDark
 	end
@@ -2378,14 +2382,16 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			capFeedbackLbl.Text = ""
 		else
 			local rw = payload.Rewards or {}
+			local shinyTxt = if (rw.ShinyTokens or 0) > 0 then (" | +" .. rw.ShinyTokens .. " Token Shiny!") else ""
 			resultSummaryLbl.Text = string.format(
-				"%s+%s Gold | +%d XP Conta | +%d XP Lutador | +%d Min\u{e9}rio/stat | +%d Token Passiva",
+				"%s+%s Gold | +%d XP Conta | +%d XP Lutador | +%d Min\u{e9}rio/stat | +%d Token Passiva%s",
 				if rw.IsMvp then "[MVP +25%] " else "",
 				UI.fmt(rw.Gold or 0),
 				rw.AccountXp or 0,
 				rw.CharXp or 0,
 				rw.OrePerStat or 0,
-				rw.PassiveTokens or 1
+				rw.PassiveTokens or 1,
+				shinyTxt
 			)
 			capTitleLbl.Text = "CAPTURAR " .. string.upper(payload.BossName or "BOSS")
 			capDescLbl.Text = if payload.SuperiorOnly

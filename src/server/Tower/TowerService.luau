@@ -25,6 +25,7 @@ local Benefits = require(Data.Benefits)
 local Genetics = require(Data:WaitForChild("Genetics"))
 local Awakening = require(Data:WaitForChild("Awakening"))
 local Passives = require(Data:WaitForChild("Passives"))
+local Summon = require(Data:WaitForChild("Summon"))
 
 local BattleService = require(ServerScriptService:WaitForChild("Battle"):WaitForChild("BattleService"))
 local Config = require(ServerScriptService.Battle:WaitForChild("BattleConfig"))
@@ -34,6 +35,7 @@ local ProgressionService = require(ServerScriptService.Data:WaitForChild("Progre
 local RetentionService = require(ServerScriptService.Data:WaitForChild("RetentionService"))
 local AwakeningService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("AwakeningService"))
 local PassiveRerollService = require(ServerScriptService.Economy:WaitForChild("PassiveRerollService"))
+local ShinyTransferService = require(ServerScriptService.Economy:WaitForChild("ShinyTransferService"))
 local Clock = require(ServerScriptService.Data:WaitForChild("Clock"))
 local Retention = require(Data:WaitForChild("Retention"))
 
@@ -450,19 +452,27 @@ local function completeMode(player: Player, run, lines)
 			grantMaterial(data, "NucleoDespertar", 1, lines)
 		end
 	end
-	-- Drops de Token de Passiva na Torre Dificil
-	if run.Mode == "Dificil" then
-		local giveTok = 0
-		if firstHardToday and (Passives.Drops.TowerHardDaily or 0) > 0 then
-			giveTok = Passives.Drops.TowerHardDaily
-		elseif rng:NextNumber() < (Passives.Drops.TowerHardRepeatChance or 0.35) then
+	-- Drops de Token de Passiva na Torre (Facil 35%, Medio 75%, Dificil 2 na 1a do dia / 1 garantido nas repeticoes)
+	local giveTok = 0
+	if run.Mode == "Facil" then
+		if rng:NextNumber() < (Passives.Drops.TowerEasyChance or 0.35) then
 			giveTok = 1
 		end
-		if giveTok > 0 then
-			local added = PassiveRerollService.AddTokens(data, giveTok)
-			if added > 0 then
-				table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
-			end
+	elseif run.Mode == "Medio" then
+		if rng:NextNumber() < (Passives.Drops.TowerMediumChance or 0.75) then
+			giveTok = 1
+		end
+	elseif run.Mode == "Dificil" then
+		if firstHardToday and (Passives.Drops.TowerHardDaily or 0) > 0 then
+			giveTok = Passives.Drops.TowerHardDaily
+		else
+			giveTok = Passives.Drops.TowerHardRepeat or 1
+		end
+	end
+	if giveTok > 0 then
+		local added = PassiveRerollService.AddTokens(data, giveTok)
+		if added > 0 then
+			table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
 		end
 	end
 	local nextMode = Tower.NextMode(run.Mode)
@@ -614,16 +624,41 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			if rng:NextNumber() < coreChance then
 				grantMaterial(data, "NucleoDespertar", 1, lines)
 			end
-			-- Token de Passiva em Chefes do Infinito (garantido a cada 15 andares, 35% nos demais chefes)
-			local tokChance = if floor % 15 == 0 then 1.0 else (Passives.Drops.TowerInfiniteBossChance or 0.35)
-			if rng:NextNumber() < tokChance then
+			-- Token de Passiva em Chefes do Infinito (100% garantido: 1 nos andares 5/10, 2 nos 15/20/25, 3 nos 30+)
+			local bossQty = if typeof(Passives.Drops.TowerInfiniteBossQty) == "function"
+				then Passives.Drops.TowerInfiniteBossQty(floor)
+				else 1
+			if bossQty > 0 then
+				local added = PassiveRerollService.AddTokens(data, bossQty)
+				if added > 0 then
+					table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
+				end
+			end
+			-- Token Shiny raro em Chefes do Infinito a partir do andar 15 (10%, garantido a cada 30 andares)
+			local sCfg = Summon.ShinyTokenDrops
+			if sCfg and floor >= (sCfg.InfiniteBossMinFloor or 15) then
+				local sGuar = (floor % (sCfg.InfiniteGuaranteedEvery or 30) == 0)
+				if sGuar or rng:NextNumber() < (sCfg.InfiniteBossChance or 0.10) then
+					local addedShiny = ShinyTransferService.AddTokens(data, 1)
+					if addedShiny > 0 then
+						table.insert(lines, "Token Shiny obtido: +" .. addedShiny .. "!")
+					end
+				end
+			end
+		else
+			if rng:NextNumber() < (infDrop.FloorEssenceChance or 0.25) then
+				grantMaterial(data, leadEss, 1, lines)
+			end
+			-- Token de Passiva em andares normais do Infinito (25% abaixo do andar 20; 40% no andar 20+)
+			local floorTokChance = if floor >= (Passives.Drops.TowerInfiniteHighFloorMin or 20)
+				then (Passives.Drops.TowerInfiniteHighFloorChance or 0.40)
+				else (Passives.Drops.TowerInfiniteFloorChance or 0.25)
+			if rng:NextNumber() < floorTokChance then
 				local added = PassiveRerollService.AddTokens(data, 1)
 				if added > 0 then
 					table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
 				end
 			end
-		elseif rng:NextNumber() < (infDrop.FloorEssenceChance or 0.25) then
-			grantMaterial(data, leadEss, 1, lines)
 		end
 		if Tower.IsBossFloor(floor) then
 			local chance = Tower.BossDropChance(floor)
@@ -710,12 +745,45 @@ startNext = function(player: Player, run)
 		OnEnd = function(battle, result)
 			return onBattleEnd(player, run, battle, result)
 		end,
+		NextTransition = function(result)
+			if result ~= "Win" or run.Over then
+				return nil
+			end
+			if run.Kind == "Gym" then
+				local gym = Gyms.Get(run.GymId)
+				local nextIdx = run.Index + 1
+				local nextStage = gym and gym.Stages[nextIdx]
+				if not gym or not nextStage then
+					return nil
+				end
+				return {
+					Badge = string.format("%s · LUTA %d/%d", string.upper(gym.Name), nextIdx, #gym.Stages),
+					Title = nextStage.Title,
+					Subtitle = string.format("Pr\u{f3}ximo oponente · Nv. %d", nextStage.Level),
+				}
+			end
+			local mode = Tower.Modes[run.Mode]
+			if run.Mode == "Infinito" then
+				local nextFl = run.Floor
+				return {
+					Badge = if Tower.IsBossFloor(nextFl) then "TORRE INFINITO · CHEFE!" else "TORRE INFINITO",
+					Title = "Andar " .. tostring(nextFl),
+					Subtitle = string.format("Modo %s · Nv. %d", run.Format, Tower.FloorLevel(nextFl)),
+				}
+			end
+			local nextNum = run.Index + 1
+			return {
+				Badge = string.format("TORRE %s · %s", string.upper(mode.Name), run.Format),
+				Title = string.format("Batalha %d de %d", nextNum, mode.Battles),
+				Subtitle = "Preparando pr\u{f3}xima equipe advers\u{e1}ria...",
+			}
+		end,
 		OnClosed = function(result)
 			if runs[player] ~= run then
 				return
 			end
 			if result == "Win" and not run.Over then
-				task.wait(1 * (Config.TimeScale or 1))
+				task.wait(0.28 * (Config.TimeScale or 1))
 				startNext(player, run)
 			else
 				endRun(player, run, result ~= "Cancelled")
@@ -768,6 +836,11 @@ function TowerService.StartGym(player: Player, gymId, format): (boolean, string?
 	local gym = Gyms.Get(gymId)
 	if not gym then
 		return false, "Gin\u{e1}sio inv\u{e1}lido."
+	end
+	local gymUnlocked, prevGym = Gyms.IsUnlocked(data.GymsCleared, gym.Id)
+	if not gymUnlocked then
+		local reqName = if prevGym then prevGym.Name else "Gin\u{e1}sio anterior"
+		return false, "Gin\u{e1}sio trancado! Ven\u{e7}a o " .. reqName .. " primeiro."
 	end
 	local fmt = normFormat(format)
 	if runs[player] or BattleService.IsInBattle(player) then

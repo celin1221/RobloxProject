@@ -28,8 +28,8 @@ Summon.RarityColor = {
 	Secreto = Color3.fromRGB(16, 16, 22),
 }
 
--- Regra da raridade Secreto: 0,001% (1 em 100.000) em qualquer banner a partir do Nivel da Conta 15
-Summon.SecretChance = 0.00001
+-- Regra da raridade Secreto: 1 em 15.000 (~0,00667%) em qualquer banner padrao a partir do Nivel da Conta 15
+Summon.SecretChance = 1 / 15000
 Summon.SecretMinAccountLevel = 15
 
 Summon.Portals = {
@@ -184,7 +184,7 @@ function Summon.BannerOf(portalId: string, t: number, legendaries: { string }): 
 end
 
 -- Chances do portal para o jogador. Sorte em Dobro (Portal Comum): Epico e Lendario em dobro, o extra sai do Comum.
--- Secreto: 0,001% em qualquer banner padrao quando o jogador esta no Nivel da Conta >= 15 (bloqueado em banners CommonOnly/NoSecret).
+-- Secreto: 1 em 15.000 (~0,00667%) em qualquer banner padrao quando o jogador esta no Nivel da Conta >= 15 (bloqueado em banners CommonOnly/NoSecret).
 function Summon.RatesFor(portalId: string, benefits, accountLevel: number?, bannerId: string?): { [string]: number }
 	local portal = Summon.Portals[portalId]
 	local cfg = if bannerId then Summon.GetBanner(bannerId) else nil
@@ -226,6 +226,77 @@ function Summon.StarEvolutionCost(rarity: string?, currentStars: number?): numbe
 end
 Summon.SellPrice = { Comum = 50, Raro = 150, Epico = 600, Lendario = 4000, Secreto = 12000 }
 Summon.AlbumReward = { Gold = 1000, Gems = 10 }
+
+-- Auto-Sell configuravel no HUD de invocacao (somente Comum/Raro/Epico; SEMPRE protege Brilhantes)
+Summon.AutoSellRarities = { "Comum", "Raro", "Epico" }
+Summon.AutoSellAllowed = { Comum = true, Raro = true, Epico = true }
+
+function Summon.DefaultAutoSell()
+	return { Comum = false, Raro = false, Epico = false, KeepNew = true }
+end
+
+function Summon.SanitizeAutoSell(tbl)
+	local out = Summon.DefaultAutoSell()
+	if typeof(tbl) ~= "table" then
+		return out
+	end
+	for _, rar in ipairs(Summon.AutoSellRarities) do
+		out[rar] = tbl[rar] == true
+	end
+	if tbl.KeepNew ~= nil then
+		out.KeepNew = tbl.KeepNew == true
+	end
+	return out
+end
+
+function Summon.ShouldAutoSell(config, rarity: string?, isShiny: boolean?, isNew: boolean?): boolean
+	if typeof(config) ~= "table" or typeof(rarity) ~= "string" then
+		return false
+	end
+	if isShiny == true then
+		return false -- Brilhantes NUNCA sao vendidos automaticamente
+	end
+	if isNew == true and config.KeepNew ~= false then
+		return false -- Protecao de ineditos (ligada por padrao)
+	end
+	return Summon.AutoSellAllowed[rarity] == true and config[rarity] == true
+end
+
+-- Maquina de Transferencia Shiny (Portao Oeste) & Token Shiny
+Summon.ShinyTokenMax = 999
+Summon.ShinyTokenGemCost = 50
+Summon.ShinyTokenOffers = {
+	Shiny1 = { Id = "Shiny1", Name = "1 Token Shiny", Tokens = 1, Gems = 50, Order = 1 },
+	Shiny5 = { Id = "Shiny5", Name = "5 Tokens Shiny", Tokens = 5, Gems = 225, Order = 2, Badge = "10% OFF" },
+}
+Summon.ShinyTransferGold = {
+	Comum = 2000,
+	Raro = 5000,
+	Epico = 12000,
+	Lendario = 25000,
+	Secreto = 50000,
+}
+Summon.ShinyTokenDrops = {
+	RaidByStars = { [5] = 0.10, [6] = 0.20 },
+	InfiniteBossMinFloor = 15,
+	InfiniteBossChance = 0.10,
+	InfiniteGuaranteedEvery = 30,
+}
+
+function Summon.ShinyTransferCost(rarity: string?): number
+	return Summon.ShinyTransferGold[rarity or "Comum"] or Summon.ShinyTransferGold.Comum
+end
+
+function Summon.SortedShinyTokenOffers()
+	local out = {}
+	for _, offer in pairs(Summon.ShinyTokenOffers) do
+		table.insert(out, offer)
+	end
+	table.sort(out, function(a, b)
+		return (a.Order or 99) < (b.Order or 99)
+	end)
+	return out
+end
 
 -- Sorteio puro. pity = invocacoes seguidas sem Lendario antes desta.
 -- Retorna raridade, se foi pela garantia, novo valor de pity e se saiu Brilhante.
