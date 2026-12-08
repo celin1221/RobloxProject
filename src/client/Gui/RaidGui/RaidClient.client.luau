@@ -80,6 +80,7 @@ local camCurLook: Vector3? = nil
 local camCurFov = 54
 local camKick = 0
 local camSwayT = 0
+local camFocusMode = "Overview"
 
 local function stopRaidCameraLoop()
 	if camLoopConn then
@@ -91,6 +92,7 @@ local function stopRaidCameraLoop()
 	camCurPos = nil
 	camCurLook = nil
 	camKick = 0
+	camFocusMode = "Overview"
 end
 
 local function modelCenter(m: Model?): Vector3?
@@ -122,6 +124,7 @@ local function setCameraOverview(snap: boolean?)
 	if not activeRaid or not activeRaid.BaseCamPos or not activeRaid.BaseCamLook then
 		return
 	end
+	camFocusMode = "Overview"
 	setCameraTarget(activeRaid.BaseCamPos, activeRaid.BaseCamLook, 54, snap)
 end
 
@@ -141,12 +144,16 @@ local function setCameraAllyShot(slotIdx: number?)
 		setCameraOverview(false)
 		return
 	end
+	-- Enquadramento cinematografico frontal-lateral 3/4 com distancia confortavel e foco central no atacante
+	-- Slots 1-2 ficam no lado -Z e Slots 3-4 no lado +Z: camera fica no lado externo livre, sem obstaculos!
+	-- Olhar ligeiramente abaixo do tronco coloca o personagem centralizado na faixa livre entre a barra do Boss e os golpes.
+	camFocusMode = "Ally"
 	local dir = flat.Unit
-	local sideSign = if (slotIdx or 1) % 2 == 0 then 1 else -1
-	local right = Vector3.new(-dir.Z, 0, dir.X) * sideSign
-	local pos = allyPos - dir * 8.5 + right * 5.2 + Vector3.new(0, 4.4, 0)
-	local look = bossPos:Lerp(allyPos, 0.22) + Vector3.new(0, 2.8, 0)
-	setCameraTarget(pos, look, 48, false)
+	local rightOfDir = Vector3.new(-dir.Z, 0, dir.X)
+	local outerSign = if (slotIdx or 1) <= 2 then -1 else 1
+	local pos = allyPos + dir * 9.5 + (rightOfDir * outerSign) * 10.5 + Vector3.new(0, 1.35, 0)
+	local look = allyPos + Vector3.new(0, -0.55, 0)
+	setCameraTarget(pos, look, 46, false)
 end
 
 local function setCameraBossShot()
@@ -158,6 +165,7 @@ local function setCameraBossShot()
 		setCameraOverview(false)
 		return
 	end
+	camFocusMode = "Boss"
 	local toBase = Vector3.new(activeRaid.BaseCamPos.X - bossPos.X, 0, activeRaid.BaseCamPos.Z - bossPos.Z)
 	local dir = if toBase.Magnitude > 0.5 then toBase.Unit else Vector3.new(0, 0, 1)
 	local right = Vector3.new(-dir.Z, 0, dir.X)
@@ -183,14 +191,16 @@ local function startRaidCameraLoop(baseCF: CFrame)
 			return
 		end
 		camSwayT += dt
-		local alpha = 1 - math.exp(-math.clamp(dt, 0, 0.1) * 6.5)
+		local glideSpeed = if camFocusMode == "Ally" then 7.4 else 6.5
+		local alpha = 1 - math.exp(-math.clamp(dt, 0, 0.1) * glideSpeed)
 		camCurPos = (camCurPos or camGoalPos):Lerp(camGoalPos, alpha)
 		camCurLook = (camCurLook or camGoalLook):Lerp(camGoalLook, alpha)
 		camCurFov += (camGoalFov - camCurFov) * alpha
 
 		-- Respiracao horizontal leve (0 graus de roll acumulado!) + kick de impacto decaindo a zero
-		local swayX = math.sin(camSwayT * 0.55) * 0.45
-		local swayY = math.cos(camSwayT * 0.40) * 0.18
+		local swayMult = if camFocusMode == "Ally" then 0.38 else 1.0
+		local swayX = math.sin(camSwayT * 0.55) * 0.45 * swayMult
+		local swayY = math.cos(camSwayT * 0.40) * 0.18 * swayMult
 		local kickVec = Vector3.zero
 		if camKick > 0.01 then
 			kickVec = Vector3.new(
@@ -401,7 +411,7 @@ local lobbyStatusLbl = UI.text(rightFace, "FENDA ABERTA", {
 	Color = "gold",
 	AlignX = Enum.TextXAlignment.Left,
 })
-local lobbyRuleLbl = UI.text(rightFace, "1 personagem por jogador | 2 vidas (volta em 2 turnos) | 10 turnos | Timer 30s", {
+local lobbyRuleLbl = UI.text(rightFace, "Todos PRONTOS ou fim do tempo inicia | 1 lutador | 2 vidas | 10 turnos", {
 	Name = "Rules",
 	Size = UDim2.fromScale(0.94, 0.06),
 	Position = UDim2.fromScale(0.03, 0.10),
@@ -427,6 +437,7 @@ for i = 1, 4 do
 		Color = "slot",
 		Corner = T.Corner.Card,
 	})
+	local slotStroke = face:FindFirstChildOfClass("UIStroke")
 	local title = UI.text(face, "SLOT " .. i, {
 		Name = "Owner",
 		Size = UDim2.fromScale(0.92, 0.34),
@@ -451,7 +462,7 @@ for i = 1, 4 do
 		Color = "inkSoft",
 		AlignX = Enum.TextXAlignment.Left,
 	})
-	lobbySlotCards[i] = { Card = card, Face = face, Owner = title, Fighter = fighter, Sub = sub }
+	lobbySlotCards[i] = { Card = card, Face = face, Stroke = slotStroke, Owner = title, Fighter = fighter, Sub = sub }
 end
 
 -- Lutador escolhido para esta Raid (avatar 3D + botao TROCAR usando o HUD unificado da Equipe!)
@@ -554,9 +565,9 @@ local teleportBtn = UI.button(rightFace, {
 })
 local startNowBtn = UI.button(rightFace, {
 	Name = "StartNowBtn",
-	Text = "INICIAR AGORA",
-	Icon = "sword",
-	Color = "gold",
+	Text = "PRONTO",
+	Icon = "tick",
+	Color = "green",
 	Size = UDim2.fromScale(0.54, 0.105),
 	Position = UDim2.fromScale(0.03, 0.98),
 	AnchorPoint = Vector2.new(0, 1),
@@ -1264,10 +1275,61 @@ local function refreshLobbyWindow()
 
 	local elapsed = os.clock() - lastStatusAt
 	local lobby = globalStatus.Lobby
+
+	-- Preenche os 4 slots do grupo e conta quantos humanos estao PRONTOS
+	local myUid = nil
+	local myReady = false
+	local readyCount = 0
+	local totalHumans = if lobby and lobby.Members then #lobby.Members else 0
+	for i = 1, 4 do
+		local c = lobbySlotCards[i]
+		local mem = lobby and lobby.Members and lobby.Members[i]
+		if mem then
+			local isReady = mem.Ready == true
+			if isReady then
+				readyCount += 1
+			end
+			if mem.UserId == player.UserId then
+				myUid = mem.Uid
+				myReady = isReady
+			end
+			c.Owner.Text = (if mem.IsLeader then "[LIDER] " else "") .. (mem.PlayerName or "Jogador")
+			c.Owner.TextColor3 = if mem.UserId == player.UserId then T.Palette.gold else T.Palette.onDark
+			c.Fighter.Text = string.format("%s (Nv. %d)", mem.CharacterName or mem.CharacterId, mem.Level or 1)
+			local typeText = mem.Type or ""
+			if isReady then
+				c.Sub.Text = if typeText ~= "" then (typeText .. " | PRONTO") else "PRONTO"
+				c.Sub.TextColor3 = Color3.fromRGB(115, 255, 165)
+				if c.Stroke then
+					c.Stroke.Color = T.Palette.hpHigh
+					c.Stroke.Thickness = 2.2
+				end
+			else
+				c.Sub.Text = if typeText ~= "" then (typeText .. " | Aguardando...") else "Aguardando pronto..."
+				c.Sub.TextColor3 = T.Palette.inkSoft
+				if c.Stroke then
+					c.Stroke.Color = if mem.UserId == player.UserId then T.Palette.gold else T.Outline
+					c.Stroke.Thickness = if mem.UserId == player.UserId then 1.8 else 1.2
+				end
+			end
+		else
+			c.Owner.Text = "SLOT " .. i .. " (ALIADO NPC)"
+			c.Owner.TextColor3 = T.Palette.inkSoft
+			c.Fighter.Text = "Aliado NPC (Automatico)"
+			c.Sub.Text = "Nao consome vidas dos jogadores"
+			c.Sub.TextColor3 = T.Palette.inkSoft
+			if c.Stroke then
+				c.Stroke.Color = T.Outline
+				c.Stroke.Thickness = 1.2
+			end
+		end
+	end
+
 	if globalStatus.Open then
 		local left = math.max(0, (globalStatus.ClosesIn or 0) - elapsed)
 		if lobby then
-			lobbyStatusLbl.Text = string.format("NO GRUPO (%d/4) - INICIANDO EM %ds", #lobby.Members, math.max(0, math.floor((lobby.CountdownLeft or 0) - elapsed)))
+			local cdLeft = math.max(0, math.floor((lobby.CountdownLeft or 0) - elapsed))
+			lobbyStatusLbl.Text = string.format("GRUPO (%d/4) | PRONTOS: %d/%d | INICIA EM %ds", totalHumans, readyCount, math.max(1, totalHumans), cdLeft)
 		else
 			lobbyStatusLbl.Text = string.format("RAID ABERTA - FECHA EM %s", fmtMmSs(left))
 		end
@@ -1285,29 +1347,6 @@ local function refreshLobbyWindow()
 		lobbyMsgLbl.TextColor3 = T.Palette.gold
 	end
 
-	-- Preenche os 4 slots do grupo
-	local myUid = nil
-	local isLeader = false
-	for i = 1, 4 do
-		local c = lobbySlotCards[i]
-		local mem = lobby and lobby.Members and lobby.Members[i]
-		if mem then
-			if mem.UserId == player.UserId then
-				myUid = mem.Uid
-				isLeader = mem.IsLeader == true
-			end
-			c.Owner.Text = (if mem.IsLeader then "[LIDER] " else "") .. (mem.PlayerName or "Jogador")
-			c.Owner.TextColor3 = if mem.UserId == player.UserId then T.Palette.gold else T.Palette.onDark
-			c.Fighter.Text = string.format("%s (Nv. %d)", mem.CharacterName or mem.CharacterId, mem.Level or 1)
-			c.Sub.Text = mem.Type or ""
-		else
-			c.Owner.Text = "SLOT " .. i .. " (ALIADO NPC)"
-			c.Owner.TextColor3 = T.Palette.inkSoft
-			c.Fighter.Text = "Aliado NPC (Automatico)"
-			c.Sub.Text = "Nao consome vidas dos jogadores"
-		end
-	end
-
 	local inLobby = lobby ~= nil
 	joinBtn.Visible = not inLobby
 	teleportBtn.Visible = not inLobby
@@ -1317,8 +1356,17 @@ local function refreshLobbyWindow()
 	selectedFighterBox.Visible = inLobby
 
 	if inLobby then
-		startNowBtn:SetAttribute("Disabled", not isLeader)
-		UI.paint(startNowBtn, if isLeader then "gold" else "slot")
+		startNowBtn:SetAttribute("Disabled", false)
+		UI.paint(startNowBtn, if myReady then "gold" else "green")
+		local sFace = startNowBtn:FindFirstChild("Face")
+		local sLbl = sFace and sFace:FindFirstChild("Label")
+		local sIco = sFace and sFace:FindFirstChild("Icon")
+		if sLbl and sLbl:IsA("TextLabel") then
+			sLbl.Text = if myReady then "CANCELAR PRONTO" else "PRONTO"
+		end
+		if sIco and sIco:IsA("ImageLabel") then
+			UI.setIcon(sIco, if myReady then "close" else "tick")
+		end
 		updateSelectedFighterCard(myUid, false)
 	else
 		selectedFighterCard.Clear()
@@ -1626,8 +1674,15 @@ startNowBtn.Activated:Connect(function()
 	if startNowBtn:GetAttribute("Disabled") then
 		return
 	end
-	local res = RaidActionRF:InvokeServer("StartNow")
-	if res and not res.Ok and res.Message then
+	local res = RaidActionRF:InvokeServer("ToggleReady")
+	if res and res.Ok then
+		if res.Data then
+			globalStatus = res.Data
+			lastStatusAt = os.clock()
+		end
+		refreshLobbyWindow()
+		UI.play(if res.Ready then "open" else "click")
+	elseif res and res.Message then
 		lobbyMsgLbl.Text = res.Message
 		UI.play("error")
 	end
@@ -1817,19 +1872,25 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		end
 		if ev.Kind == "Move" then
 			logText.Text = string.format("%s usou %s!", ev.ActorName or "?", ev.MoveName or ev.MoveId)
+			local myRaidId = activeRaid.RaidId
 			if ev.ActorKind == "Ally" then
 				setCameraAllyShot(ev.Slot)
 			elseif ev.ActorKind == "Boss" then
 				setCameraBossShot()
 			end
-			-- Dispara animacao e VFX fluidos reais no cliente (sem travar turno se algo falhar)
+			-- Aguarda breve instante para a camera travar o foco no atacante e toca animacao + VFX em ritmo cinematico (0.78x)
 			task.spawn(function()
+				local focusBeat = if ev.ActorKind == "Ally" then 0.28 else 0.16
+				task.wait(focusBeat)
+				if not activeRaid or activeRaid.RaidId ~= myRaidId then
+					return
+				end
 				pcall(function()
 					if ev.ActorKind == "Ally" then
 						local aModel = activeRaid.AllyModels["Slot" .. tostring(ev.Slot)]
 						local target = if ev.TargetKind == "Ally" then aModel else activeRaid.BossModel
 						if aModel and target then
-							VfxController.PlayMove(ev.MoveId, aModel, target, { target })
+							VfxController.PlayMove(ev.MoveId, aModel, target, { target }, 0.78)
 						end
 					elseif ev.ActorKind == "Boss" then
 						local bModel = activeRaid.BossModel
@@ -1845,7 +1906,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 								tList = allLivingAllyModels()
 							end
 							if #tList > 0 then
-								VfxController.PlayMove(ev.MoveId, bModel, tList[1], tList)
+								VfxController.PlayMove(ev.MoveId, bModel, tList[1], tList, 0.85)
 							end
 						end
 					end
@@ -1854,6 +1915,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		elseif ev.Kind == "Damage" then
 			camKick = math.max(camKick, if ev.Crit then 0.72 else 0.36)
 			if ev.TargetKind == "Boss" then
+				setCameraBossShot()
 				activeRaid.State.Boss.Hp = ev.Hp
 				if ev.AttackerSlot and activeRaid.State.Slots[ev.AttackerSlot] then
 					activeRaid.State.Slots[ev.AttackerSlot].TotalDamage = (activeRaid.State.Slots[ev.AttackerSlot].TotalDamage or 0) + (ev.Amount or 0)

@@ -4139,30 +4139,39 @@ function VfxController.Preload(model: Model, moveIds: { string }?)
 end
 
 -- Toca animacao + efeito de um golpe. Retorna false se o golpe nao tem Anim/Vfx.
-function VfxController.PlayMove(moveId: string, attacker: Model, target: Model?, targetModels: { Model }?)
+-- speedMult opcional (< 1 deixa a animacao e timings mais lentos, usado na Raid para melhor foco visual).
+function VfxController.PlayMove(moveId: string, attacker: Model, target: Model?, targetModels: { Model }?, speedMult: number?)
 	local move = Moves.Get(moveId)
 	if not move or not move.Vfx or not attacker then
 		return false
 	end
+	local spd = if speedMult and speedMult > 0 then math.clamp(speedMult, 0.35, 2.5) else 1
+	local effTiming = move.Timing
+	if spd ~= 1 and typeof(move.Timing) == "table" then
+		effTiming = {}
+		for k, v in pairs(move.Timing) do
+			effTiming[k] = if typeof(v) == "number" then (v / spd) else v
+		end
+	end
 	local track: AnimationTrack? = nil
 	local usedProcedural = false
 	if move.Anim and CombatAnimator.Has(move.Anim) then
-		usedProcedural = CombatAnimator.Play(attacker, move.Anim, move.Timing, target)
+		usedProcedural = CombatAnimator.Play(attacker, move.Anim, effTiming, target, spd)
 	end
 	if not usedProcedural then
 		track = move.Anim and loadTrack(attacker, move.Anim)
 		if track then
 			track:Play(0.05)
-			track:AdjustSpeed(move.AnimSpeed or 1)
+			track:AdjustSpeed((move.AnimSpeed or 1) * spd)
 		elseif move.Anim then
 			-- Fallback procedural caso o modelo nao possua a AnimationTrack especifica (ex.: ComboMarcial)
-			usedProcedural = CombatAnimator.Play(attacker, "PunchHeavy", move.Timing)
+			usedProcedural = CombatAnimator.Play(attacker, "PunchHeavy", effTiming, target, spd)
 		end
 	end
 	if move.CutIn then
-		playCutIn(move, attacker, move.Timing)
+		playCutIn(move, attacker, effTiming)
 	end
-	return runEffect(move.Vfx, attacker, target, move.Timing, track, move.AnimSpeed ~= nil or usedProcedural, moveId, targetModels)
+	return runEffect(move.Vfx, attacker, target, effTiming, track, move.AnimSpeed ~= nil or usedProcedural or spd ~= 1, moveId, targetModels)
 end
 
 -- Flash de ColorCorrection so em golpe critico

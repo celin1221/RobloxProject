@@ -13,7 +13,7 @@
 * **Sincronizador Disk-First (`src/` <-> Studio):**
   * `python scripts/sync_studio.py status` — valida se os 127 scripts em `src/` estão 100% em sync.
   * `python scripts/sync_studio.py push` — envia alterações de `src/` para o Studio.
-  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..28`).
+  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..29`).
 
 ---
 
@@ -133,6 +133,10 @@ Consulte o detalhamento completo em [`Blender/PROGRESSO.md`](./Blender/PROGRESSO
   * **Máquina 3D de Evolução de Estrelas (Portão Oeste) & Remoção de `REPETIDOS`:** Removida aba `Dupes` de `SummonClient` (venda exclusiva da `Equipe`); esculpida passagem Oeste em `ParedeO` até `Workspace.Map.StarEvolutionShrine` (`-220, 8.35, 0`, `0` overlap com Plots, frente livre de pedras/árvores e terreno `Slate` sem grama nos dois santuários); `StarEvolutionService` + `StarEvolutionGui` com escolha a dedo via `Equipe 3D` (`UI.pickCharacter` com filtro automático `picker.Filter` exibindo só cópias elegíveis do herói), botão `AUTOPREENCHER` (só sacrifícios), custo em Gold proporcional à estrela/raridade e **animação clássica de evolução (`EvolutionShowcase`)** com herói 3D + duplo `summon_sunburst` sincronizada com a música `summon_legendary`.
   * **UX, Mapa & Mobilidade:** `TeamCards` com barra de HP destacada, fundo opaco amarelo (`<25%` `HP BAIXO`) e vermelho (`DERROTADO`); título flutuante `"CENTRO DE CURA"` em `HealingCenter`; aba de troca em batalha (`BattleClient`) com **modelos 3D de corpo inteiro** + overlay vermelho `DERROTADO`; plantas/carpas do `Lago` recolocadas na água; corrida natural (`WalkSpeed = 24`) + **`MovementClient`** (Dash animado `Q`/`LeftShift`/botão + Pulo Duplo livre).
   * **Tutorial Completo (10 passos) + Trilha 3D Pontilhada ON/OFF + Botão Piscando:** `StarterTrack` expandido para 10 etapas (incluindo `HealCenter`, `StarUp` premiando Token e `RollPassive`), `TutorialGuideClient` (sem card superior e sem feixe contínuo — apenas pontilhado de setas luminosas + marcador no destino, ativável/desativável clicando no card da missão em `HudClient`) e `TutorialPulse` piscando nos botões `BASE`/`EQUIPE`. **127 scripts** sincronizados (`Test 1..28` PASS + Live Play Mode E2E `0` erros).
+* **Raid `PRONTO`, Equipar Melhores (BST) e Câmera/Ritmo da Raid (08/12/2026 · Place v433):**
+  * **Sistema `PRONTO` (`RaidService.luau`, `RaidClient.client.luau`):** Todos os jogadores humanos no lobby alternam `PRONTO` / `CANCELAR PRONTO` (`ToggleReady`), com contador `PRONTOS: X/Y` e destaque verde nos cards; a Raid inicia assim que todos estiverem prontos ou ao fim do timer.
+  * **`MELHORES` na aba `Equipe` (`EquipeClient.client.luau`):** Botão `EquipBestButton` na barra de filtros (layout anti-overlap Desktop/Mobile) equipa automaticamente até 6 personagens livres de maior BST (`Characters.BstOf(Progression.MemberStats(m))`, desempate por BST base, Nível, Estrelas e Genética).
+  * **Câmera de Foco dos Aliados + Ritmo Mais Lento na Raid (`RaidClient.client.luau`, `RaidService.luau`, `VfxController.luau`, `CombatAnimator.luau`):** Novo `setCameraAllyShot` frontal-lateral 3/4 pelo lado externo (`FOV 46`, `Pitch ≈ -8.8°`, atacante centralizado entre a barra do Boss e os botões de golpes) + corte para o Boss no impacto (`Damage`); suporte opcional a `speedMult` em `VfxController.PlayMove` / `CombatAnimator.Play` (`0.78×` nos aliados após `0.28s` de foco) e `eventPaceDelay` mais pausado (`1.40..2.65s` em `Move`, `0.90s` no impacto do Boss). **127 scripts** sincronizados (`Test 1..29` PASS + Live Play Mode E2E + screenshots visuais + `0` erros).
 
 ---
 

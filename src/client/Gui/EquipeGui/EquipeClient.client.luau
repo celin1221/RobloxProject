@@ -20,6 +20,7 @@ local gui = script.Parent
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data:WaitForChild("Characters"))
+local Progression = require(Data:WaitForChild("Progression"))
 local Summon = require(Data:WaitForChild("Summon"))
 local Benefits = require(Data:WaitForChild("Benefits"))
 local Genetics = require(Data:WaitForChild("Genetics"))
@@ -285,8 +286,9 @@ local inspectSlotBtn = UI.button(slotsRow, { Name = "InspectSlot", Icon = "star"
 -- filtros (busca por nome, anime, raridade, tipo e ordenacao por status)
 local filterRow = UI.frame(body, { Name = "Filters" })
 local filterState = CharacterFilter.CreateState()
-local searchBox, animeBtn, rarityBtn, typeBtn, sortBtn, inspectBtn, sellBagBtn
+local searchBox, animeBtn, rarityBtn, typeBtn, sortBtn, equipBestBtn, inspectBtn, sellBagBtn
 local inspectMode = false
+local pendingSuccessMsg: string? = nil
 local message = UI.text(filterRow, "", { Name = "Message", Size = UDim2.fromScale(0.38, 1), Position = UDim2.fromScale(1, 0), AnchorPoint = Vector2.new(1, 0), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Right })
 
 -- grade
@@ -330,7 +332,7 @@ local function layout(forceLayout)
 		return
 	end
 	lastLayoutW, lastLayoutH, lastLayoutMode = W, H, modeKey
-	local twoRows = W < 820
+	local twoRows = W < 900
 	local g = math.max(4, math.floor(W * 0.01))
 	local bh = T.TouchMin
 	local fy
@@ -413,24 +415,49 @@ local function layout(forceLayout)
 	filterRow.Size = UDim2.fromOffset(W, fh)
 	filterRow.Position = UDim2.fromOffset(0, fy)
 
-	if animeBtn and rarityBtn and typeBtn and sortBtn and searchBox and inspectBtn and sellBagBtn then
+	if animeBtn and rarityBtn and typeBtn and sortBtn and searchBox and equipBestBtn and inspectBtn and sellBagBtn then
+		local showBest = (not isPick) and (not isSell)
+		equipBestBtn.Visible = showBest
 		sellBagBtn.Visible = not isPick
 		if twoRows then
-			local sw = math.floor(W * (if isPick then 0.42 else 0.34))
-			local iw = math.max(82, math.floor(W * 0.18))
-			local vw = if isPick then 0 else math.max(82, math.floor(W * 0.18))
-			searchBox.Root.Size = UDim2.fromOffset(sw, bh)
-			searchBox.Root.Position = UDim2.fromOffset(0, 0)
-			inspectBtn.Size = UDim2.fromOffset(iw, bh)
-			inspectBtn.Position = UDim2.fromOffset(sw + g, 0)
-			if not isPick then
+			if showBest then
+				local sw = math.floor(W * 0.25)
+				local bw = math.max(82, math.floor(W * 0.165))
+				local iw = math.max(76, math.floor(W * 0.155))
+				local vw = math.max(72, math.floor(W * 0.145))
+				local x = 0
+				searchBox.Root.Size = UDim2.fromOffset(sw, bh)
+				searchBox.Root.Position = UDim2.fromOffset(x, 0)
+				x += sw + g
+				equipBestBtn.Size = UDim2.fromOffset(bw, bh)
+				equipBestBtn.Position = UDim2.fromOffset(x, 0)
+				x += bw + g
+				inspectBtn.Size = UDim2.fromOffset(iw, bh)
+				inspectBtn.Position = UDim2.fromOffset(x, 0)
+				x += iw + g
 				sellBagBtn.Size = UDim2.fromOffset(vw, bh)
-				sellBagBtn.Position = UDim2.fromOffset(sw + iw + g * 2, 0)
+				sellBagBtn.Position = UDim2.fromOffset(x, 0)
+				x += vw + g
+				message.AnchorPoint = Vector2.new(1, 0)
+				message.Size = UDim2.fromOffset(math.max(0, W - x), bh)
+				message.Position = UDim2.fromOffset(W, 0)
+			else
+				local sw = math.floor(W * (if isPick then 0.42 else 0.34))
+				local iw = math.max(82, math.floor(W * 0.18))
+				local vw = if isPick then 0 else math.max(82, math.floor(W * 0.18))
+				searchBox.Root.Size = UDim2.fromOffset(sw, bh)
+				searchBox.Root.Position = UDim2.fromOffset(0, 0)
+				inspectBtn.Size = UDim2.fromOffset(iw, bh)
+				inspectBtn.Position = UDim2.fromOffset(sw + g, 0)
+				if not isPick then
+					sellBagBtn.Size = UDim2.fromOffset(vw, bh)
+					sellBagBtn.Position = UDim2.fromOffset(sw + iw + g * 2, 0)
+				end
+				local msgUsed = sw + iw + (if isPick then g * 2 else (vw + g * 3))
+				message.AnchorPoint = Vector2.new(1, 0)
+				message.Size = UDim2.fromOffset(math.max(40, W - msgUsed), bh)
+				message.Position = UDim2.fromOffset(W, 0)
 			end
-			local msgUsed = sw + iw + (if isPick then g * 2 else (vw + g * 3))
-			message.AnchorPoint = Vector2.new(1, 0)
-			message.Size = UDim2.fromOffset(math.max(40, W - msgUsed), bh)
-			message.Position = UDim2.fromOffset(W, 0)
 
 			local bg = g
 			local avail = W - bg * 3
@@ -477,6 +504,45 @@ local function layout(forceLayout)
 			inspectBtn.Position = UDim2.fromOffset(x, 0)
 			message.AnchorPoint = Vector2.new(1, 0)
 			message.Size = UDim2.fromOffset(math.max(60, wMsg), bh)
+			message.Position = UDim2.fromOffset(W, 0)
+		elseif showBest then
+			local bg = g
+			local avail = W - bg * 8
+			local wSearch = math.floor(avail * 0.125)
+			local wA = math.floor(avail * 0.115)
+			local wR = math.floor(avail * 0.095)
+			local wT = math.floor(avail * 0.095)
+			local wS = math.floor(avail * 0.125)
+			local wB = math.max(84, math.floor(avail * 0.11))
+			local wI = math.max(80, math.floor(avail * 0.10))
+			local wV = math.max(76, math.floor(avail * 0.095))
+			local wMsg = avail - wSearch - wA - wR - wT - wS - wB - wI - wV
+			local x = 0
+			searchBox.Root.Size = UDim2.fromOffset(wSearch, bh)
+			searchBox.Root.Position = UDim2.fromOffset(x, 0)
+			x += wSearch + bg
+			animeBtn.Size = UDim2.fromOffset(wA, bh)
+			animeBtn.Position = UDim2.fromOffset(x, 0)
+			x += wA + bg
+			rarityBtn.Size = UDim2.fromOffset(wR, bh)
+			rarityBtn.Position = UDim2.fromOffset(x, 0)
+			x += wR + bg
+			typeBtn.Size = UDim2.fromOffset(wT, bh)
+			typeBtn.Position = UDim2.fromOffset(x, 0)
+			x += wT + bg
+			sortBtn.Size = UDim2.fromOffset(wS, bh)
+			sortBtn.Position = UDim2.fromOffset(x, 0)
+			x += wS + bg
+			equipBestBtn.Size = UDim2.fromOffset(wB, bh)
+			equipBestBtn.Position = UDim2.fromOffset(x, 0)
+			x += wB + bg
+			inspectBtn.Size = UDim2.fromOffset(wI, bh)
+			inspectBtn.Position = UDim2.fromOffset(x, 0)
+			x += wI + bg
+			sellBagBtn.Size = UDim2.fromOffset(wV, bh)
+			sellBagBtn.Position = UDim2.fromOffset(x, 0)
+			message.AnchorPoint = Vector2.new(1, 0)
+			message.Size = UDim2.fromOffset(math.max(0, wMsg), bh)
 			message.Position = UDim2.fromOffset(W, 0)
 		else
 			local bg = g
@@ -1519,6 +1585,87 @@ onConfirmSellAll = function()
 	refreshAll()
 end
 
+local function equipBestByBst()
+	if not profile or typeof(profile.Collection) ~= "table" or picker or sellMode then
+		return
+	end
+	if inspectMode then
+		inspectMode = false
+		updateInspectBtn()
+		syncHeaderForMode()
+	end
+	local busyUid = profile.TrainingMachine and profile.TrainingMachine.Job and profile.TrainingMachine.Job.Uid
+	local candidates = {}
+	for uid, m in pairs(profile.Collection) do
+		if uid ~= busyUid and typeof(m) == "table" then
+			local def = Characters.Get(m.CharacterId)
+			if def then
+				local memberBst = Characters.BstOf(Progression.MemberStats(m))
+				local baseBst = Characters.BstOf(def.BaseStats)
+				table.insert(candidates, {
+					uid = uid,
+					memberBst = memberBst,
+					baseBst = baseBst,
+					level = m.Level or 1,
+					stars = m.Stars or 0,
+					genAvg = Genetics.Average(m.Genetics),
+				})
+			end
+		end
+	end
+	if #candidates == 0 then
+		UI.play("error")
+		setMessage("Nenhum personagem dispon\u{ed}vel.", false)
+		return
+	end
+	table.sort(candidates, function(a, b)
+		if a.memberBst ~= b.memberBst then
+			return a.memberBst > b.memberBst
+		end
+		if a.baseBst ~= b.baseBst then
+			return a.baseBst > b.baseBst
+		end
+		if a.level ~= b.level then
+			return a.level > b.level
+		end
+		if a.stars ~= b.stars then
+			return a.stars > b.stars
+		end
+		if a.genAvg ~= b.genAvg then
+			return a.genAvg > b.genAvg
+		end
+		return a.uid < b.uid
+	end)
+	local bestTeam = {}
+	local limit = math.min(MAX, #candidates)
+	for i = 1, limit do
+		bestTeam[i] = candidates[i].uid
+	end
+	local curTeam = profile.Team or {}
+	local same = (#bestTeam == #curTeam)
+	if same then
+		for i = 1, #bestTeam do
+			if bestTeam[i] ~= curTeam[i] then
+				same = false
+				break
+			end
+		end
+	end
+	if same then
+		UI.play("click")
+		setMessage("Melhores por BST j\u{e1} equipados!", true)
+		return
+	end
+	selectedSlot = nil
+	pickedUid = nil
+	pendingSuccessMsg = "Melhores por BST equipados!"
+	send(bestTeam)
+end
+
+equipBestBtn = UI.button(filterRow, { Name = "EquipBestButton", Text = "MELHORES", Icon = "star", Layout = "row", Color = "gold", Size = UDim2.fromOffset(96, T.TouchMin), Role = "Small", Sound = false,
+	OnClick = equipBestByBst,
+})
+
 inspectBtn = UI.button(filterRow, { Name = "InspectMode", Text = "VER INFO", Icon = "star", Layout = "row", Color = "panelAlt", Size = UDim2.fromOffset(96, T.TouchMin), Role = "Small",
 	OnClick = function()
 		if sellMode then
@@ -1711,6 +1858,8 @@ end)
 task.spawn(function()
 	Remotes:WaitForChild("TeamResult").OnClientEvent:Connect(function(r)
 		pending = false
+		local customMsg = pendingSuccessMsg
+		pendingSuccessMsg = nil
 		if typeof(r) ~= "table" then
 			return
 		end
@@ -1718,9 +1867,9 @@ task.spawn(function()
 			profile.Team = r.Team -- o time oficial do servidor
 		end
 		if win.IsOpen() then
-			setMessage(r.Message or (if r.Ok then "Time salvo." else ""), r.Ok)
+			setMessage(r.Message or (if r.Ok then (customMsg or "Time salvo.") else ""), r.Ok)
 			if r.Ok then
-				UI.play("click")
+				UI.play(if customMsg then "reward" else "click")
 			end
 			refreshAll()
 		end

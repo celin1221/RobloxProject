@@ -158,15 +158,20 @@ local function serializeMember(m)
 		Awakened = m.Awakened == true,
 		Variant = m.Variant,
 		IsLeader = false,
+		Ready = m.Ready == true,
 	}
 end
 
 local function serializeLobby(lobby)
 	local list = {}
+	local readyCount = 0
 	for i, m in ipairs(lobby.Members) do
 		local entry = serializeMember(m)
 		entry.Slot = i
 		entry.IsLeader = (m.Player.UserId == lobby.LeaderUserId)
+		if entry.Ready then
+			readyCount += 1
+		end
 		table.insert(list, entry)
 	end
 	return {
@@ -176,6 +181,8 @@ local function serializeLobby(lobby)
 		BossId = lobby.BossId,
 		LeaderUserId = lobby.LeaderUserId,
 		CountdownLeft = math.max(0, math.ceil(lobby.CountdownEndsAt - os.clock())),
+		ReadyCount = readyCount,
+		TotalHumans = #list,
 		Members = list,
 	}
 end
@@ -488,22 +495,21 @@ local function eventPaceDelay(ev): number
 	local k = ev.Kind
 	if k == "Move" then
 		local mv = ev.MoveId and Moves.Get(ev.MoveId)
-		if mv and mv.Timing and typeof(mv.Timing.Impact) == "number" then
-			return math.clamp(mv.Timing.Impact + 0.22, 0.55, 0.95)
-		end
-		return 0.65
+		local impact = if mv and mv.Timing and typeof(mv.Timing.Impact) == "number" then mv.Timing.Impact else 0.72
+		-- Tempo sincronizado com camera de foco (0.28s) + animacao a 0.78x para leitura clara entre golpes
+		return math.clamp((impact / 0.78) + 0.48, 1.40, 2.65)
 	elseif k == "Damage" then
-		return if ev.TargetKind == "Boss" then 0.30 else 0.22
+		return if ev.TargetKind == "Boss" then 0.90 else 0.48
 	elseif k == "ShieldHit" then
-		return 0.14
+		return 0.28
 	elseif k == "PhasePulse" or k == "ShieldUp" or k == "ShieldBreak" then
-		return 0.85
+		return 1.20
 	elseif k == "AllyFaint" or k == "AllyRevive" or k == "BossStunned" then
-		return 0.60
+		return 0.90
 	elseif k == "TurnStart" then
-		return 0.25
+		return 0.50
 	end
-	return 0.20
+	return 0.35
 end
 
 local function runRaidLoop(raid)
@@ -910,6 +916,20 @@ end
 --------------------------------------------------------------------
 -- Acoes do Cliente (RemoteFunction: RaidAction)
 --------------------------------------------------------------------
+local function checkLobbyAllReady(lobby): boolean
+	if not lobby or lobby.Launched or #lobby.Members == 0 then
+		return false
+	end
+	for _, m in ipairs(lobby.Members) do
+		if m.Ready ~= true then
+			return false
+		end
+	end
+	-- Todos os jogadores humanos no grupo estao PRONTOS -> inicia imediatamente!
+	task.spawn(launchLobby, lobby)
+	return true
+end
+
 local function removePlayerFromLobby(player: Player)
 	local lobby = playerLobby[player]
 	if not lobby then
@@ -929,6 +949,7 @@ local function removePlayerFromLobby(player: Player)
 			lobby.LeaderUserId = lobby.Members[1].Player.UserId
 		end
 		broadcastLobby(lobby)
+		checkLobbyAllReady(lobby)
 	end
 end
 
@@ -1007,6 +1028,7 @@ local function handleAction(player: Player, action: string, arg1: any)
 			Stars = col.Stars or 0,
 			Awakened = col.Awakened == true,
 			Variant = col.Variant,
+			Ready = false,
 		})
 		playerLobby[player] = targetLobby
 		broadcastLobby(targetLobby)
@@ -1030,6 +1052,9 @@ local function handleAction(player: Player, action: string, arg1: any)
 		local col = data.Collection[arg1]
 		for _, m in ipairs(lobby.Members) do
 			if m.Player == player then
+				if m.Uid ~= arg1 then
+					m.Ready = false
+				end
 				m.Uid = arg1
 				m.CharacterId = col.CharacterId
 				m.Level = col.Level
@@ -1043,19 +1068,36 @@ local function handleAction(player: Player, action: string, arg1: any)
 		return { Ok = true, Data = buildGlobalPayload(player) }
 	end
 
-	if action == "StartNow" then
+	if action == "ToggleReady" or action == "SetReady" or action == "StartNow" then
 		local lobby = playerLobby[player]
 		if not lobby or lobby.Launched then
 			return { Ok = false, Message = "Nenhum lobby ativo." }
 		end
-		if lobby.LeaderUserId ~= player.UserId then
-			return { Ok = false, Message = "Somente o l\u{ed}der do grupo pode iniciar antes da contagem." }
+		local myMember = nil
+		for _, m in ipairs(lobby.Members) do
+			if m.Player == player then
+				myMember = m
+				break
+			end
 		end
-		local ok, err = launchLobby(lobby)
-		if not ok then
-			return { Ok = false, Message = err }
+		if not myMember then
+			return { Ok = false, Message = "Voc\u{ea} n\u{e3}o est\u{e1} neste grupo." }
 		end
-		return { Ok = true }
+		if action == "ToggleReady" then
+			myMember.Ready = not (myMember.Ready == true)
+		elseif action == "SetReady" then
+			myMember.Ready = arg1 == true
+		else
+			myMember.Ready = true
+		end
+		broadcastLobby(lobby)
+		local launched = checkLobbyAllReady(lobby)
+		return {
+			Ok = true,
+			Ready = myMember.Ready == true,
+			Launched = launched,
+			Data = buildGlobalPayload(player),
+		}
 	end
 
 	if action == "SubmitMove" then

@@ -2562,7 +2562,7 @@ function CombatAnimator.Stop(model: Model?)
 	end
 end
 
-function CombatAnimator.Play(model: Model, animName: string, timing: { [string]: number }?, targetModel: Model?): boolean
+function CombatAnimator.Play(model: Model, animName: string, timing: { [string]: number }?, targetModel: Model?, speedMult: number?): boolean
 	if SukunaAnimator.Has(animName) then
 		cleanupState(model)
 		return SukunaAnimator.Play(model, animName, timing, targetModel)
@@ -2592,7 +2592,8 @@ function CombatAnimator.Play(model: Model, animName: string, timing: { [string]:
 
 	model:SetAttribute("ProceduralAttack", true)
 
-	local totalDur = (timing and timing.Length) or def.Duration or 1.0
+	local spd = if speedMult and speedMult > 0 then math.clamp(speedMult, 0.35, 2.5) else 1
+	local totalDur = (timing and timing.Length) or ((def.Duration or 1.0) / spd)
 	local timeScale = (def.Duration or 1.0) / math.max(0.25, totalDur)
 	local katana = if def.UseSword then buildKatana(model, joints) else nil
 

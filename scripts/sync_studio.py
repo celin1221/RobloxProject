@@ -1434,7 +1434,23 @@ assert(gym1_28 and gym1_28.RecommendedLevel == 10 and gym1_28.Stages[1].Level ==
 assert(StarterTrack.ById.HealCenter and StarterTrack.ById.StarUp and StarterTrack.ById.RollPassive,
     "StarterTrack must include HealCenter, StarUp and RollPassive tutorial steps")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 29: Raid PRONTO Ready System, Equip Best by BST & Raid Hero-Focus Camera + Slower Attack Pacing
+local raidSvcSrc29 = sss.World.RaidService.Source
+assert(raidSvcSrc29:find("checkLobbyAllReady", 1, true) and raidSvcSrc29:find('"ToggleReady"', 1, true) and raidSvcSrc29:find("ReadyCount", 1, true),
+    "RaidService must implement Ready/PRONTO system with checkLobbyAllReady and ToggleReady")
+assert(raidSvcSrc29:find("/ 0.78", 1, true), "RaidService eventPaceDelay must synchronize with slower 0.78x Raid animations")
+local raidCliSrc29 = sg.RaidGui.RaidClient.Source
+assert(raidCliSrc29:find('"ToggleReady"', 1, true) and raidCliSrc29:find("CANCELAR PRONTO", 1, true) and raidCliSrc29:find("PRONTOS:", 1, true),
+    "RaidClient must render PRONTO / CANCELAR PRONTO toggle and ready counter for all players")
+assert(raidCliSrc29:find("outerSign", 1, true) and raidCliSrc29:find("camFocusMode", 1, true) and raidCliSrc29:find("0.78)", 1, true),
+    "RaidClient must use front-side hero-focus ally camera (outerSign) and slower 0.78x move animations")
+assert(rs.VfxController.Source:find("speedMult: number?", 1, true) and rs.CombatAnimator.Source:find("speedMult: number?", 1, true),
+    "VfxController and CombatAnimator must support optional speedMult for cinematic Raid pacing")
+local eqCliSrc29 = sg.EquipeGui.EquipeClient.Source
+assert(eqCliSrc29:find("EquipBestButton", 1, true) and eqCliSrc29:find("equipBestByBst", 1, true) and eqCliSrc29:find("Characters.BstOf(Progression.MemberStats(m))", 1, true),
+    "EquipeClient must include EquipBestButton that equips highest-BST characters")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBestCam + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)
