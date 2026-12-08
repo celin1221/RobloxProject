@@ -31,6 +31,7 @@ local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 
 local Data = ReplicatedStorage:WaitForChild("Data")
+local Characters = require(Data:WaitForChild("Characters"))
 local Progression = require(Data.Progression)
 local Genetics = require(Data:WaitForChild("Genetics"))
 local PvPRank = require(Data:WaitForChild("PvPRank"))
@@ -334,13 +335,14 @@ function PvPService.TeamFor(player: Player, mode: string?, format: string?)
 	local team = {}
 	for _, m in ipairs(members) do
 		local activePid = Characters.MemberPassiveId(m)
+		local movesList = if typeof(m.Active) == "table" then table.clone(m.Active) else nil
 		if isRanked then
 			-- Competitivo: Nv. 50, BST da colecao 1.00x, Estrelas/Variantes/+10% Despertar = 0% (cosmetico),
 			-- Genetica, Treino da Capsula e Passiva ativa (Roletada ou Secreta) CONTAM.
 			table.insert(team, {
 				CharacterId = m.CharacterId,
 				Level = PvPRank.RankedRules.NormalizedLevel,
-				Moves = table.clone(m.Active),
+				Moves = movesList,
 				RankedNormalized = true,
 				StatMultiplier = 1,
 				StatMultipliers = Genetics.MultipliersFor(m.Genetics, m.Training),
@@ -355,7 +357,7 @@ function PvPService.TeamFor(player: Player, mode: string?, format: string?)
 			table.insert(team, {
 				CharacterId = m.CharacterId,
 				Level = m.Level,
-				Moves = table.clone(m.Active),
+				Moves = movesList,
 				RankedNormalized = false,
 				StatMultiplier = Progression.MemberMultiplier(m),
 				StatMultipliers = Genetics.MultipliersFor(m.Genetics, m.Training),
@@ -717,12 +719,18 @@ local function blocker(player: Player, who: string, mode: string?, format: strin
 	if BattleService.IsInBattle(player) or TowerService.IsRunning(player) then
 		return who .. " est\u{e1} em batalha."
 	end
+	if player:GetAttribute("InRefuge") ~= nil then
+		return who .. " precisa sair do Ref\u{fa}gio primeiro."
+	end
+	if player:GetAttribute("InSummon") == true then
+		return who .. " est\u{e1} invocando agora."
+	end
 	if requirePlaza then
 		if not inPlaza(player) then
 			return who .. " precisa estar na pra\u{e7}a."
 		end
 	elseif not inMainWorld(player) then
-		return who .. " precisa sair da arena/ref\u{fa}gio para entrar na fila."
+		return who .. " precisa sair da arena/ref\u{fa}gio para duelar."
 	end
 	local team, teamErr = PvPService.TeamFor(player, mode or "Casual", format)
 	if not team then
@@ -1181,12 +1189,12 @@ function PvPService.Challenge(player: Player, targetUserId, format)
 	if not target or target == player then
 		return false, "Jogador inv\u{e1}lido."
 	end
-	local why = blocker(player, "Voc\u{ea}", "Casual", fmt, true) or blocker(target, target.DisplayName, "Casual", fmt, true)
+	local why = blocker(player, "Voc\u{ea}", "Casual", fmt, false) or blocker(target, target.DisplayName, "Casual", fmt, false)
 	if why then
 		return false, why
 	end
 	local a, b = rootOf(player), rootOf(target)
-	if (a.Position - b.Position).Magnitude > Config.PvPChallengeDistance + 4 then
+	if not a or not b or (a.Position - b.Position).Magnitude > Config.PvPChallengeDistance + 6 then
 		return false, "Chegue mais perto de " .. target.DisplayName .. "."
 	end
 	if invites[target] and os.clock() < invites[target].Expires then
@@ -1232,7 +1240,7 @@ function PvPService.Respond(player: Player, challengerUserId, accept)
 		end
 		return true, "Desafio recusado."
 	end
-	local why = blocker(challenger, challenger.DisplayName, "Casual", fmt, true) or blocker(player, "Voc\u{ea}", "Casual", fmt, true)
+	local why = blocker(challenger, challenger.DisplayName, "Casual", fmt, false) or blocker(player, "Voc\u{ea}", "Casual", fmt, false)
 	if why then
 		if challenger.Parent then
 			Remotes.PvPInvite:FireClient(challenger, { Kind = "Closed", Text = "Duelo cancelado: " .. why })

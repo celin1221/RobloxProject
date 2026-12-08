@@ -1418,6 +1418,12 @@ assert(starCliSrc28:find("Filter = function(uid, m)", 1, true) and sg.EquipeGui.
     "StarEvolution sacrifice picker must pre-filter to eligible copies only")
 assert(sps28.BaseClient.Source:find("measureFaintScore", 1, true) and sps28.BaseClient.Source:find("st.faintLocked", 1, true),
     "BaseClient must lock Fainted battle characters fallen on the ground without standing back up")
+local pvpSvcSrc28 = sss.Battle.PvPService.Source
+assert(pvpSvcSrc28:find('require(Data:WaitForChild("Characters"))', 1, true),
+    "PvPService must require Data.Characters for MemberPassiveId (prevents server crash on Challenge/JoinQueue)")
+local pvpCliSrc28 = sg.PvPGui.PvPClient.Source
+assert(pvpCliSrc28:find("local function ensurePrompt", 1, true) and pvpCliSrc28:find("inMainWorld", 1, true),
+    "PvPClient must self-heal PvPPrompt under StreamingEnabled across the main world")
 assert(not sss.Data.ProgressionService.Source:find("UnlockedBanners[def.Anime] = true", 1, true),
     "ChooseStarter must NOT auto-unlock anime banner")
 assert(not hudSrc27:find("Libera Banner ", 1, true) and hudSrc27:find("TutorialPulse", 1, true),

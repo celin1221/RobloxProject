@@ -30,8 +30,8 @@ local boardScope = "Global" -- "Global" | "Server"
 local boardCache = { ["2x2"] = nil, ["1x1"] = nil }
 local statusData = nil
 
-local PLAZA_HALF_X, PLAZA_HALF_Z = 130, 90
-local PROMPT_DISTANCE = 12
+local MAIN_WORLD_HALF = 500
+local PROMPT_DISTANCE = 14
 
 local function toast(text)
 	if text and text ~= "" then
@@ -970,47 +970,80 @@ end)
 
 --------------------------------------------------------------------
 -- 5. PROMPTS: Duelo Amistoso (F) nos jogadores + Quadro 3D PvP (E)
+-- Autorecuperavel para StreamingEnabled: recria o ProximityPrompt
+-- automaticamente sempre que o HumanoidRootPart de outro jogador
+-- entra em alcance de streaming ou renasce.
 --------------------------------------------------------------------
 local prompts = {} -- [Player] = ProximityPrompt
 
-local function inPlaza(model: Model?): boolean
+local function inMainWorld(model: Model?): boolean
 	local root = model and model:FindFirstChild("HumanoidRootPart")
-	if not root then
+	if not root or not root:IsA("BasePart") then
+		return false
+	end
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then
 		return false
 	end
 	local p = root.Position
-	return math.abs(p.X) <= PLAZA_HALF_X and math.abs(p.Z) <= PLAZA_HALF_Z and p.Y < 60
+	return math.abs(p.X) <= MAIN_WORLD_HALF and math.abs(p.Z) <= MAIN_WORLD_HALF and p.Y > -20 and p.Y < 120
 end
 
-local function attach(other: Player, character: Model)
-	local root = character:WaitForChild("HumanoidRootPart", 10)
-	if not root then
-		return
+local function ensurePrompt(other: Player): ProximityPrompt?
+	if other == player or not other.Parent then
+		return nil
 	end
+	local ch = other.Character
+	local root = ch and ch:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		local stale = prompts[other]
+		if stale then
+			pcall(stale.Destroy, stale)
+			prompts[other] = nil
+		end
+		return nil
+	end
+
+	local existing = prompts[other]
+	if existing and existing.Parent == root then
+		return existing
+	end
+	if existing then
+		pcall(existing.Destroy, existing)
+		prompts[other] = nil
+	end
+	for _, child in ipairs(root:GetChildren()) do
+		if child:IsA("ProximityPrompt") and child.Name == "PvPPrompt" then
+			child:Destroy()
+		end
+	end
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "PvPPrompt"
 	prompt.ActionText = "Duelo Amistoso"
 	prompt.ObjectText = other.DisplayName
-	prompt.HoldDuration = 0.4
+	prompt.HoldDuration = 0.25
 	prompt.MaxActivationDistance = PROMPT_DISTANCE
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OnePerButton
 	prompt:SetAttribute("UserId", other.UserId)
 	prompt:SetAttribute("DisplayName", other.DisplayName)
 	prompt.Enabled = false
 	prompt.Parent = root
 	prompts[other] = prompt
+	return prompt
 end
 
 local function watch(other: Player)
 	if other == player then
 		return
 	end
-	other.CharacterAdded:Connect(function(ch)
-		attach(other, ch)
+	other.CharacterAdded:Connect(function()
+		task.defer(ensurePrompt, other)
 	end)
 	if other.Character then
-		task.spawn(attach, other, other.Character)
+		task.defer(ensurePrompt, other)
 	end
 end
 for _, p in ipairs(Players:GetPlayers()) do
@@ -1018,6 +1051,10 @@ for _, p in ipairs(Players:GetPlayers()) do
 end
 Players.PlayerAdded:Connect(watch)
 Players.PlayerRemoving:Connect(function(p)
+	local pr = prompts[p]
+	if pr then
+		pcall(pr.Destroy, pr)
+	end
 	prompts[p] = nil
 	if pickTargetId == p.UserId then
 		closePicker()
@@ -1026,11 +1063,29 @@ end)
 
 task.spawn(function()
 	while true do
-		task.wait(0.5)
-		local meOk = not UI.inBattle() and inPlaza(player.Character)
-		for other, prompt in pairs(prompts) do
-			if prompt.Parent then
-				prompt.Enabled = meOk and inPlaza(other.Character)
+		task.wait(0.45)
+		local meOk = not UI.inBattle()
+			and player:GetAttribute("InRefuge") == nil
+			and player:GetAttribute("InSummon") ~= true
+			and inMainWorld(player.Character)
+
+		local aliveSet = {}
+		for _, other in ipairs(Players:GetPlayers()) do
+			if other ~= player then
+				aliveSet[other] = true
+				local prompt = ensurePrompt(other)
+				if prompt and prompt.Parent then
+					prompt.Enabled = meOk
+						and other:GetAttribute("InRefuge") == nil
+						and other:GetAttribute("InSummon") ~= true
+						and inMainWorld(other.Character)
+				end
+			end
+		end
+		for other, pr in pairs(prompts) do
+			if not aliveSet[other] then
+				pcall(pr.Destroy, pr)
+				prompts[other] = nil
 			end
 		end
 	end
