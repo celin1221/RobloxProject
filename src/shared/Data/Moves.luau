@@ -121,7 +121,7 @@ Moves.List = {
 	DancaDasEspadas = {
 		Name = "Dan\u{e7}a das Espadas", Type = "Espadachim", Category = "Status", Accuracy = nil, PP = 10,
 		Target = "Self",
-		Effect = { Kind = "StatStage", Stat = "Attack", Stages = 2, Target = "Self" },
+		Effect = { Kind = "StatStage", Stat = "Attack", Stages = 1, Target = "Self" },
 		Generic = true, LearnLevel = 28,
 		Anim = "SwordStance", Vfx = "GenBuff",
 		Timing = { Charge = 0.14, Release = 0.36, Impact = 0.48, Length = 0.90 },
@@ -240,7 +240,7 @@ Moves.List = {
 		Timing = { Charge = 0.12, Release = 0.26, Impact = 0.44, Length = 0.88 },
 	},
 	FocoInterior = {
-		Name = "Foco Interior", Type = "Lutador", Category = "Status", Accuracy = nil, PP = 10,
+		Name = "Foco Interior", Type = "Lutador", Category = "Status", Accuracy = nil, PP = 5,
 		Target = "Self",
 		Effect = { Kind = "Heal", Fraction = 0.5, Target = "Self" },
 		Generic = true, LearnLevel = 34,
@@ -523,7 +523,7 @@ Moves.List = {
 	Agilidade = {
 		Name = "Agilidade", Type = "Universal", Category = "Status", Accuracy = nil, PP = 20,
 		Target = "Self",
-		Effect = { Kind = "StatStage", Stat = "Speed", Stages = 2, Target = "Self" },
+		Effect = { Kind = "StatStage", Stat = "Speed", Stages = 1, Target = "Self" },
 		Generic = true, LearnLevel = 18,
 		Anim = "WindSweep", Vfx = "GenBuff",
 		Timing = { Charge = 0.12, Release = 0.32, Impact = 0.44, Length = 0.84 },
@@ -547,13 +547,13 @@ Moves.List = {
 	MuralhaDeFerro = {
 		Name = "Muralha de Ferro", Type = "Universal", Category = "Status", Accuracy = nil, PP = 15,
 		Target = "Self",
-		Effect = { Kind = "StatStage", Stat = "Defense", Stages = 2, Target = "Self" },
+		Effect = { Kind = "StatStage", Stat = "Defense", Stages = 1, Target = "Self" },
 		Generic = true, LearnLevel = 22,
 		Anim = "GuardBrace", Vfx = "GenBuff",
 		Timing = { Charge = 0.10, Release = 0.24, Impact = 0.36, Length = 0.80 },
 	},
 	Recuperacao = {
-		Name = "Recupera\u{e7}\u{e3}o", Type = "Universal", Category = "Status", Accuracy = nil, PP = 10,
+		Name = "Recupera\u{e7}\u{e3}o", Type = "Universal", Category = "Status", Accuracy = nil, PP = 5,
 		Target = "Self",
 		Effect = { Kind = "Heal", Fraction = 0.5, Target = "Self" },
 		Generic = true, LearnLevel = 24,
@@ -1085,13 +1085,13 @@ local SPECIAL_DESCRIPTIONS = {
 	TudoRoxo = "Funde atra\u{e7}\u{e3}o e repuls\u{e3}o em massa p\u{fa}rpura que varre todos os inimigos (Assinatura).",
 	GaiolaDeEspinhos = "Invoca uma pris\u{e3}o de ra\u{ed}zes e espinhos que atinge todos os inimigos (Assinatura).",
 	CorteMurakumo = "Golpe largo e poderoso desferido com a alabarda gigante.",
-	HakiDoConquistador = "Libera press\u{e3}o espiritual avassaladora, aumentando o Ataque (+50%) do usu\u{e1}rio.",
-	CargaDeKi = "Eleva a aura interior ao m\u{e1}ximo, aumentando o Ataque (+50%) do usu\u{e1}rio.",
+	HakiDoConquistador = "Libera press\u{e3}o espiritual avassaladora, aumentando o Ataque (+25%) do usu\u{e1}rio.",
+	CargaDeKi = "Eleva a aura interior ao m\u{e1}ximo, aumentando o Ataque (+25%) do usu\u{e1}rio.",
 	DotonMuralhaTerrestre = "Canaliza energia de Terra com as palmas no ch\u{e3}o e libera uma onda s\u{ed}smica com 30% de chance de reduzir a Defesa do alvo (Especial Elemental com Cut-In).",
 	KatonDragaoDeFogo = "Exala um drag\u{e3}o de chamas intensas com 35% de chance de causar Queimadura no alvo (Especial Elemental com Cut-In).",
 	SuitonDragaoDeAgua = "Invoca uma torrente espiral de \u{e1}gua que varre todos os inimigos em campo (Especial Elemental com Cut-In).",
 	FutonTempestadeCeleste = "Libera um ciclone cortante de ventos celestes que devasta todos os inimigos (Assinatura Elemental).",
-	Fortificacao = "Condensa energia maldita ao redor do corpo, aumentando Ataque (+50%) e Defesa (+50%) do Soberano Maldito.",
+	Fortificacao = "Condensa energia maldita ao redor do corpo, aumentando Ataque (+25%) e Defesa (+25%) do Soberano Maldito.",
 	Desmantelar = "Dispara cortes invis\u{ed}veis de energia maldita em alta velocidade com 18% de chance cr\u{ed}tica (Especial com Cut-In).",
 	Clivar = "Retalha o alvo de perto rompendo Proteger/Guarda Ampla com 45% de chance de reduzir a Defesa (-1) (Especial com Cut-In).",
 	SantuarioMalevolente = "Dom\u{ed}nio absoluto supremo: chuva implac\u{e1}vel de cortes por 2 rodadas que rompe prote\u{e7}\u{f5}es e libera Chama do Altar (Assinatura Secreta).",
@@ -1103,7 +1103,7 @@ function Moves.TargetDisplay(move): string
 end
 
 local function stagePctLabel(stages: number): string
-	local mult = if stages >= 0 then (1 + 0.5 * stages) else (2 / (2 - stages))
+	local mult = if stages >= 0 then (1 + 0.25 * stages) else (4 / (4 - stages))
 	local pct = math.floor((mult - 1) * 100 + (if mult >= 1 then 0.5 else -0.5))
 	return if pct >= 0 then ("+" .. pct .. "%") else (pct .. "%")
 end

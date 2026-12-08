@@ -557,7 +557,7 @@ ORIGIN_ORDER = {
 
 
 def stage_pct_str(stages: int) -> str:
-    mult = (1.0 + 0.5 * stages) if stages >= 0 else (2.0 / (2.0 - stages))
+    mult = (1.0 + 0.25 * stages) if stages >= 0 else (4.0 / (4.0 - stages))
     pct = int(round((mult - 1.0) * 100))
     return f"{pct:+d}%"
 

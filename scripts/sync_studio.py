@@ -1670,7 +1670,29 @@ assert(battleCliSrc31:find("StatusVfx", 1, true) and battleCliSrc31:find("Status
 assert(raidCliSrc29:find("StatusVfx", 1, true) and raidCliSrc29:find("StatusChip", 1, true) and raidCliSrc29:find('"StatusTick"', 1, true) and raidCliSrc29:find('"StatusCured"', 1, true),
     "RaidClient must integrate StatusVfx, StatusChip badges, and StatusTick/StatusCured handlers")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 32: Uniform 25% Stat Buffs/Debuffs (No Stages=2/+50% Leaks) & PP=5 Cap on >=50% Heal Moves
+for mId, mDef in pairs(Moves.List) do
+    local eff = mDef.Effect
+    if eff then
+        if eff.Kind == "StatStage" then
+            assert(math.abs(eff.Stages or 1) <= 1, "StatStage move must be +-1 stage (+25%/-20%): " .. tostring(mId) .. " has Stages=" .. tostring(eff.Stages))
+        elseif eff.Kind == "MultiStat" then
+            for _, ch in ipairs(eff.Changes or {}) do
+                assert(math.abs(ch.Stages or 1) <= 1, "MultiStat move must be +-1 stage (+25%/-20%): " .. tostring(mId) .. " has Stages=" .. tostring(ch.Stages))
+            end
+        elseif eff.Kind == "Heal" and (eff.Fraction or 0) >= 0.5 then
+            assert(mDef.PP == 5, "Heal move >= 50% HP must have PP = 5: " .. tostring(mId) .. " has PP=" .. tostring(mDef.PP))
+        end
+    end
+end
+for _, bId in ipairs({ "MuralhaDeFerro", "DancaDasEspadas", "Agilidade", "MenteCalma", "HakiDoConquistador", "CargaDeKi", "Fortificacao" }) do
+    local desc = Moves.Describe(Moves.Get(bId))
+    assert(desc:find("+25%", 1, true) and not desc:find("+50%", 1, true),
+        "Move description must show +25% (not +50%) for " .. bId .. ": " .. desc)
+end
+assert(Moves.Get("FocoInterior").PP == 5 and Moves.Get("Recuperacao").PP == 5, "FocoInterior and Recuperacao must have PP=5")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

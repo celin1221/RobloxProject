@@ -2049,3 +2049,14 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - `python scripts/sync_studio.py test`: **`PASS` (`Test 1..31`, incluindo `StatusesVfxToxicRaidFixes`)**.
   - `python scripts/update_characters_sheet.py`: planilhas atualizadas (`39` ativos + `2` protótipos, `102` ataques, `21` passivas).
   - Place salvo no Roblox Studio na **versão 441** (`TeamCreate`).
+
+### Revisão de Buffs (+25% Uniforme) e PP = 5 em Curas >= 50% (08/12/2026 · Place v443)
+- **1. Padronização de Todos os Buffs/Debuffs para ±1 Estágio (`+25%` / `-20%`) (`src/shared/Data/Moves.luau`):**
+  - Corrigidos os 3 golpes que ainda davam `Stages = 2` (`+50%` por uso, chegando a `+150%` em 3 turnos): **`MuralhaDeFerro`** (*Muralha de Ferro*), **`DancaDasEspadas`** (*Dança das Espadas*) e **`Agilidade`** (*Agilidade*), todos reduzidos para **`Stages = 1`** (`+25%` por uso).
+  - Corrigido o helper `stagePctLabel(stages)` em `Moves.luau` (que ainda exibia `1 + 0.5 * stages` / `2 / (2 - stages)` nas descrições da tela de golpes) para a fórmula atual **`1 + 0.25 * stages`** / **`4 / (4 - stages)`**, além de corrigir as descrições especiais de `HakiDoConquistador`, `CargaDeKi` e `Fortificacao` de `(+50%)` para **`(+25%)`**.
+- **2. Limite de `PP = 5` para Ataques de Cura >= 50% do HP (`src/shared/Data/Moves.luau`):**
+  - **`FocoInterior`** (*Foco Interior*, cura 50% HP) e **`Recuperacao`** (*Recuperação*, cura 50% HP) alterados de `PP = 10` para **`PP = 5`** (`CuraLuminosa` cura 35% HP, mantendo `PP = 10`).
+- **3. Planilhas Excel e Guardrail `Test 32` (`scripts/update_characters_sheet.py`, `scripts/sync_studio.py`):**
+  - Corrigido `stage_pct_str` em `scripts/update_characters_sheet.py` para `+25%` / `-20%` e regeneradas `Blender/Planilha_Personagens.xlsx` e `Planilha_Personagens.xlsx` (`102` ataques, `447` vínculos).
+  - Adicionado **`Test 32`** em `scripts/sync_studio.py` garantindo `|Stages| <= 1` em todos os `StatStage`/`MultiStat`, descrições exibindo `+25%` (nunca `+50%`) e `PP == 5` em todos os golpes `Heal` com `Fraction >= 0.5`.
+  - **Validado:** `129/129 scripts 100% in sync`, **`Test 1..32 PASS` (`Buffs25AndHealPP5`)**, Place salvo na **versão 443** (`TeamCreate`).

@@ -145,6 +145,9 @@ Consulte o detalhamento completo em [`Blender/PROGRESSO.md`](./Blender/PROGRESSO
   * **`CuraStatus` Fora de Batalha (`Items.luau`, `InventoryService.luau`, `BagClient.client.luau`):** liberado na mochila com seletor completo de coleção/time exibindo o status ativo.
   * **Correções de Status & Passivas na Raid (`RaidEngine.luau`, `RaidService.luau`, `RaidClient.client.luau`):** corrigidas as 3 chaves de passiva (`StatusImmune`, `HazardAndDotMult`, `EndTurnHealFraction`), implementado `Cleanse` (`Purificacao`), status nos golpes AoE do Boss, decremento de Sono no fim do turno, chips `QUE`/`VEN`/`TOX`/`PAR`/`SON`/`CON` no Boss e nos 4 aliados e tratamento completo de `Status`/`StatusTick`/`StatusCured`/`StatusBlock`.
   * **Novo `src/shared/StatusVfx.luau` (`ReplicatedStorage/StatusVfx`):** 6 efeitos 3D contínuos em partículas puras + pulsos `PlayTick` (`Burn`, `Poison`, `Toxic`, `Paralysis`, `Sleep`, `Freeze`) integrados em `BattleClient` e `RaidClient`, validados visualmente via `screen_capture`. **129 scripts** sincronizados (`Test 1..31` PASS, Place v441).
+* **Padronização de Buffs (+25%) e Curas >= 50% com PP = 5 (08/12/2026 · Place v443):**
+  * **Todos os Buffs/Debuffs = ±1 Estágio (`+25%` / `-20%`) (`Moves.luau`, `update_characters_sheet.py`):** `MuralhaDeFerro`, `DancaDasEspadas` e `Agilidade` ajustados de `Stages = 2` (`+50%`) para `Stages = 1` (`+25%`); `stagePctLabel` em `Moves.luau`, descrições de `HakiDoConquistador`/`CargaDeKi`/`Fortificacao` e `stage_pct_str` no gerador da planilha corrigidos para `+25%`/`-20%`.
+  * **Curas >= 50% HP com `PP = 5` (`Moves.luau`):** `FocoInterior` e `Recuperacao` (ambos curam `50%` do HP) reduzidos de `PP = 10` para **`PP = 5`**. Planilhas Excel regeneradas (`Blender/Planilha_Personagens.xlsx` e `Planilha_Personagens.xlsx`), **129 scripts** sincronizados (`Test 1..32` PASS, Place v443).
 
 ---
 
