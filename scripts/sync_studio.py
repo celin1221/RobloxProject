@@ -1407,6 +1407,12 @@ assert(sp28.CharacterWalkSpeed == 24, "Expected StarterPlayer.CharacterWalkSpeed
 local sps28 = sp28:FindFirstChild("StarterPlayerScripts")
 assert(sps28 and sps28:FindFirstChild("MovementClient") and sps28:FindFirstChild("TutorialGuideClient"),
     "Missing MovementClient or TutorialGuideClient in StarterPlayerScripts")
+local tutGuideSrc28 = sps28.TutorialGuideClient.Source
+assert(not tutGuideSrc28:find('"Compass"', 1, true) and tutGuideSrc28:find("_TutorialGuideHalo", 1, true) and tutGuideSrc28:find("_TutorialGuideCore", 1, true),
+    "TutorialGuideClient must omit top Compass card and use 3-layer high-visibility beam trail")
+local starCliSrc28 = sg.StarEvolutionGui.StarEvolutionClient.Source
+assert(starCliSrc28:find("EvolutionShowcase", 1, true) and starCliSrc28:find("SunburstMain", 1, true) and starCliSrc28:find("playEvolutionShowcase", 1, true),
+    "StarEvolutionClient must include classic sunburst EvolutionShowcase animation")
 assert(not sss.Data.ProgressionService.Source:find("UnlockedBanners[def.Anime] = true", 1, true),
     "ChooseStarter must NOT auto-unlock anime banner")
 assert(not hudSrc27:find("Libera Banner ", 1, true) and hudSrc27:find("TutorialPulse", 1, true),

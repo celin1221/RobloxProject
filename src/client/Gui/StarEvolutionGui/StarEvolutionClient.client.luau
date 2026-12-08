@@ -11,6 +11,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local gui = script.Parent
@@ -19,6 +21,7 @@ local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data:WaitForChild("Characters"))
 local Summon = require(Data:WaitForChild("Summon"))
 local Genetics = require(Data:WaitForChild("Genetics"))
+local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
@@ -580,10 +583,566 @@ clearSacBtn.Activated:Connect(function()
 	refresh()
 end)
 
+--------------------------------------------------------------------
+-- Animacao classica de Evolucao de Estrela (sincronizada com a musica)
+--------------------------------------------------------------------
+local evoSfxPlayers: { [string]: Sound } = {}
+local function playEvoSfx(soundKey: string, pitchOverride: number?)
+	pcall(function()
+		local def = UI.Sounds[soundKey]
+		if not def then
+			return
+		end
+		local s = evoSfxPlayers[soundKey]
+		if not s or not s.Parent then
+			s = Instance.new("Sound")
+			s.Name = "EvoSfx_" .. soundKey
+			s.SoundId = "rbxassetid://" .. tostring(def.Id)
+			s.Volume = def.Volume or 0.65
+			s.SoundGroup = SoundService:FindFirstChild("Efeitos")
+			s.Parent = SoundService
+			evoSfxPlayers[soundKey] = s
+		end
+		s.PlaybackSpeed = pitchOverride or def.Pitch or 1
+		s.TimePosition = 0
+		s:Play()
+	end)
+end
+
+local function stopAllEvoSfx()
+	for _, s in pairs(evoSfxPlayers) do
+		pcall(function()
+			if s.IsPlaying then
+				s:Stop()
+			end
+		end)
+	end
+end
+
+local evoShowcase = UI.frame(canvas, { Name = "EvolutionShowcase", Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0, 0), Visible = false, ZIndex = 50 })
+local evoScrim = Instance.new("Frame")
+evoScrim.Name = "Scrim"
+evoScrim.Size = UDim2.fromScale(3, 3)
+evoScrim.Position = UDim2.fromScale(0.5, 0.5)
+evoScrim.AnchorPoint = Vector2.new(0.5, 0.5)
+evoScrim.BackgroundColor3 = Color3.fromRGB(10, 8, 28)
+evoScrim.BackgroundTransparency = 1
+evoScrim.BorderSizePixel = 0
+evoScrim.ZIndex = 50
+evoScrim.Active = true
+evoScrim.Parent = evoShowcase
+
+local evoBurstMain = Instance.new("ImageLabel")
+evoBurstMain.Name = "SunburstMain"
+evoBurstMain.BackgroundTransparency = 1
+evoBurstMain.Image = "rbxassetid://" .. tostring(UI.Icons.summon_sunburst)
+evoBurstMain.ImageColor3 = Color3.fromRGB(255, 224, 92)
+evoBurstMain.ImageTransparency = 1
+evoBurstMain.Size = UDim2.fromScale(0.92, 0.92)
+evoBurstMain.Position = UDim2.fromScale(0.5, 0.45)
+evoBurstMain.AnchorPoint = Vector2.new(0.5, 0.5)
+evoBurstMain.ZIndex = 51
+evoBurstMain.Parent = evoShowcase
+do
+	local ar = Instance.new("UIAspectRatioConstraint")
+	ar.AspectRatio = 1
+	ar.Parent = evoBurstMain
+end
+
+local evoBurstInner = Instance.new("ImageLabel")
+evoBurstInner.Name = "SunburstInner"
+evoBurstInner.BackgroundTransparency = 1
+evoBurstInner.Image = "rbxassetid://" .. tostring(UI.Icons.summon_sunburst)
+evoBurstInner.ImageColor3 = Color3.fromRGB(255, 248, 200)
+evoBurstInner.ImageTransparency = 1
+evoBurstInner.Size = UDim2.fromScale(0.64, 0.64)
+evoBurstInner.Position = UDim2.fromScale(0.5, 0.45)
+evoBurstInner.AnchorPoint = Vector2.new(0.5, 0.5)
+evoBurstInner.ZIndex = 52
+evoBurstInner.Parent = evoShowcase
+do
+	local ar = Instance.new("UIAspectRatioConstraint")
+	ar.AspectRatio = 1
+	ar.Parent = evoBurstInner
+end
+
+local evoRing = Instance.new("Frame")
+evoRing.Name = "PulseRing"
+evoRing.Size = UDim2.fromScale(0.22, 0.22)
+evoRing.Position = UDim2.fromScale(0.5, 0.45)
+evoRing.AnchorPoint = Vector2.new(0.5, 0.5)
+evoRing.BackgroundTransparency = 1
+evoRing.Visible = false
+evoRing.ZIndex = 53
+evoRing.Parent = evoShowcase
+do
+	local ar = Instance.new("UIAspectRatioConstraint")
+	ar.AspectRatio = 1
+	ar.Parent = evoRing
+	local rc = Instance.new("UICorner")
+	rc.CornerRadius = UDim.new(0.5, 0)
+	rc.Parent = evoRing
+end
+local evoRingStroke = Instance.new("UIStroke")
+evoRingStroke.Thickness = 6
+evoRingStroke.Color = T.Palette.gold
+evoRingStroke.Parent = evoRing
+
+local function makeEvoOrb(name: string, sizeScale: number, col: Color3, zIdx: number)
+	local orb = Instance.new("Frame")
+	orb.Name = name
+	orb.Size = UDim2.fromScale(sizeScale, sizeScale)
+	orb.Position = UDim2.fromScale(0.5, 0.45)
+	orb.AnchorPoint = Vector2.new(0.5, 0.5)
+	orb.BackgroundColor3 = col
+	orb.BorderSizePixel = 0
+	orb.Visible = false
+	orb.ZIndex = zIdx
+	local ar = Instance.new("UIAspectRatioConstraint")
+	ar.AspectRatio = 1
+	ar.Parent = orb
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0.5, 0)
+	c.Parent = orb
+	local sc = Instance.new("UIScale")
+	sc.Parent = orb
+	orb.Parent = evoShowcase
+	return orb, sc
+end
+
+local evoCoreOrb, evoCoreScale = makeEvoOrb("CoreOrb", 0.16, Color3.fromRGB(255, 248, 200), 54)
+local evoSacOrbL, evoSacScaleL = makeEvoOrb("SacOrbL", 0.10, Color3.fromRGB(255, 210, 72), 54)
+local evoSacOrbR, evoSacScaleR = makeEvoOrb("SacOrbR", 0.10, Color3.fromRGB(255, 210, 72), 54)
+
+local evoFxLayer = UI.frame(evoShowcase, { Name = "Particles", Size = UDim2.fromScale(1, 1), ZIndex = 53 })
+
+local evoHeroHolder = UI.frame(evoShowcase, {
+	Name = "HeroStage",
+	Size = UDim2.fromScale(0.46, 0.54),
+	Position = UDim2.fromScale(0.5, 0.44),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Aspect = 0.92,
+	Visible = false,
+	ZIndex = 55,
+})
+local evoHeroScale = Instance.new("UIScale")
+evoHeroScale.Scale = 0.1
+evoHeroScale.Parent = evoHeroHolder
+
+local evoHeroView = Instance.new("ViewportFrame")
+evoHeroView.Name = "HeroViewport"
+evoHeroView.Size = UDim2.fromScale(1, 1)
+evoHeroView.BackgroundTransparency = 1
+evoHeroView.Ambient = Color3.fromRGB(215, 210, 232)
+evoHeroView.LightColor = Color3.fromRGB(255, 250, 236)
+evoHeroView.LightDirection = Vector3.new(-0.35, -0.9, -0.55)
+evoHeroView.ZIndex = 56
+evoHeroView.Parent = evoHeroHolder
+
+local evoBanner, evoBannerFace = UI.panel(evoShowcase, {
+	Name = "EvoBanner",
+	Size = UDim2.fromScale(0.42, 0.088),
+	Position = UDim2.fromScale(0.5, 0.085),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Color = "lendario",
+	Corner = T.Corner.Pill,
+	MaxSize = Vector2.new(460, 56),
+	Visible = false,
+	ZIndex = 57,
+})
+local evoBannerScale = Instance.new("UIScale")
+evoBannerScale.Parent = evoBanner
+UI.icon(evoBannerFace, "star", { Name = "IconL", Size = UDim2.fromScale(0.11, 0.78), Position = UDim2.fromScale(0.045, 0.5), AnchorPoint = Vector2.new(0, 0.5), AspectAxis = Enum.DominantAxis.Height, ZIndex = 58 })
+UI.icon(evoBannerFace, "star", { Name = "IconR", Size = UDim2.fromScale(0.11, 0.78), Position = UDim2.fromScale(0.955, 0.5), AnchorPoint = Vector2.new(1, 0.5), AspectAxis = Enum.DominantAxis.Height, ZIndex = 58 })
+local evoBannerText = UI.text(evoBannerFace, "EVOLU\u{c7}\u{c3}O DE ESTRELA!", {
+	Name = "Text",
+	Size = UDim2.fromScale(0.70, 0.78),
+	Position = UDim2.fromScale(0.15, 0.11),
+	Role = "Heading",
+	ZIndex = 58,
+})
+
+local evoInfoBox = UI.frame(evoShowcase, {
+	Name = "InfoBox",
+	Size = UDim2.fromScale(0.66, 0.21),
+	Position = UDim2.fromScale(0.5, 0.775),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Visible = false,
+	ZIndex = 57,
+})
+local evoStarsRow = UI.frame(evoInfoBox, {
+	Name = "StarsRow",
+	Size = UDim2.fromScale(0.46, 0.34),
+	Position = UDim2.fromScale(0.5, 0.02),
+	AnchorPoint = Vector2.new(0.5, 0),
+	ZIndex = 58,
+})
+local evoStarIcons = {}
+local evoStarScales = {}
+for sIdx = 1, Summon.Stars.Max do
+	local holder = UI.frame(evoStarsRow, {
+		Name = "Star" .. sIdx,
+		Size = UDim2.fromScale(0.18, 1),
+		Position = UDim2.fromScale((sIdx - 1) * 0.205, 0),
+		Aspect = 1,
+		AspectAxis = Enum.DominantAxis.Height,
+		ZIndex = 58,
+	})
+	local sc = Instance.new("UIScale")
+	sc.Parent = holder
+	local ic = UI.icon(holder, "star", {
+		Name = "Icon",
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 59,
+	})
+	evoStarIcons[sIdx] = ic
+	evoStarScales[sIdx] = sc
+end
+local evoHeroNameLbl = UI.text(evoInfoBox, "", {
+	Name = "HeroName",
+	Size = UDim2.fromScale(1, 0.36),
+	Position = UDim2.fromScale(0, 0.38),
+	Role = "Title",
+	Color = "onDark",
+	ZIndex = 58,
+})
+local evoBonusLbl = UI.text(evoInfoBox, "", {
+	Name = "Bonus",
+	Size = UDim2.fromScale(1, 0.24),
+	Position = UDim2.fromScale(0, 0.76),
+	Role = "Body",
+	Color = "gold",
+	ZIndex = 58,
+})
+
+local evoFlash = Instance.new("Frame")
+evoFlash.Name = "Flash"
+evoFlash.Size = UDim2.fromScale(1, 1)
+evoFlash.BackgroundColor3 = Color3.fromRGB(255, 248, 210)
+evoFlash.BackgroundTransparency = 1
+evoFlash.BorderSizePixel = 0
+evoFlash.ZIndex = 60
+evoFlash.Parent = evoShowcase
+
+local evoSkipFlag = false
+local evoExitFlag = false
+local evoSkipBtn = UI.button(evoShowcase, {
+	Name = "SkipEvo",
+	Text = "PULAR",
+	Icon = "arrow",
+	Layout = "row",
+	Color = "slot",
+	Size = UDim2.fromScale(0.16, 0.082),
+	Position = UDim2.fromScale(0.97, 0.945),
+	AnchorPoint = Vector2.new(1, 1),
+	MaxSize = Vector2.new(170, 48),
+	Role = "Small",
+	ZIndex = 62,
+	Visible = false,
+	OnClick = function()
+		evoSkipFlag = true
+	end,
+})
+local evoContinueBtn = UI.button(evoShowcase, {
+	Name = "ContinueEvo",
+	Text = "CONTINUAR",
+	Icon = "tick",
+	Layout = "row",
+	Color = "green",
+	Size = UDim2.fromScale(0.24, 0.085),
+	Position = UDim2.fromScale(0.5, 0.95),
+	AnchorPoint = Vector2.new(0.5, 1),
+	MaxSize = Vector2.new(240, 52),
+	Role = "Body",
+	ZIndex = 62,
+	Visible = false,
+	OnClick = function()
+		evoExitFlag = true
+	end,
+})
+
+local function spawnEvoSparkles(color: Color3, count: number, centerY: number?)
+	local cy = centerY or 0.45
+	for i = 1, count do
+		local angle = (i / count) * math.pi * 2 + math.rad((i * 23) % 29)
+		local star = Instance.new("ImageLabel")
+		star.BackgroundTransparency = 1
+		star.Image = "rbxassetid://" .. tostring(UI.Icons.sparkle)
+		star.ImageColor3 = if i % 3 == 0 then Color3.fromRGB(255, 250, 210) else color
+		star.Size = UDim2.fromScale(0.055, 0.055)
+		star.Position = UDim2.fromScale(0.5, cy)
+		star.AnchorPoint = Vector2.new(0.5, 0.5)
+		star.ZIndex = 54
+		star.Parent = evoFxLayer
+		local ar = Instance.new("UIAspectRatioConstraint")
+		ar.AspectRatio = 1
+		ar.Parent = star
+		local dist = 0.26 + (i % 4) * 0.075
+		local tx = 0.5 + math.cos(angle) * dist
+		local ty = cy + math.sin(angle) * (dist * 1.15)
+		local tw = TweenService:Create(star, TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Position = UDim2.fromScale(tx, ty),
+			ImageTransparency = 1,
+			Size = UDim2.fromScale(0.014, 0.014),
+			Rotation = if i % 2 == 0 then 200 else -200,
+		})
+		tw:Play()
+		tw.Completed:Connect(function()
+			if star and star.Parent then
+				star:Destroy()
+			end
+		end)
+	end
+end
+
+local function frameEvoModel(view: ViewportFrame, model: Model)
+	local cf, size = model:GetBoundingBox()
+	local rootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+	local front = if rootPart and rootPart:IsA("BasePart") then rootPart.CFrame.LookVector else Vector3.new(0, 0, -1)
+	front = Vector3.new(front.X, 0, front.Z)
+	front = if front.Magnitude > 0.01 then front.Unit else Vector3.new(0, 0, -1)
+	local fov = 32
+	local span = math.max(size.Y, size.X * 1.12, 3.2)
+	local dist = (span * 0.62) / math.tan(math.rad(fov * 0.5))
+	local target = cf.Position + Vector3.new(0, size.Y * 0.02, 0)
+	local cam = view:FindFirstChildOfClass("Camera") or Instance.new("Camera")
+	cam.FieldOfView = fov
+	cam.Parent = view
+	view.CurrentCamera = cam
+	return { Cam = cam, Target = target, Front = front, Dist = dist, Lift = size.Y * 0.06 }
+end
+
+local function waitEvo(seconds: number): boolean
+	local t0 = os.clock()
+	while (os.clock() - t0) < seconds do
+		if evoSkipFlag or evoExitFlag then
+			return false
+		end
+		RunService.RenderStepped:Wait()
+	end
+	return true
+end
+
+local function playEvolutionShowcase(info: { CharacterId: string, OldStars: number, NewStars: number, Level: number, Awakened: boolean, Rarity: string })
+	local def = Characters.Get(info.CharacterId)
+	if not def then
+		return
+	end
+	local rCol = T.Rarity[info.Rarity] or T.Palette.gold
+	local goldCol = Color3.fromRGB(255, 214, 68)
+	local isMax = info.NewStars >= Summon.Stars.Max
+
+	evoSkipFlag = false
+	evoExitFlag = false
+	evoShowcase.Visible = true
+	evoScrim.BackgroundTransparency = 1
+	evoFlash.BackgroundTransparency = 1
+	evoBurstMain.ImageTransparency = 1
+	evoBurstInner.ImageTransparency = 1
+	evoRing.Visible = false
+	evoHeroHolder.Visible = false
+	evoBanner.Visible = false
+	evoInfoBox.Visible = false
+	evoSkipBtn.Visible = false
+	evoContinueBtn.Visible = false
+	UI.clear(evoHeroView)
+	UI.clear(evoFxLayer)
+
+	-- Pre-carrega o modelo 3D completo durante a carga para zero pop-in no clarão
+	local evoModel: Model? = nil
+	local evoFraming = nil
+	local folder = ReplicatedStorage:FindFirstChild("CharacterPreviews")
+	local src = folder and (folder:FindFirstChild(def.ModelName) or folder:FindFirstChild("Kaen"))
+	if src then
+		evoModel = src:Clone()
+		evoModel.Parent = evoHeroView
+		if info.Awakened then
+			AwakeningVfx.ApplyViewportPreview(evoModel, info.CharacterId, true)
+		end
+		evoFraming = frameEvoModel(evoHeroView, evoModel)
+	end
+
+	-- Loop de rotacao suave do Sunburst + modelo 3D durante o showcase
+	local rotAngle = 0
+	local spinConn = RunService.RenderStepped:Connect(function(dt)
+		evoBurstMain.Rotation = (evoBurstMain.Rotation + dt * 32) % 360
+		evoBurstInner.Rotation = (evoBurstInner.Rotation - dt * 52) % 360
+		if evoFraming and evoHeroHolder.Visible then
+			rotAngle += dt * 0.95
+			local dir = (CFrame.fromAxisAngle(Vector3.yAxis, rotAngle) * evoFraming.Front)
+			local pos = evoFraming.Target + dir * evoFraming.Dist + Vector3.new(0, evoFraming.Lift, 0)
+			evoFraming.Cam.CFrame = CFrame.lookAt(pos, evoFraming.Target)
+		end
+	end)
+
+	-- FASE 1 (0.00s .. 1.25s): Convergencia das 2 copias + crescendo musical (summon_charge + summon_shimmer)
+	playEvoSfx("summon_charge", 0.88)
+	playEvoSfx("summon_shimmer", 1.12)
+	TweenService:Create(evoScrim, TweenInfo.new(0.26, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 0.22 }):Play()
+
+	evoCoreOrb.Visible = true
+	evoCoreOrb.BackgroundColor3 = Color3.fromRGB(255, 245, 195)
+	evoCoreScale.Scale = 0.25
+	TweenService:Create(evoCoreScale, TweenInfo.new(1.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 1.45 }):Play()
+
+	evoSacOrbL.Visible = true
+	evoSacOrbL.Position = UDim2.fromScale(0.18, 0.45)
+	evoSacScaleL.Scale = 1
+	evoSacOrbR.Visible = true
+	evoSacOrbR.Position = UDim2.fromScale(0.82, 0.45)
+	evoSacScaleR.Scale = 1
+	TweenService:Create(evoSacOrbL, TweenInfo.new(1.18, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { Position = UDim2.fromScale(0.5, 0.45) }):Play()
+	TweenService:Create(evoSacOrbR, TweenInfo.new(1.18, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { Position = UDim2.fromScale(0.5, 0.45) }):Play()
+	TweenService:Create(evoSacScaleL, TweenInfo.new(1.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.35 }):Play()
+	TweenService:Create(evoSacScaleR, TweenInfo.new(1.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.35 }):Play()
+
+	task.delay(0.32, function()
+		if evoShowcase.Visible and not evoSkipFlag and not evoContinueBtn.Visible then
+			evoSkipBtn.Visible = true
+		end
+	end)
+
+	waitEvo(1.22)
+
+	-- FASE 2 (t = 1.22s): Climax! Dispara a musica da evolucao (summon_legendary 4.81s) sincronizada com flash + sunburst + heroi 3D!
+	evoCoreOrb.Visible = false
+	evoSacOrbL.Visible = false
+	evoSacOrbR.Visible = false
+
+	if not evoSkipFlag then
+		playEvoSfx("summon_legendary", 1.0)
+		playEvoSfx("summon_reveal", 1.05)
+
+		-- Flash radiante na tela
+		evoFlash.BackgroundColor3 = Color3.fromRGB(255, 248, 210)
+		evoFlash.BackgroundTransparency = 0.08
+		TweenService:Create(evoFlash, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+
+		-- Anel expansivo
+		evoRing.Visible = true
+		evoRing.Size = UDim2.fromScale(0.18, 0.18)
+		evoRingStroke.Color = goldCol
+		evoRingStroke.Transparency = 0.05
+		TweenService:Create(evoRing, TweenInfo.new(0.75, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(0.98, 0.98) }):Play()
+		TweenService:Create(evoRingStroke, TweenInfo.new(0.75), { Transparency = 1 }):Play()
+
+		-- Explosao de brilhos + Sunburst duplo giratorio
+		spawnEvoSparkles(goldCol, 18, 0.45)
+		evoBurstMain.ImageColor3 = if isMax then Color3.fromRGB(255, 224, 92) else rCol:Lerp(goldCol, 0.65)
+		evoBurstMain.ImageTransparency = 0.14
+		evoBurstInner.ImageTransparency = 0.24
+
+		-- Heroi 3D explode em destaque no centro da tela
+		evoHeroHolder.Visible = true
+		evoHeroScale.Scale = 0.12
+		TweenService:Create(evoHeroScale, TweenInfo.new(0.52, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+
+		-- Banner superior entra no compasso seguinte (0.28s)
+		waitEvo(0.28)
+	end
+
+	-- Preenche textos e estrelas (tambem usado se o jogador pulou)
+	evoHeroHolder.Visible = true
+	evoHeroScale.Scale = 1
+	evoBurstMain.ImageTransparency = 0.16
+	evoBurstInner.ImageTransparency = 0.28
+
+	evoBannerText.Text = if isMax then "ESTRELA M\u{c1}XIMA ALCAN\u{c7}ADA!" else "EVOLU\u{c7}\u{c3}O DE ESTRELA!"
+	evoBanner.Visible = true
+	evoBannerScale.Scale = if evoSkipFlag then 1 else 0.4
+	if not evoSkipFlag then
+		TweenService:Create(evoBannerScale, TweenInfo.new(0.38, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+
+	evoHeroNameLbl.Text = UI.upper(def.Name)
+	evoBonusLbl.Text = string.format(
+		"%d -> %d ESTRELAS  |  +%d%% ATRIBUTOS (Nv. %d)",
+		info.OldStars, info.NewStars, info.NewStars * 5, info.Level
+	)
+	for sIdx = 1, Summon.Stars.Max do
+		local ic = evoStarIcons[sIdx]
+		local sc = evoStarScales[sIdx]
+		if sIdx <= info.OldStars then
+			ic.ImageColor3 = Color3.fromRGB(255, 214, 68)
+			ic.ImageTransparency = 0
+			sc.Scale = 1
+		elseif sIdx == info.NewStars and not evoSkipFlag then
+			-- Nova estrela comeca apagada e acende explodindo no 2o pico da fanfarra!
+			ic.ImageColor3 = Color3.fromRGB(95, 102, 138)
+			ic.ImageTransparency = 0.55
+			sc.Scale = 0.72
+		elseif sIdx == info.NewStars then
+			ic.ImageColor3 = Color3.fromRGB(255, 228, 95)
+			ic.ImageTransparency = 0
+			sc.Scale = 1.15
+		else
+			ic.ImageColor3 = Color3.fromRGB(85, 92, 128)
+			ic.ImageTransparency = 0.62
+			sc.Scale = 0.85
+		end
+	end
+	evoInfoBox.Visible = true
+
+	-- FASE 3 (t = ~2.05s): Segundo pico da musica summon_legendary -> Nova Estrela acende explodindo!
+	if not evoSkipFlag and waitEvo(0.62) then
+		local newIc = evoStarIcons[info.NewStars]
+		local newSc = evoStarScales[info.NewStars]
+		if newIc and newSc then
+			newIc.ImageColor3 = Color3.fromRGB(255, 232, 96)
+			newIc.ImageTransparency = 0
+			newSc.Scale = 1.75
+			TweenService:Create(newSc, TweenInfo.new(0.46, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Scale = 1.14 }):Play()
+		end
+		playEvoSfx("reward", 1.12)
+		evoFlash.BackgroundColor3 = Color3.fromRGB(255, 238, 150)
+		evoFlash.BackgroundTransparency = 0.55
+		TweenService:Create(evoFlash, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+		spawnEvoSparkles(Color3.fromRGB(255, 224, 92), 14, 0.72)
+
+		-- Segundo anel no clímax da nova estrela
+		evoRing.Visible = true
+		evoRing.Size = UDim2.fromScale(0.24, 0.24)
+		evoRingStroke.Color = Color3.fromRGB(255, 240, 145)
+		evoRingStroke.Transparency = 0.15
+		TweenService:Create(evoRing, TweenInfo.new(0.65, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = UDim2.fromScale(0.86, 0.86) }):Play()
+		TweenService:Create(evoRingStroke, TweenInfo.new(0.65), { Transparency = 1 }):Play()
+		waitEvo(0.55)
+	end
+
+	-- Libera botao CONTINUAR (fica brilhando ate o jogador clicar)
+	evoSkipBtn.Visible = false
+	evoContinueBtn.Visible = true
+	if evoSkipFlag then
+		stopAllEvoSfx()
+	end
+	while not evoExitFlag and evoShowcase.Visible do
+		RunService.RenderStepped:Wait()
+	end
+
+	spinConn:Disconnect()
+	if evoModel then
+		evoModel:Destroy()
+	end
+	UI.clear(evoHeroView)
+	UI.clear(evoFxLayer)
+	evoShowcase.Visible = false
+end
+
 evolveBtn.Activated:Connect(function()
 	if busy or evolveBtn:GetAttribute("Disabled") or not targetUid or not sacUids[1] or not sacUids[2] then
 		return
 	end
+	local tmSnap = profile and profile.Collection and profile.Collection[targetUid]
+	local tDefSnap = tmSnap and Characters.Get(tmSnap.CharacterId)
+	local evoInfo = if tmSnap and tDefSnap then {
+		CharacterId = tmSnap.CharacterId,
+		OldStars = math.floor(tonumber(tmSnap.Stars) or 0),
+		NewStars = math.floor(tonumber(tmSnap.Stars) or 0) + 1,
+		Level = math.floor(tonumber(tmSnap.Level) or 1),
+		Awakened = tmSnap.Awakened == true,
+		Rarity = tDefSnap.Rarity,
+	} else nil
+
 	busy = true
 	refresh()
 	local rf = Remotes:FindFirstChild("StarEvolve")
@@ -594,15 +1153,19 @@ evolveBtn.Activated:Connect(function()
 			ok, msg = rOk == true, tostring(rMsg or "")
 		end
 	end
-	busy = false
 	if ok then
 		sacUids = { nil, nil }
-		UI.play("summon_legendary")
 		showMsg(true, msg)
+		if evoInfo then
+			playEvolutionShowcase(evoInfo)
+		else
+			UI.play("summon_legendary")
+		end
 	else
 		UI.play("error")
 		showMsg(false, msg)
 	end
+	busy = false
 	refresh()
 end)
 
@@ -651,9 +1214,14 @@ task.spawn(function()
 end)
 
 UI.onBattle(function(inBattle)
-	if inBattle and win.IsOpen() then
-		clearCardsVisual()
-		win.Close(true)
+	if inBattle then
+		evoExitFlag = true
+		evoShowcase.Visible = false
+		stopAllEvoSfx()
+		if win.IsOpen() then
+			clearCardsVisual()
+			win.Close(true)
+		end
 	end
 end)
 

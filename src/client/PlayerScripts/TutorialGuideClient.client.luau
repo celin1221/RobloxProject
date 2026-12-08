@@ -1,10 +1,13 @@
 --[[
 	TutorialGuideClient (StarterPlayerScripts)
-	Indicador visual claro na tela e no mundo 3D para a missao atual do tutorial (StarterTrack):
-	  - Trilha luminosa (Beam animado) saindo do jogador ate o destino no mapa
-	  - Marcador flutuante AlwaysOnTop sobre o objetivo com nome e distancia em metros
-	  - Bussola discreta no topo-centro com seta rotativa apontando para o destino
-	    (nunca sobrepoe batalha, janela aberta ou tela de invocacao; limpa tudo ao terminar o tutorial)
+	Trilha luminosa 3D de alta visibilidade guiando o jogador ate o objetivo atual do tutorial (StarterTrack):
+	  - Sem card/bussola no topo da tela (HUD limpo)
+	  - Trilha 3D tripla super visivel saindo do jogador ate o destino:
+	      1. Halo dourado-ciano continuo
+	      2. Nucleo brilhante de alto contraste (legivel mesmo sob luz do dia)
+	      3. Setas luminosas animadas deslizando do jogador em direcao ao destino
+	  - Marcador flutuante no destino com nome e distancia em metros
+	  - Oculta automaticamente em batalha, tela de invocacao ou ao concluir o tutorial
 ]]
 
 local Players = game:GetService("Players")
@@ -22,71 +25,7 @@ local T = UI.Theme
 local profile = nil
 
 --------------------------------------------------------------------
--- HUD de Bussola do Tutorial (topo-centro discreto, seta rotativa)
---------------------------------------------------------------------
-local guideGui = Instance.new("ScreenGui")
-guideGui.Name = "TutorialGuideGui"
-guideGui.ResetOnSpawn = false
-guideGui.IgnoreGuiInset = false
-guideGui.DisplayOrder = 4
-guideGui.Parent = playerGui
-
-local canvas = UI.screen(guideGui)
-
-local compass, compassFace = UI.panel(canvas, {
-	Name = "Compass",
-	Size = UDim2.fromScale(0.30, 0.062),
-	Position = UDim2.fromScale(0.5, 0.118),
-	AnchorPoint = Vector2.new(0.5, 0),
-	Color = "panel",
-	Corner = T.Corner.Pill,
-	Shadow = false,
-	Visible = false,
-	MaxSize = Vector2.new(360, 40),
-	MinSize = Vector2.new(220, 34),
-	ZIndex = 6,
-})
-UI.stroke(compassFace, T.Palette.gold, 1.1)
-
-local arrowWrap = Instance.new("Frame")
-arrowWrap.Name = "ArrowWrap"
-arrowWrap.Size = UDim2.fromScale(0.11, 0.78)
-arrowWrap.Position = UDim2.fromScale(0.035, 0.5)
-arrowWrap.AnchorPoint = Vector2.new(0, 0.5)
-arrowWrap.BackgroundColor3 = Color3.fromRGB(255, 198, 42)
-arrowWrap.BorderSizePixel = 0
-arrowWrap.ZIndex = 7
-local awc = Instance.new("UICorner")
-awc.CornerRadius = UDim.new(0.5, 0)
-awc.Parent = arrowWrap
-local awAr = Instance.new("UIAspectRatioConstraint")
-awAr.AspectRatio = 1
-awAr.DominantAxis = Enum.DominantAxis.Height
-awAr.Parent = arrowWrap
-arrowWrap.Parent = compassFace
-
-local arrowIcon = UI.icon(arrowWrap, "arrow", {
-	Name = "Arrow",
-	Size = UDim2.fromScale(0.74, 0.74),
-	Position = UDim2.fromScale(0.5, 0.5),
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	ZIndex = 8,
-})
-
-local compassLabel = UI.text(compassFace, "", {
-	Name = "Label",
-	Size = UDim2.fromScale(0.82, 0.82),
-	Position = UDim2.fromScale(0.16, 0.09),
-	Role = "Small",
-	Color = "gold",
-	AlignX = Enum.TextXAlignment.Left,
-	StrokeMult = 0.55,
-	ZIndex = 7,
-})
-compassLabel.TextWrapped = false
-
---------------------------------------------------------------------
--- Ancoras 3D: Beam luminoso + BillboardGui AlwaysOnTop sobre o alvo
+-- Ancora 3D no destino + Marcador flutuante no alvo
 --------------------------------------------------------------------
 local targetPart = Instance.new("Part")
 targetPart.Name = "_TutorialGuideTarget"
@@ -152,58 +91,128 @@ bDist.TextStrokeTransparency = 0.2
 bDist.Text = ""
 bDist.Parent = bCard
 
+--------------------------------------------------------------------
+-- Trilha 3D de alta visibilidade (3 Beams sobrepostos: Halo + Nucleo + Setas)
+--------------------------------------------------------------------
 local playerAtt: Attachment? = nil
-local guideBeam: Beam? = nil
+local guideBeams: { Beam } = {}
 
-local function ensureBeamOnRoot(hrp: BasePart)
-	if playerAtt and playerAtt.Parent == hrp and guideBeam and guideBeam.Parent == hrp then
-		return
+local function clearBeams()
+	for _, bm in ipairs(guideBeams) do
+		if bm and bm.Parent then
+			bm:Destroy()
+		end
 	end
-	if guideBeam then
-		guideBeam:Destroy()
-		guideBeam = nil
-	end
+	table.clear(guideBeams)
 	if playerAtt then
 		playerAtt:Destroy()
 		playerAtt = nil
 	end
+end
+
+local function ensureBeamsOnRoot(hrp: BasePart)
+	if playerAtt and playerAtt.Parent == hrp and #guideBeams == 3 and guideBeams[1].Parent == hrp then
+		return
+	end
+	clearBeams()
+
 	local a0 = Instance.new("Attachment")
 	a0.Name = "_TutorialGuideStart"
-	a0.Position = Vector3.new(0, -1.2, 0)
+	a0.Position = Vector3.new(0, -0.45, 0)
 	a0.Parent = hrp
 
-	local bm = Instance.new("Beam")
-	bm.Name = "_TutorialGuideBeam"
-	bm.Attachment0 = a0
-	bm.Attachment1 = targetAtt
-	bm.FaceCamera = true
-	bm.LightEmission = 1
-	bm.LightInfluence = 0
-	bm.Width0 = 0.85
-	bm.Width1 = 1.45
-	bm.CurveSize0 = 0
-	bm.CurveSize1 = 0
-	bm.Segments = 12
-	bm.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	bm.TextureMode = Enum.TextureMode.Wrap
-	bm.TextureLength = 5
-	bm.TextureSpeed = 2.4
-	bm.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(80, 220, 255)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 224, 92)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 180, 40)),
+	-- 1. Halo largo dourado-ciano continuo (da leitura instantanea de longe)
+	local halo = Instance.new("Beam")
+	halo.Name = "_TutorialGuideHalo"
+	halo.Attachment0 = a0
+	halo.Attachment1 = targetAtt
+	halo.FaceCamera = true
+	halo.LightEmission = 1
+	halo.LightInfluence = 0
+	halo.Brightness = 1.6
+	halo.Width0 = 2.1
+	halo.Width1 = 2.5
+	halo.Segments = 16
+	halo.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(70, 215, 255)),
+		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 214, 72)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 168, 24)),
 	})
-	bm.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(0.15, 0.12),
-		NumberSequenceKeypoint.new(0.85, 0.12),
-		NumberSequenceKeypoint.new(1, 0.4),
+	halo.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.72),
+		NumberSequenceKeypoint.new(0.06, 0.34),
+		NumberSequenceKeypoint.new(0.94, 0.34),
+		NumberSequenceKeypoint.new(1, 0.72),
 	})
-	bm.Enabled = false
-	bm.Parent = hrp
+	halo.Enabled = false
+	halo.Parent = hrp
+
+	-- 2. Nucleo central brilhante continuo (contraste forte no sol)
+	local core = Instance.new("Beam")
+	core.Name = "_TutorialGuideCore"
+	core.Attachment0 = a0
+	core.Attachment1 = targetAtt
+	core.FaceCamera = true
+	core.LightEmission = 1
+	core.LightInfluence = 0
+	core.Brightness = 2.2
+	core.Width0 = 0.55
+	core.Width1 = 0.7
+	core.Segments = 16
+	core.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(220, 250, 255)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 246, 175)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 224, 105)),
+	})
+	core.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.65),
+		NumberSequenceKeypoint.new(0.05, 0.06),
+		NumberSequenceKeypoint.new(0.95, 0.06),
+		NumberSequenceKeypoint.new(1, 0.65),
+	})
+	core.Enabled = false
+	core.Parent = hrp
+
+	-- 3. Setas luminosas animadas deslizando do jogador ate o destino
+	local arrows = Instance.new("Beam")
+	arrows.Name = "_TutorialGuideBeam"
+	arrows.Attachment0 = a0
+	arrows.Attachment1 = targetAtt
+	arrows.FaceCamera = true
+	arrows.LightEmission = 1
+	arrows.LightInfluence = 0
+	arrows.Brightness = 2.4
+	arrows.Width0 = 2.35
+	arrows.Width1 = 2.7
+	arrows.Segments = 16
+	arrows.Texture = "rbxassetid://" .. tostring(UI.Icons.arrow)
+	arrows.TextureMode = Enum.TextureMode.Wrap
+	arrows.TextureLength = 5.2
+	arrows.TextureSpeed = 2.6
+	arrows.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 220)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 226, 86)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 194, 42)),
+	})
+	arrows.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(0.05, 0.04),
+		NumberSequenceKeypoint.new(0.95, 0.04),
+		NumberSequenceKeypoint.new(1, 0.6),
+	})
+	arrows.Enabled = false
+	arrows.Parent = hrp
 
 	playerAtt = a0
-	guideBeam = bm
+	guideBeams = { halo, core, arrows }
+end
+
+local function setBeamsEnabled(on: boolean)
+	for _, bm in ipairs(guideBeams) do
+		if bm and bm.Parent then
+			bm.Enabled = on
+		end
+	end
 end
 
 local function positionOf(inst: Instance?): Vector3?
@@ -264,7 +273,6 @@ local function resolveTarget(targetId: string, defaultLabel: string): (Vector3?,
 	if inRefuge then
 		local refuge = findOwnRefuge()
 		if targetId == "RefugeCave" then
-			-- Ja esta dentro do Refugio: aponta para o campo de selvagens
 			if refuge then
 				local wildFolder = refuge:FindFirstChild("Wild") or refuge:FindFirstChild("Selvagens")
 				if wildFolder then
@@ -282,7 +290,6 @@ local function resolveTarget(targetId: string, defaultLabel: string): (Vector3?,
 				end
 			end
 		else
-			-- Precisa voltar para a Praca antes de ir ao destino do mapa
 			if refuge then
 				local exitPt = refuge:FindFirstChild("ExitPoint")
 				local ep = positionOf(exitPt)
@@ -332,10 +339,7 @@ end
 
 local function hideGuide()
 	beacon.Enabled = false
-	compass.Visible = false
-	if guideBeam then
-		guideBeam.Enabled = false
-	end
+	setBeamsEnabled(false)
 end
 
 local function onProfile(p)
@@ -379,43 +383,23 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 
+	local pulse = 0.5 + 0.5 * math.sin(os.clock() * 4.2)
 	local bob = math.sin(os.clock() * 3.5) * 0.65
-	targetPart.CFrame = CFrame.new(dest + Vector3.new(0, 1.5, 0))
+	targetPart.CFrame = CFrame.new(dest + Vector3.new(0, 2.0, 0))
 	beacon.StudsOffset = Vector3.new(0, 5.5 + bob, 0)
 
 	local distStuds = (dest - hrp.Position).Magnitude
 	local distMeters = math.max(1, math.floor(distStuds / 3.5 + 0.5))
 
-	ensureBeamOnRoot(hrp)
-	if guideBeam then
-		guideBeam.Enabled = distStuds > 9
+	ensureBeamsOnRoot(hrp)
+	local showTrail = distStuds > 7
+	setBeamsEnabled(showTrail)
+	if showTrail and #guideBeams == 3 then
+		guideBeams[1].Width0 = 1.9 + 0.45 * pulse
+		guideBeams[1].Width1 = 2.3 + 0.5 * pulse
 	end
 
 	bTitle.Text = label
 	bDist.Text = string.format("%dm", distMeters)
 	beacon.Enabled = true
-
-	-- Bussola no topo-centro com seta apontando para o destino relativo a camera
-	if UI.anyWindowOpen() then
-		compass.Visible = false
-	else
-		compass.Visible = true
-		compassLabel.Text = string.format("V\u{c1} AT\u{c9}: %s (%dm)", label, distMeters)
-		local cam = workspace.CurrentCamera
-		if cam then
-			local look = cam.CFrame.LookVector
-			local right = cam.CFrame.RightVector
-			local toTarget = dest - hrp.Position
-			local flatLook = Vector3.new(look.X, 0, look.Z)
-			local flatRight = Vector3.new(right.X, 0, right.Z)
-			local flatTo = Vector3.new(toTarget.X, 0, toTarget.Z)
-			if flatLook.Magnitude > 0.01 and flatTo.Magnitude > 0.1 then
-				local fwdDot = flatLook.Unit:Dot(flatTo.Unit)
-				local rightDot = flatRight.Unit:Dot(flatTo.Unit)
-				-- O icone UI.Icons.arrow aponta para a direita (0 deg); ajustamos -90 deg para frente = cima
-				local angleDeg = math.deg(math.atan2(rightDot, fwdDot)) - 90
-				arrowIcon.Rotation = angleDeg
-			end
-		end
-	end
 end)
