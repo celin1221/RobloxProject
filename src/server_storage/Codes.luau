@@ -355,7 +355,7 @@ return {
 		DevOnly = true,
 	},
 
-	-- Todos os personagens principais de uma vez
+	-- Todos os personagens principais de uma vez no nivel maximo (Nv. 50)
 	DEVALL = {
 		Characters = {
 			"Nami", "Usopp", "Zoro", "Sanji", "Luffy", "BarbaBranca",
@@ -365,7 +365,7 @@ return {
 			"Piccolo", "Kuririn", "Vegeta", "Gohan", "Freeza", "San",
 			"Sukuna", "Kaen", "Tora", "Raiko", "Goro", "Yomogi", "Lina", "Sora", "Bram",
 		},
-		Level = 10,
+		Level = 50,
 		Repeatable = true,
 		DevOnly = true,
 	},
