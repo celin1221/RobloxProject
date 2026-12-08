@@ -159,9 +159,17 @@ local function refreshStarterTrack()
 		trackFoot.Text = "TOQUE PARA RESGATAR: " .. step.RewardText
 	else
 		UI.paint(trackBtn, "panel")
-		trackStroke.Color = T.Palette.blue
-		trackFoot.TextColor3 = T.Palette.inkSoft
-		trackFoot.Text = string.format("Progresso %d/%d \u{b7} %s", have, need, step.RewardText)
+		local pGui = player:FindFirstChildOfClass("PlayerGui")
+		local guideHidden = pGui ~= nil and pGui:GetAttribute("TutorialGuideHidden") == true
+		if step.WorldTarget then
+			trackStroke.Color = if guideHidden then T.Palette.grey else T.Palette.gold
+			trackFoot.TextColor3 = if guideHidden then T.Palette.inkSoft else T.Palette.gold
+			trackFoot.Text = string.format("%d/%d \u{b7} %s \u{b7} Trilha %s", have, need, step.RewardText, if guideHidden then "OFF" else "ON")
+		else
+			trackStroke.Color = T.Palette.blue
+			trackFoot.TextColor3 = T.Palette.inkSoft
+			trackFoot.Text = string.format("Progresso %d/%d \u{b7} %s", have, need, step.RewardText)
+		end
 	end
 end
 
@@ -182,6 +190,13 @@ trackBtn.Activated:Connect(function()
 				showToast(text)
 			end
 		end
+	elseif currentTrackStep.WorldTarget then
+		local pGui = player:WaitForChild("PlayerGui")
+		local nextHidden = pGui:GetAttribute("TutorialGuideHidden") ~= true
+		pGui:SetAttribute("TutorialGuideHidden", nextHidden)
+		UI.play("click")
+		refreshStarterTrack()
+		showToast(if nextHidden then "Trilha guia desativada. Clique na miss\u{e3}o para reativar." else "Trilha guia ativada!")
 	elseif currentTrackStep.HintAction then
 		UI.play("click")
 		UI.open(currentTrackStep.HintAction)

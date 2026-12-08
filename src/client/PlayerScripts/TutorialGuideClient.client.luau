@@ -1,11 +1,8 @@
 --[[
 	TutorialGuideClient (StarterPlayerScripts)
-	Trilha luminosa 3D de alta visibilidade guiando o jogador ate o objetivo atual do tutorial (StarterTrack):
-	  - Sem card/bussola no topo da tela (HUD limpo)
-	  - Trilha 3D tripla super visivel saindo do jogador ate o destino:
-	      1. Halo dourado-ciano continuo
-	      2. Nucleo brilhante de alto contraste (legivel mesmo sob luz do dia)
-	      3. Setas luminosas animadas deslizando do jogador em direcao ao destino
+	Trilha pontilhada/setas luminosas 3D guiando o jogador ate o objetivo atual do tutorial (StarterTrack):
+	  - Sem card/bussola no topo da tela e sem feixe continuo (apenas o pontilhado de setas luminosas)
+	  - Ativavel / desativavel clicando no card da missao (PlayerGui attribute "TutorialGuideHidden")
 	  - Marcador flutuante no destino com nome e distancia em metros
 	  - Oculta automaticamente em batalha, tela de invocacao ou ao concluir o tutorial
 ]]
@@ -92,88 +89,33 @@ bDist.Text = ""
 bDist.Parent = bCard
 
 --------------------------------------------------------------------
--- Trilha 3D de alta visibilidade (3 Beams sobrepostos: Halo + Nucleo + Setas)
+-- Trilha 3D limpa: apenas o pontilhado de setas luminosas (sem feixe solido)
 --------------------------------------------------------------------
 local playerAtt: Attachment? = nil
-local guideBeams: { Beam } = {}
+local guideBeam: Beam? = nil
 
-local function clearBeams()
-	for _, bm in ipairs(guideBeams) do
-		if bm and bm.Parent then
-			bm:Destroy()
-		end
+local function clearBeam()
+	if guideBeam then
+		guideBeam:Destroy()
+		guideBeam = nil
 	end
-	table.clear(guideBeams)
 	if playerAtt then
 		playerAtt:Destroy()
 		playerAtt = nil
 	end
 end
 
-local function ensureBeamsOnRoot(hrp: BasePart)
-	if playerAtt and playerAtt.Parent == hrp and #guideBeams == 3 and guideBeams[1].Parent == hrp then
+local function ensureBeamOnRoot(hrp: BasePart)
+	if playerAtt and playerAtt.Parent == hrp and guideBeam and guideBeam.Parent == hrp then
 		return
 	end
-	clearBeams()
+	clearBeam()
 
 	local a0 = Instance.new("Attachment")
 	a0.Name = "_TutorialGuideStart"
 	a0.Position = Vector3.new(0, -0.45, 0)
 	a0.Parent = hrp
 
-	-- 1. Halo largo dourado-ciano continuo (da leitura instantanea de longe)
-	local halo = Instance.new("Beam")
-	halo.Name = "_TutorialGuideHalo"
-	halo.Attachment0 = a0
-	halo.Attachment1 = targetAtt
-	halo.FaceCamera = true
-	halo.LightEmission = 1
-	halo.LightInfluence = 0
-	halo.Brightness = 1.6
-	halo.Width0 = 2.1
-	halo.Width1 = 2.5
-	halo.Segments = 16
-	halo.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(70, 215, 255)),
-		ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 214, 72)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 168, 24)),
-	})
-	halo.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.72),
-		NumberSequenceKeypoint.new(0.06, 0.34),
-		NumberSequenceKeypoint.new(0.94, 0.34),
-		NumberSequenceKeypoint.new(1, 0.72),
-	})
-	halo.Enabled = false
-	halo.Parent = hrp
-
-	-- 2. Nucleo central brilhante continuo (contraste forte no sol)
-	local core = Instance.new("Beam")
-	core.Name = "_TutorialGuideCore"
-	core.Attachment0 = a0
-	core.Attachment1 = targetAtt
-	core.FaceCamera = true
-	core.LightEmission = 1
-	core.LightInfluence = 0
-	core.Brightness = 2.2
-	core.Width0 = 0.55
-	core.Width1 = 0.7
-	core.Segments = 16
-	core.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(220, 250, 255)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 246, 175)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 224, 105)),
-	})
-	core.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.65),
-		NumberSequenceKeypoint.new(0.05, 0.06),
-		NumberSequenceKeypoint.new(0.95, 0.06),
-		NumberSequenceKeypoint.new(1, 0.65),
-	})
-	core.Enabled = false
-	core.Parent = hrp
-
-	-- 3. Setas luminosas animadas deslizando do jogador ate o destino
 	local arrows = Instance.new("Beam")
 	arrows.Name = "_TutorialGuideBeam"
 	arrows.Attachment0 = a0
@@ -181,38 +123,30 @@ local function ensureBeamsOnRoot(hrp: BasePart)
 	arrows.FaceCamera = true
 	arrows.LightEmission = 1
 	arrows.LightInfluence = 0
-	arrows.Brightness = 2.4
-	arrows.Width0 = 2.35
-	arrows.Width1 = 2.7
+	arrows.Brightness = 2.2
+	arrows.Width0 = 2.0
+	arrows.Width1 = 2.25
 	arrows.Segments = 16
 	arrows.Texture = "rbxassetid://" .. tostring(UI.Icons.arrow)
 	arrows.TextureMode = Enum.TextureMode.Wrap
-	arrows.TextureLength = 5.2
-	arrows.TextureSpeed = 2.6
+	arrows.TextureLength = 5.4
+	arrows.TextureSpeed = 2.5
 	arrows.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 252, 220)),
-		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 226, 86)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 194, 42)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 250, 215)),
+		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 224, 82)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 190, 38)),
 	})
 	arrows.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.6),
-		NumberSequenceKeypoint.new(0.05, 0.04),
-		NumberSequenceKeypoint.new(0.95, 0.04),
-		NumberSequenceKeypoint.new(1, 0.6),
+		NumberSequenceKeypoint.new(0, 0.65),
+		NumberSequenceKeypoint.new(0.06, 0.04),
+		NumberSequenceKeypoint.new(0.94, 0.04),
+		NumberSequenceKeypoint.new(1, 0.65),
 	})
 	arrows.Enabled = false
 	arrows.Parent = hrp
 
 	playerAtt = a0
-	guideBeams = { halo, core, arrows }
-end
-
-local function setBeamsEnabled(on: boolean)
-	for _, bm in ipairs(guideBeams) do
-		if bm and bm.Parent then
-			bm.Enabled = on
-		end
-	end
+	guideBeam = arrows
 end
 
 local function positionOf(inst: Instance?): Vector3?
@@ -339,7 +273,9 @@ end
 
 local function hideGuide()
 	beacon.Enabled = false
-	setBeamsEnabled(false)
+	if guideBeam and guideBeam.Parent then
+		guideBeam.Enabled = false
+	end
 end
 
 local function onProfile(p)
@@ -357,6 +293,10 @@ end)
 
 RunService.RenderStepped:Connect(function()
 	if not profile or not profile.StarterChosen then
+		hideGuide()
+		return
+	end
+	if playerGui:GetAttribute("TutorialGuideHidden") == true then
 		hideGuide()
 		return
 	end
@@ -383,7 +323,6 @@ RunService.RenderStepped:Connect(function()
 		return
 	end
 
-	local pulse = 0.5 + 0.5 * math.sin(os.clock() * 4.2)
 	local bob = math.sin(os.clock() * 3.5) * 0.65
 	targetPart.CFrame = CFrame.new(dest + Vector3.new(0, 2.0, 0))
 	beacon.StudsOffset = Vector3.new(0, 5.5 + bob, 0)
@@ -391,12 +330,9 @@ RunService.RenderStepped:Connect(function()
 	local distStuds = (dest - hrp.Position).Magnitude
 	local distMeters = math.max(1, math.floor(distStuds / 3.5 + 0.5))
 
-	ensureBeamsOnRoot(hrp)
-	local showTrail = distStuds > 7
-	setBeamsEnabled(showTrail)
-	if showTrail and #guideBeams == 3 then
-		guideBeams[1].Width0 = 1.9 + 0.45 * pulse
-		guideBeams[1].Width1 = 2.3 + 0.5 * pulse
+	ensureBeamOnRoot(hrp)
+	if guideBeam then
+		guideBeam.Enabled = distStuds > 7
 	end
 
 	bTitle.Text = label

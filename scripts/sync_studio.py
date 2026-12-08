@@ -1408,8 +1408,9 @@ local sps28 = sp28:FindFirstChild("StarterPlayerScripts")
 assert(sps28 and sps28:FindFirstChild("MovementClient") and sps28:FindFirstChild("TutorialGuideClient"),
     "Missing MovementClient or TutorialGuideClient in StarterPlayerScripts")
 local tutGuideSrc28 = sps28.TutorialGuideClient.Source
-assert(not tutGuideSrc28:find('"Compass"', 1, true) and tutGuideSrc28:find("_TutorialGuideHalo", 1, true) and tutGuideSrc28:find("_TutorialGuideCore", 1, true),
-    "TutorialGuideClient must omit top Compass card and use 3-layer high-visibility beam trail")
+assert(not tutGuideSrc28:find('"Compass"', 1, true) and not tutGuideSrc28:find("_TutorialGuideHalo", 1, true) and not tutGuideSrc28:find("_TutorialGuideCore", 1, true) and tutGuideSrc28:find("_TutorialGuideBeam", 1, true) and tutGuideSrc28:find("TutorialGuideHidden", 1, true),
+    "TutorialGuideClient must show only the dotted arrow trail and obey TutorialGuideHidden toggle")
+assert(hudSrc27:find("TutorialGuideHidden", 1, true), "HudClient mission card must toggle TutorialGuideHidden on click")
 local starCliSrc28 = sg.StarEvolutionGui.StarEvolutionClient.Source
 assert(starCliSrc28:find("EvolutionShowcase", 1, true) and starCliSrc28:find("SunburstMain", 1, true) and starCliSrc28:find("playEvolutionShowcase", 1, true),
     "StarEvolutionClient must include classic sunburst EvolutionShowcase animation")
