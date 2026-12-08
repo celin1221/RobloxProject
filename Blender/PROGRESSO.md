@@ -2060,3 +2060,11 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - Corrigido `stage_pct_str` em `scripts/update_characters_sheet.py` para `+25%` / `-20%` e regeneradas `Blender/Planilha_Personagens.xlsx` e `Planilha_Personagens.xlsx` (`102` ataques, `447` vínculos).
   - Adicionado **`Test 32`** em `scripts/sync_studio.py` garantindo `|Stages| <= 1` em todos os `StatStage`/`MultiStat`, descrições exibindo `+25%` (nunca `+50%`) e `PP == 5` em todos os golpes `Heal` com `Fraction >= 0.5`.
   - **Validado:** `129/129 scripts 100% in sync`, **`Test 1..32 PASS` (`Buffs25AndHealPP5`)**, Place salvo na **versão 443** (`TeamCreate`).
+
+### Modo Rápido `FAVORITAR` na Equipe e Limpeza da Barra de Venda (08/12/2026 · Place v444)
+- **Botão & Modo Dedicado `FAVORITAR` (`src/client/Gui/EquipeGui/EquipeClient.client.luau`):**
+  - Adicionado botão roxo **`FAVORITAR`** (`FavModeButton`, ícone `heart`) na barra de ações da tela `Equipe` (layout em 2 linhas limpas: busca + 4 filtros na linha 1; `MELHORES`, `FAVORITAR`, `VER INFO`, `VENDER` + feedback na linha 2, sem sobreposição no Desktop e Mobile).
+  - Ao entrar no modo `FAVORITAR`, abre `FavModeBar` (`VOLTAR`, contador `Favoritos: X / Y`, `CONCLUIR`), cabeçalho roxo `"FAVORITAR PERSONAGENS"` e permite tocar diretamente nos cartões 3D da grade para marcar/desmarcar Favorito via `ToggleFavorite` sem abrir a ficha de detalhes (com destaque visual `FAVORITO` + coração instantâneo).
+- **Remoção do Favorito na Barra de Venda (`SellModeBar` em `EquipeClient.client.luau`):**
+  - Removido completamente o botão `SellFavBtn` (`FAV`) da barra superior de `VENDER PERSONAGENS`, mantendo apenas `VOLTAR`, `VENDER (N)` e **`NÃO-FAV (N)`** (`SellAllUnfavBtn`).
+- **Validado:** `129/129 scripts 100% in sync`, **`Test 1..32 PASS`**, Play Mode E2E ao vivo (`user_mouse_input` + 3 capturas visuais em `Equipe` normal, modo `FAVORITAR` alternando `FAV_ON`/`FAV_OFF` no servidor e modo `VENDER` sem `SellFavBtn`, `0` overlaps e **`0` erros no Console**). Place salvo na **versão 444** (`TeamCreate`).

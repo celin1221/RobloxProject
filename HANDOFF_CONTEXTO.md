@@ -148,6 +148,8 @@ Consulte o detalhamento completo em [`Blender/PROGRESSO.md`](./Blender/PROGRESSO
 * **Padronização de Buffs (+25%) e Curas >= 50% com PP = 5 (08/12/2026 · Place v443):**
   * **Todos os Buffs/Debuffs = ±1 Estágio (`+25%` / `-20%`) (`Moves.luau`, `update_characters_sheet.py`):** `MuralhaDeFerro`, `DancaDasEspadas` e `Agilidade` ajustados de `Stages = 2` (`+50%`) para `Stages = 1` (`+25%`); `stagePctLabel` em `Moves.luau`, descrições de `HakiDoConquistador`/`CargaDeKi`/`Fortificacao` e `stage_pct_str` no gerador da planilha corrigidos para `+25%`/`-20%`.
   * **Curas >= 50% HP com `PP = 5` (`Moves.luau`):** `FocoInterior` e `Recuperacao` (ambos curam `50%` do HP) reduzidos de `PP = 10` para **`PP = 5`**. Planilhas Excel regeneradas (`Blender/Planilha_Personagens.xlsx` e `Planilha_Personagens.xlsx`), **129 scripts** sincronizados (`Test 1..32` PASS, Place v443).
+* **Modo Dedicado `FAVORITAR` na Equipe & Limpeza da Barra de Venda (08/12/2026 · Place v444):**
+  * **`EquipeClient.client.luau`:** Adicionado botão **`FAVORITAR`** (`FavModeButton`, ícone `heart`) com barra contextual `FavModeBar` (`VOLTAR`, contador, `CONCLUIR`) permitindo favoritar/desfavoritar qualquer personagem diretamente em 1 toque na grade; layout de filtros/ações organizado em 2 linhas limpas (`0` overlaps Desktop/Mobile); removido `SellFavBtn` de `SellModeBar`, mantendo apenas seleção de venda e **`NÃO-FAV (N)`**. Validado via `Test 1..32` + Play Mode E2E com capturas visuais (`0` erros, Place v444).
 
 ---
 

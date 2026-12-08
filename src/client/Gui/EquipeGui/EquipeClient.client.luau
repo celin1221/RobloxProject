@@ -37,8 +37,9 @@ local pickerUid = nil
 local pickerBusy = false
 local sellMode = false
 local sellSelected: { [string]: boolean } = {}
-local sellFocusUid: string? = nil
 local sellBusy = false
+local favMode = false
+local favPending: { [string]: boolean } = {}
 
 local canvas = UI.screen(gui)
 gui.DisplayOrder = 8
@@ -94,9 +95,9 @@ local pickerActionBtn = UI.button(pickerFace, {
 	end,
 })
 
--- topo (modo vender): barra contextual vermelha para selecionar multiplos, favoritar e vender nao-favoritos
+-- topo (modo vender): barra contextual vermelha para selecionar multiplos e vender nao-favoritos
 local sellBar, sellBarFace = UI.panel(body, { Name = "SellModeBar", Color = "slot", Corner = 0.22, Shadow = false, StrokeColor = T.Palette.red, StrokeMult = 1.1, Visible = false, ZIndex = 4 })
-local onExitSellMode, onToggleFocusFav, onSellSelected, onOpenSellAllModal
+local onExitSellMode, onSellSelected, onOpenSellAllModal
 local sellBackBtn = UI.button(sellBarFace, {
 	Name = "SellBack", Text = "VOLTAR", Color = "grey", Role = "Small", Corner = 0.28, ZIndex = 5,
 	OnClick = function()
@@ -107,14 +108,6 @@ local sellBackBtn = UI.button(sellBarFace, {
 })
 local sellInfoLbl = UI.text(sellBarFace, "", { Name = "SellInfo", Role = "Small", Rich = true, AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.45, ZIndex = 5 })
 sellInfoLbl.TextWrapped = false
-local sellFavBtn = UI.button(sellBarFace, {
-	Name = "SellFavBtn", Text = "FAV", Icon = "heart", Layout = "row", Color = "panelAlt", Role = "Small", Corner = 0.28, Sound = false, ZIndex = 5,
-	OnClick = function()
-		if onToggleFocusFav then
-			onToggleFocusFav()
-		end
-	end,
-})
 local sellSelectedBtn = UI.button(sellBarFace, {
 	Name = "SellSelectedBtn", Text = "VENDER (0)", Icon = "coin", Layout = "row", Color = "red", Role = "Small", Corner = 0.28, Sound = false, ZIndex = 5,
 	OnClick = function()
@@ -131,10 +124,38 @@ local sellAllUnfavBtn = UI.button(sellBarFace, {
 		end
 	end,
 })
-for _, sb in ipairs({ sellBackBtn, sellFavBtn, sellSelectedBtn, sellAllUnfavBtn }) do
+for _, sb in ipairs({ sellBackBtn, sellSelectedBtn, sellAllUnfavBtn }) do
 	local sc = sb:FindFirstChildOfClass("UISizeConstraint")
 	if sc then
 		sc.MinSize = Vector2.new(60, 36)
+	end
+end
+
+-- topo (modo favoritar): barra contextual roxa para marcar/desmarcar favoritos rapidamente com 1 toque
+local favBar, favBarFace = UI.panel(body, { Name = "FavModeBar", Color = "slot", Corner = 0.22, Shadow = false, StrokeColor = T.Palette.purple, StrokeMult = 1.1, Visible = false, ZIndex = 4 })
+local onExitFavMode
+local favBackBtn = UI.button(favBarFace, {
+	Name = "FavBack", Text = "VOLTAR", Color = "grey", Role = "Small", Corner = 0.28, ZIndex = 5,
+	OnClick = function()
+		if onExitFavMode then
+			onExitFavMode()
+		end
+	end,
+})
+local favInfoLbl = UI.text(favBarFace, "", { Name = "FavInfo", Role = "Small", Rich = true, AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.45, ZIndex = 5 })
+favInfoLbl.TextWrapped = false
+local favDoneBtn = UI.button(favBarFace, {
+	Name = "FavDoneBtn", Text = "CONCLUIR", Icon = "tick", Layout = "row", Color = "green", Role = "Small", Corner = 0.28, ZIndex = 5,
+	OnClick = function()
+		if onExitFavMode then
+			onExitFavMode()
+		end
+	end,
+})
+for _, fb in ipairs({ favBackBtn, favDoneBtn }) do
+	local fc = fb:FindFirstChildOfClass("UISizeConstraint")
+	if fc then
+		fc.MinSize = Vector2.new(64, 36)
 	end
 end
 
@@ -286,7 +307,7 @@ local inspectSlotBtn = UI.button(slotsRow, { Name = "InspectSlot", Icon = "star"
 -- filtros (busca por nome, anime, raridade, tipo e ordenacao por status)
 local filterRow = UI.frame(body, { Name = "Filters" })
 local filterState = CharacterFilter.CreateState()
-local searchBox, animeBtn, rarityBtn, typeBtn, sortBtn, equipBestBtn, inspectBtn, sellBagBtn
+local searchBox, animeBtn, rarityBtn, typeBtn, sortBtn, equipBestBtn, favModeBtn, inspectBtn, sellBagBtn
 local inspectMode = false
 local pendingSuccessMsg: string? = nil
 local message = UI.text(filterRow, "", { Name = "Message", Size = UDim2.fromScale(0.38, 1), Position = UDim2.fromScale(1, 0), AnchorPoint = Vector2.new(1, 0), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Right })
@@ -327,19 +348,21 @@ local function layout(forceLayout)
 	end
 	local isPick = picker ~= nil
 	local isSell = (not isPick) and sellMode
-	local modeKey = if isPick then "pick" elseif isSell then "sell" else "team"
+	local isFav = (not isPick) and (not isSell) and favMode
+	local modeKey = if isPick then "pick" elseif isSell then "sell" elseif isFav then "fav" else "team"
 	if not forceLayout and W == lastLayoutW and H == lastLayoutH and lastLayoutMode == modeKey then
 		return
 	end
 	lastLayoutW, lastLayoutH, lastLayoutMode = W, H, modeKey
-	local twoRows = W < 900
-	local g = math.max(4, math.floor(W * 0.01))
+	local twoRows = (not isPick) or (W < 820)
+	local g = math.max(4, math.floor(W * 0.008))
 	local bh = T.TouchMin
 	local fy
 
 	if isPick then
 		slotsRow.Visible = false
 		sellBar.Visible = false
+		favBar.Visible = false
 		pickerBar.Visible = true
 		local pbh = math.max(bh, math.min(54, math.floor(H * 0.14)))
 		pickerBar.Size = UDim2.fromOffset(W, pbh)
@@ -359,6 +382,7 @@ local function layout(forceLayout)
 	elseif isSell then
 		slotsRow.Visible = false
 		pickerBar.Visible = false
+		favBar.Visible = false
 		sellBar.Visible = true
 		local pbh = math.max(46, math.min(56, math.floor(H * 0.145)))
 		sellBar.Size = UDim2.fromOffset(W, pbh)
@@ -367,10 +391,9 @@ local function layout(forceLayout)
 		local by = math.floor((pbh - sbh) / 2)
 		local padX = 6
 		local sg = 6
-		local backW = math.clamp(math.floor(W * 0.115), 64, 92)
-		local favW = math.clamp(math.floor(W * 0.115), 66, 94)
-		local selW = math.clamp(math.floor(W * 0.20), 104, 166)
-		local allW = math.clamp(math.floor(W * 0.21), 108, 178)
+		local backW = math.clamp(math.floor(W * 0.12), 68, 96)
+		local selW = math.clamp(math.floor(W * 0.21), 108, 174)
+		local allW = math.clamp(math.floor(W * 0.22), 114, 186)
 
 		sellBackBtn.Position = UDim2.fromOffset(padX, by)
 		sellBackBtn.Size = UDim2.fromOffset(backW, sbh)
@@ -386,21 +409,43 @@ local function layout(forceLayout)
 		sellSelectedBtn.Size = UDim2.fromOffset(selW, sbh)
 		rx -= selW + sg
 
-		sellFavBtn.AnchorPoint = Vector2.new(1, 0)
-		sellFavBtn.Position = UDim2.fromOffset(rx, by)
-		sellFavBtn.Size = UDim2.fromOffset(favW, sbh)
-		rx -= favW + sg
-
 		local ix = padX + backW + sg
 		sellInfoLbl.Position = UDim2.fromOffset(ix, 2)
 		sellInfoLbl.Size = UDim2.fromOffset(math.max(50, rx - ix), pbh - 4)
 		fy = pbh + g
+	elseif isFav then
+		slotsRow.Visible = false
+		pickerBar.Visible = false
+		sellBar.Visible = false
+		favBar.Visible = true
+		local pbh = math.max(46, math.min(56, math.floor(H * 0.145)))
+		favBar.Size = UDim2.fromOffset(W, pbh)
+		favBar.Position = UDim2.fromOffset(0, 0)
+		local fbh = math.max(36, pbh - 8)
+		local by = math.floor((pbh - fbh) / 2)
+		local padX = 6
+		local sg = 8
+		local backW = math.clamp(math.floor(W * 0.12), 68, 96)
+		local doneW = math.clamp(math.floor(W * 0.18), 108, 152)
+
+		favBackBtn.Position = UDim2.fromOffset(padX, by)
+		favBackBtn.Size = UDim2.fromOffset(backW, fbh)
+
+		favDoneBtn.AnchorPoint = Vector2.new(1, 0)
+		favDoneBtn.Position = UDim2.fromOffset(W - padX, by)
+		favDoneBtn.Size = UDim2.fromOffset(doneW, fbh)
+
+		local ix = padX + backW + sg
+		favInfoLbl.Position = UDim2.fromOffset(ix, 2)
+		favInfoLbl.Size = UDim2.fromOffset(math.max(60, W - padX - doneW - sg - ix), pbh - 4)
+		fy = pbh + g
 	else
 		pickerBar.Visible = false
 		sellBar.Visible = false
+		favBar.Visible = false
 		slotsRow.Visible = true
-		local s = math.min(math.floor(H * (if twoRows then 0.29 else 0.28)), math.floor((W - g * (MAX - 1)) / MAX))
-		s = math.max(s, if twoRows then 64 else T.TouchMin)
+		local s = math.min(math.floor(H * 0.25), math.floor((W - g * (MAX - 1)) / MAX))
+		s = math.max(s, if W < 820 then 60 else T.TouchMin)
 		local rowW = s * MAX + g * (MAX - 1)
 		slotsRow.Size = UDim2.fromOffset(W, s + 6)
 		slotsRow.Position = UDim2.fromOffset(0, 0)
@@ -415,170 +460,133 @@ local function layout(forceLayout)
 	filterRow.Size = UDim2.fromOffset(W, fh)
 	filterRow.Position = UDim2.fromOffset(0, fy)
 
-	if animeBtn and rarityBtn and typeBtn and sortBtn and searchBox and equipBestBtn and inspectBtn and sellBagBtn then
-		local showBest = (not isPick) and (not isSell)
+	if animeBtn and rarityBtn and typeBtn and sortBtn and searchBox and equipBestBtn and favModeBtn and inspectBtn and sellBagBtn then
+		local showBest = (not isPick) and (not isSell) and (not isFav)
 		equipBestBtn.Visible = showBest
+		favModeBtn.Visible = not isPick
 		sellBagBtn.Visible = not isPick
-		if twoRows then
-			if showBest then
-				local sw = math.floor(W * 0.25)
-				local bw = math.max(82, math.floor(W * 0.165))
-				local iw = math.max(76, math.floor(W * 0.155))
-				local vw = math.max(72, math.floor(W * 0.145))
-				local x = 0
-				searchBox.Root.Size = UDim2.fromOffset(sw, bh)
-				searchBox.Root.Position = UDim2.fromOffset(x, 0)
-				x += sw + g
-				equipBestBtn.Size = UDim2.fromOffset(bw, bh)
-				equipBestBtn.Position = UDim2.fromOffset(x, 0)
-				x += bw + g
-				inspectBtn.Size = UDim2.fromOffset(iw, bh)
-				inspectBtn.Position = UDim2.fromOffset(x, 0)
-				x += iw + g
-				sellBagBtn.Size = UDim2.fromOffset(vw, bh)
-				sellBagBtn.Position = UDim2.fromOffset(x, 0)
-				x += vw + g
-				message.AnchorPoint = Vector2.new(1, 0)
-				message.Size = UDim2.fromOffset(math.max(0, W - x), bh)
-				message.Position = UDim2.fromOffset(W, 0)
-			else
-				local sw = math.floor(W * (if isPick then 0.42 else 0.34))
+		if isPick then
+			if twoRows then
+				local sw = math.max(88, math.floor(W * 0.42))
 				local iw = math.max(82, math.floor(W * 0.18))
-				local vw = if isPick then 0 else math.max(82, math.floor(W * 0.18))
 				searchBox.Root.Size = UDim2.fromOffset(sw, bh)
 				searchBox.Root.Position = UDim2.fromOffset(0, 0)
 				inspectBtn.Size = UDim2.fromOffset(iw, bh)
 				inspectBtn.Position = UDim2.fromOffset(sw + g, 0)
-				if not isPick then
-					sellBagBtn.Size = UDim2.fromOffset(vw, bh)
-					sellBagBtn.Position = UDim2.fromOffset(sw + iw + g * 2, 0)
-				end
-				local msgUsed = sw + iw + (if isPick then g * 2 else (vw + g * 3))
+				local msgUsed = sw + iw + g * 2
 				message.AnchorPoint = Vector2.new(1, 0)
 				message.Size = UDim2.fromOffset(math.max(40, W - msgUsed), bh)
 				message.Position = UDim2.fromOffset(W, 0)
-			end
 
-			local bg = g
-			local avail = W - bg * 3
-			local wA = math.floor(avail * 0.28)
-			local wR = math.floor(avail * 0.21)
-			local wT = math.floor(avail * 0.21)
-			local wS = avail - wA - wR - wT
-			local y2 = bh + 4
-			animeBtn.Size = UDim2.fromOffset(wA, bh)
-			animeBtn.Position = UDim2.fromOffset(0, y2)
-			rarityBtn.Size = UDim2.fromOffset(wR, bh)
-			rarityBtn.Position = UDim2.fromOffset(wA + bg, y2)
-			typeBtn.Size = UDim2.fromOffset(wT, bh)
-			typeBtn.Position = UDim2.fromOffset(wA + wR + bg * 2, y2)
-			sortBtn.Size = UDim2.fromOffset(wS, bh)
-			sortBtn.Position = UDim2.fromOffset(wA + wR + wT + bg * 3, y2)
-		elseif isPick then
-			local bg = g
-			local avail = W - bg * 6
-			local wSearch = math.floor(avail * 0.18)
-			local wA = math.floor(avail * 0.145)
-			local wR = math.floor(avail * 0.115)
-			local wT = math.floor(avail * 0.115)
-			local wS = math.floor(avail * 0.165)
-			local wI = math.max(96, math.floor(avail * 0.115))
-			local wMsg = avail - wSearch - wA - wR - wT - wS - wI
-			local x = 0
-			searchBox.Root.Size = UDim2.fromOffset(wSearch, bh)
-			searchBox.Root.Position = UDim2.fromOffset(x, 0)
-			x += wSearch + bg
-			animeBtn.Size = UDim2.fromOffset(wA, bh)
-			animeBtn.Position = UDim2.fromOffset(x, 0)
-			x += wA + bg
-			rarityBtn.Size = UDim2.fromOffset(wR, bh)
-			rarityBtn.Position = UDim2.fromOffset(x, 0)
-			x += wR + bg
-			typeBtn.Size = UDim2.fromOffset(wT, bh)
-			typeBtn.Position = UDim2.fromOffset(x, 0)
-			x += wT + bg
-			sortBtn.Size = UDim2.fromOffset(wS, bh)
-			sortBtn.Position = UDim2.fromOffset(x, 0)
-			x += wS + bg
-			inspectBtn.Size = UDim2.fromOffset(wI, bh)
-			inspectBtn.Position = UDim2.fromOffset(x, 0)
-			message.AnchorPoint = Vector2.new(1, 0)
-			message.Size = UDim2.fromOffset(math.max(60, wMsg), bh)
-			message.Position = UDim2.fromOffset(W, 0)
-		elseif showBest then
-			local bg = g
-			local avail = W - bg * 8
-			local wSearch = math.floor(avail * 0.125)
-			local wA = math.floor(avail * 0.115)
-			local wR = math.floor(avail * 0.095)
-			local wT = math.floor(avail * 0.095)
-			local wS = math.floor(avail * 0.125)
-			local wB = math.max(84, math.floor(avail * 0.11))
-			local wI = math.max(80, math.floor(avail * 0.10))
-			local wV = math.max(76, math.floor(avail * 0.095))
-			local wMsg = avail - wSearch - wA - wR - wT - wS - wB - wI - wV
-			local x = 0
-			searchBox.Root.Size = UDim2.fromOffset(wSearch, bh)
-			searchBox.Root.Position = UDim2.fromOffset(x, 0)
-			x += wSearch + bg
-			animeBtn.Size = UDim2.fromOffset(wA, bh)
-			animeBtn.Position = UDim2.fromOffset(x, 0)
-			x += wA + bg
-			rarityBtn.Size = UDim2.fromOffset(wR, bh)
-			rarityBtn.Position = UDim2.fromOffset(x, 0)
-			x += wR + bg
-			typeBtn.Size = UDim2.fromOffset(wT, bh)
-			typeBtn.Position = UDim2.fromOffset(x, 0)
-			x += wT + bg
-			sortBtn.Size = UDim2.fromOffset(wS, bh)
-			sortBtn.Position = UDim2.fromOffset(x, 0)
-			x += wS + bg
-			equipBestBtn.Size = UDim2.fromOffset(wB, bh)
-			equipBestBtn.Position = UDim2.fromOffset(x, 0)
-			x += wB + bg
-			inspectBtn.Size = UDim2.fromOffset(wI, bh)
-			inspectBtn.Position = UDim2.fromOffset(x, 0)
-			x += wI + bg
-			sellBagBtn.Size = UDim2.fromOffset(wV, bh)
-			sellBagBtn.Position = UDim2.fromOffset(x, 0)
-			message.AnchorPoint = Vector2.new(1, 0)
-			message.Size = UDim2.fromOffset(math.max(0, wMsg), bh)
-			message.Position = UDim2.fromOffset(W, 0)
+				local bg = g
+				local avail = W - bg * 3
+				local wA = math.floor(avail * 0.28)
+				local wR = math.floor(avail * 0.21)
+				local wT = math.floor(avail * 0.21)
+				local wS = avail - wA - wR - wT
+				local y2 = bh + 4
+				animeBtn.Size = UDim2.fromOffset(wA, bh)
+				animeBtn.Position = UDim2.fromOffset(0, y2)
+				rarityBtn.Size = UDim2.fromOffset(wR, bh)
+				rarityBtn.Position = UDim2.fromOffset(wA + bg, y2)
+				typeBtn.Size = UDim2.fromOffset(wT, bh)
+				typeBtn.Position = UDim2.fromOffset(wA + wR + bg * 2, y2)
+				sortBtn.Size = UDim2.fromOffset(wS, bh)
+				sortBtn.Position = UDim2.fromOffset(wA + wR + wT + bg * 3, y2)
+			else
+				local bg = g
+				local avail = W - bg * 6
+				local wSearch = math.floor(avail * 0.18)
+				local wA = math.floor(avail * 0.145)
+				local wR = math.floor(avail * 0.115)
+				local wT = math.floor(avail * 0.115)
+				local wS = math.floor(avail * 0.165)
+				local wI = math.max(96, math.floor(avail * 0.115))
+				local wMsg = avail - wSearch - wA - wR - wT - wS - wI
+				local x = 0
+				searchBox.Root.Size = UDim2.fromOffset(wSearch, bh)
+				searchBox.Root.Position = UDim2.fromOffset(x, 0)
+				x += wSearch + bg
+				animeBtn.Size = UDim2.fromOffset(wA, bh)
+				animeBtn.Position = UDim2.fromOffset(x, 0)
+				x += wA + bg
+				rarityBtn.Size = UDim2.fromOffset(wR, bh)
+				rarityBtn.Position = UDim2.fromOffset(x, 0)
+				x += wR + bg
+				typeBtn.Size = UDim2.fromOffset(wT, bh)
+				typeBtn.Position = UDim2.fromOffset(x, 0)
+				x += wT + bg
+				sortBtn.Size = UDim2.fromOffset(wS, bh)
+				sortBtn.Position = UDim2.fromOffset(x, 0)
+				x += wS + bg
+				inspectBtn.Size = UDim2.fromOffset(wI, bh)
+				inspectBtn.Position = UDim2.fromOffset(x, 0)
+				message.AnchorPoint = Vector2.new(1, 0)
+				message.Size = UDim2.fromOffset(math.max(60, wMsg), bh)
+				message.Position = UDim2.fromOffset(W, 0)
+			end
 		else
+			-- Linha 1: Busca + 4 filtros com largura confortavel em Desktop e Mobile
 			local bg = g
-			local avail = W - bg * 7
-			local wSearch = math.floor(avail * 0.155)
-			local wA = math.floor(avail * 0.13)
-			local wR = math.floor(avail * 0.105)
-			local wT = math.floor(avail * 0.105)
-			local wS = math.floor(avail * 0.14)
-			local wI = math.max(88, math.floor(avail * 0.105))
-			local wV = math.max(88, math.floor(avail * 0.105))
-			local wMsg = avail - wSearch - wA - wR - wT - wS - wI - wV
-			local x = 0
+			local avail1 = W - bg * 4
+			local wSearch = math.max(88, math.floor(avail1 * 0.24))
+			local wA = math.floor(avail1 * 0.21)
+			local wR = math.floor(avail1 * 0.17)
+			local wT = math.floor(avail1 * 0.18)
+			local wS = math.max(64, avail1 - wSearch - wA - wR - wT)
+			local x1 = 0
 			searchBox.Root.Size = UDim2.fromOffset(wSearch, bh)
-			searchBox.Root.Position = UDim2.fromOffset(x, 0)
-			x += wSearch + bg
+			searchBox.Root.Position = UDim2.fromOffset(x1, 0)
+			x1 += wSearch + bg
 			animeBtn.Size = UDim2.fromOffset(wA, bh)
-			animeBtn.Position = UDim2.fromOffset(x, 0)
-			x += wA + bg
+			animeBtn.Position = UDim2.fromOffset(x1, 0)
+			x1 += wA + bg
 			rarityBtn.Size = UDim2.fromOffset(wR, bh)
-			rarityBtn.Position = UDim2.fromOffset(x, 0)
-			x += wR + bg
+			rarityBtn.Position = UDim2.fromOffset(x1, 0)
+			x1 += wR + bg
 			typeBtn.Size = UDim2.fromOffset(wT, bh)
-			typeBtn.Position = UDim2.fromOffset(x, 0)
-			x += wT + bg
+			typeBtn.Position = UDim2.fromOffset(x1, 0)
+			x1 += wT + bg
 			sortBtn.Size = UDim2.fromOffset(wS, bh)
-			sortBtn.Position = UDim2.fromOffset(x, 0)
-			x += wS + bg
-			inspectBtn.Size = UDim2.fromOffset(wI, bh)
-			inspectBtn.Position = UDim2.fromOffset(x, 0)
-			x += wI + bg
-			sellBagBtn.Size = UDim2.fromOffset(wV, bh)
-			sellBagBtn.Position = UDim2.fromOffset(x, 0)
+			sortBtn.Position = UDim2.fromOffset(x1, 0)
+
+			-- Linha 2: Acoes (MELHORES, FAVORITAR, VER INFO, VENDER) + Mensagem ampla a direita
+			local y2 = bh + 4
+			local x2 = 0
+			if showBest then
+				local wB = math.clamp(math.floor(W * 0.14), 88, 134)
+				local wF = math.clamp(math.floor(W * 0.145), 92, 138)
+				local wI = math.clamp(math.floor(W * 0.13), 84, 124)
+				local wV = math.clamp(math.floor(W * 0.125), 82, 120)
+				equipBestBtn.Size = UDim2.fromOffset(wB, bh)
+				equipBestBtn.Position = UDim2.fromOffset(x2, y2)
+				x2 += wB + bg
+				favModeBtn.Size = UDim2.fromOffset(wF, bh)
+				favModeBtn.Position = UDim2.fromOffset(x2, y2)
+				x2 += wF + bg
+				inspectBtn.Size = UDim2.fromOffset(wI, bh)
+				inspectBtn.Position = UDim2.fromOffset(x2, y2)
+				x2 += wI + bg
+				sellBagBtn.Size = UDim2.fromOffset(wV, bh)
+				sellBagBtn.Position = UDim2.fromOffset(x2, y2)
+				x2 += wV + bg
+			else
+				local wF = math.clamp(math.floor(W * 0.155), 96, 148)
+				local wI = math.clamp(math.floor(W * 0.135), 88, 128)
+				local wV = math.clamp(math.floor(W * 0.145), 94, 140)
+				favModeBtn.Size = UDim2.fromOffset(wF, bh)
+				favModeBtn.Position = UDim2.fromOffset(x2, y2)
+				x2 += wF + bg
+				inspectBtn.Size = UDim2.fromOffset(wI, bh)
+				inspectBtn.Position = UDim2.fromOffset(x2, y2)
+				x2 += wI + bg
+				sellBagBtn.Size = UDim2.fromOffset(wV, bh)
+				sellBagBtn.Position = UDim2.fromOffset(x2, y2)
+				x2 += wV + bg
+			end
 			message.AnchorPoint = Vector2.new(1, 0)
-			message.Size = UDim2.fromOffset(math.max(48, wMsg), bh)
-			message.Position = UDim2.fromOffset(W, 0)
+			message.Size = UDim2.fromOffset(math.max(0, W - x2), bh)
+			message.Position = UDim2.fromOffset(W, y2)
 		end
 	end
 
@@ -727,7 +735,7 @@ updateGrid = function(force)
 			if prot then
 				card.SetBadge(prot, if prot == "FAV" then "purple" else "slot")
 				card.SetDimmed(true)
-				card.SetSelected(sellFocusUid == uid)
+				card.SetSelected(false)
 			else
 				local price = (def and Summon.SellPrice[def.Rarity]) or Summon.SellPrice.Comum or 50
 				local isSel = sellSelected[uid] == true
@@ -735,6 +743,18 @@ updateGrid = function(force)
 				card.SetDimmed(false)
 				card.SetSelected(isSel)
 			end
+		elseif favMode then
+			local m = profile.Collection[uid]
+			local isFav = m ~= nil and m.Favorite == true
+			card.SetDimmed(false)
+			if isFav then
+				card.SetBadge("FAVORITO", "purple")
+			elseif table.find(profile.Team, uid) ~= nil then
+				card.SetBadge("NO TIME", "green")
+			else
+				card.SetBadge(nil, nil)
+			end
+			card.SetSelected(isFav)
 		else
 			card.SetDimmed(false)
 			card.SetInTeam(table.find(profile.Team, uid) ~= nil)
@@ -886,9 +906,6 @@ local function refreshSellBar()
 		return
 	end
 	local sum = computeSellSummary()
-	if sellFocusUid and not profile.Collection[sellFocusUid] then
-		sellFocusUid = nil
-	end
 	if sum.SelCount > 0 then
 		sellInfoLbl.Text = string.format("<b>%d/%d</b>  \u{b7}  Sel: <b>%d</b> (<font color='#FFD154'>+%s</font>)", sum.TotalCount, sum.MaxCap, sum.SelCount, UI.fmt(sum.SelGold))
 	else
@@ -896,16 +913,28 @@ local function refreshSellBar()
 	end
 	sellInfoLbl.TextColor3 = T.Palette.onDark
 
-	local focusM = sellFocusUid and profile.Collection[sellFocusUid]
-	local focusIsFav = focusM ~= nil and focusM.Favorite == true
-	UI.setText(sellFavBtn, if focusIsFav then "FAV: ON" else "FAV")
-	UI.setDisabled(sellFavBtn, focusM == nil or sellBusy, if focusIsFav then "purple" else "panelAlt")
-
 	UI.setText(sellSelectedBtn, string.format("VENDER (%d)", sum.SelCount))
 	UI.setDisabled(sellSelectedBtn, sum.SelCount <= 0 or sellBusy, "red")
 
 	UI.setText(sellAllUnfavBtn, string.format("N\u{c3}O-FAV (%d)", sum.AllCount))
 	UI.setDisabled(sellAllUnfavBtn, sum.AllCount <= 0 or sellBusy, "orange")
+end
+
+local function refreshFavBar()
+	if not favMode or not profile then
+		return
+	end
+	local totalCount, favCount = 0, 0
+	if typeof(profile.Collection) == "table" then
+		for _, m in pairs(profile.Collection) do
+			totalCount += 1
+			if m and m.Favorite == true then
+				favCount += 1
+			end
+		end
+	end
+	favInfoLbl.Text = string.format("<b>Favoritos: %d</b> / %d  \u{b7}  Toque nos personagens para marcar ou desmarcar", favCount, totalCount)
+	favInfoLbl.TextColor3 = T.Palette.onDark
 end
 
 local function refreshSlots()
@@ -928,6 +957,15 @@ local function refreshSlots()
 		removeBtn.Visible = false
 		inspectSlotBtn.Visible = false
 		refreshSellBar()
+		return
+	end
+	if favMode then
+		for i = 1, MAX do
+			slots[i].Clear()
+		end
+		removeBtn.Visible = false
+		inspectSlotBtn.Visible = false
+		refreshFavBar()
 		return
 	end
 	for i = 1, MAX do
@@ -1088,12 +1126,11 @@ onCardTap = function(uid)
 		if not m then
 			return
 		end
-		sellFocusUid = uid
 		local prot = sellProtectReason(m, uid)
 		if prot then
 			UI.play("click")
 			if prot == "FAV" then
-				setMessage("Favorito protegido. Use FAV para desmarcar.", true)
+				setMessage("Favorito protegido. Use FAVORITAR para desmarcar.", true)
 			else
 				setMessage("Protegido (" .. prot .. ").", false)
 			end
@@ -1108,6 +1145,40 @@ onCardTap = function(uid)
 		end
 		refreshSellBar()
 		updateGrid(false)
+		return
+	end
+	if favMode then
+		local m = profile.Collection[uid]
+		if not m or favPending[uid] then
+			return
+		end
+		favPending[uid] = true
+		local def = Characters.Get(m.CharacterId)
+		local charName = (def and def.Name) or m.CharacterId
+		task.spawn(function()
+			local rf = Remotes:FindFirstChild("ToggleFavorite")
+			local callOk, srvOk, srvVal = false, false, nil
+			if rf and rf:IsA("RemoteFunction") then
+				callOk, srvOk, srvVal = pcall(function()
+					return rf:InvokeServer(uid)
+				end)
+			end
+			favPending[uid] = nil
+			if callOk and srvOk then
+				if profile and profile.Collection and profile.Collection[uid] then
+					profile.Collection[uid].Favorite = if srvVal then true else nil
+				end
+				UI.play("click")
+				setMessage(if srvVal then (charName .. " marcado como Favorito!") else (charName .. " removido dos Favoritos."), true)
+			else
+				UI.play("error")
+				setMessage(tostring(srvVal or "N\u{e3}o foi poss\u{ed}vel favoritar."), false)
+			end
+			if favMode then
+				refreshFavBar()
+			end
+			updateGrid(true)
+		end)
 		return
 	end
 	if inspectMode then
@@ -1253,7 +1324,7 @@ beginTrack = function(kind: string, value, input: InputObject, rootObj: GuiObjec
 	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
 		return
 	end
-	if not profile or pending or picker or sellMode then
+	if not profile or pending or picker or sellMode or favMode then
 		return
 	end
 	local pos = Vector2.new(input.Position.X, input.Position.Y)
@@ -1419,6 +1490,12 @@ local function updateInspectBtn()
 	inspectBtn:SetAttribute("BaseColor", c)
 	UI.setText(inspectBtn, if inspectMode then "INFO: ON" else "VER INFO")
 end
+local function updateFavModeBtn()
+	local c = if favMode then "teal" else "purple"
+	UI.paint(favModeBtn, c)
+	favModeBtn:SetAttribute("BaseColor", c)
+	UI.setText(favModeBtn, if favMode then "SAIR FAV" else "FAVORITAR")
+end
 local function updateSellModeBtn()
 	local c = if sellMode then "orange" else "red"
 	UI.paint(sellBagBtn, c)
@@ -1431,6 +1508,8 @@ local function syncHeaderForMode()
 	end
 	if sellMode then
 		applyHeader("VENDER PERSONAGENS", "red", "coin", T.Palette.red)
+	elseif favMode then
+		applyHeader("FAVORITAR PERSONAGENS", "purple", "heart", T.Palette.purple)
 	elseif inspectMode then
 		applyHeader("VER ATRIBUTOS", "teal", "star", T.Palette.teal)
 	else
@@ -1441,7 +1520,6 @@ end
 onExitSellMode = function()
 	sellMode = false
 	table.clear(sellSelected)
-	sellFocusUid = nil
 	sellAllOverlay.Visible = false
 	updateSellModeBtn()
 	syncHeaderForMode()
@@ -1450,32 +1528,14 @@ onExitSellMode = function()
 	refreshAll()
 end
 
-onToggleFocusFav = function()
-	if sellBusy or not sellFocusUid or not profile then
-		return
-	end
-	sellBusy = true
-	refreshSellBar()
-	local rf = Remotes:FindFirstChild("ToggleFavorite")
-	local callOk, srvOk, srvVal = false, false, nil
-	if rf and rf:IsA("RemoteFunction") then
-		callOk, srvOk, srvVal = pcall(function()
-			return rf:InvokeServer(sellFocusUid)
-		end)
-	end
-	sellBusy = false
-	if callOk and srvOk then
-		if srvVal then
-			sellSelected[sellFocusUid] = nil
-		end
-		UI.play("click")
-		setMessage(if srvVal then "Marcado como Favorito!" else "Removido dos Favoritos.", true)
-	else
-		UI.play("error")
-		setMessage(tostring(srvVal or "N\u{e3}o foi poss\u{ed}vel favoritar."), false)
-	end
-	refreshSellBar()
-	updateGrid(false)
+onExitFavMode = function()
+	favMode = false
+	table.clear(favPending)
+	updateFavModeBtn()
+	syncHeaderForMode()
+	setMessage("")
+	layout(true)
+	refreshAll()
 end
 
 onSellSelected = function()
@@ -1574,7 +1634,6 @@ onConfirmSellAll = function()
 	UI.setDisabled(sellModalConfirmBtn, false, "red")
 	sellAllOverlay.Visible = false
 	table.clear(sellSelected)
-	sellFocusUid = nil
 	if callOk and srvOk then
 		UI.play("coin")
 		setMessage(tostring(srvMsg or "Personagens vendidos!"), true)
@@ -1586,7 +1645,7 @@ onConfirmSellAll = function()
 end
 
 local function equipBestByBst()
-	if not profile or typeof(profile.Collection) ~= "table" or picker or sellMode then
+	if not profile or typeof(profile.Collection) ~= "table" or picker or sellMode or favMode then
 		return
 	end
 	if inspectMode then
@@ -1666,14 +1725,44 @@ equipBestBtn = UI.button(filterRow, { Name = "EquipBestButton", Text = "MELHORES
 	OnClick = equipBestByBst,
 })
 
+favModeBtn = UI.button(filterRow, { Name = "FavModeButton", Text = "FAVORITAR", Icon = "heart", Layout = "row", Color = "purple", Size = UDim2.fromOffset(96, T.TouchMin), Role = "Small",
+	OnClick = function()
+		if favMode then
+			onExitFavMode()
+			return
+		end
+		if sellMode then
+			sellMode = false
+			table.clear(sellSelected)
+			sellAllOverlay.Visible = false
+			updateSellModeBtn()
+		end
+		inspectMode = false
+		updateInspectBtn()
+		favMode = true
+		table.clear(favPending)
+		pickedUid = nil
+		selectedSlot = nil
+		updateFavModeBtn()
+		syncHeaderForMode()
+		setMessage("Toque nos personagens para marcar ou desmarcar Favorito.")
+		layout(true)
+		refreshAll()
+	end,
+})
+
 inspectBtn = UI.button(filterRow, { Name = "InspectMode", Text = "VER INFO", Icon = "star", Layout = "row", Color = "panelAlt", Size = UDim2.fromOffset(96, T.TouchMin), Role = "Small",
 	OnClick = function()
 		if sellMode then
 			sellMode = false
 			table.clear(sellSelected)
-			sellFocusUid = nil
 			sellAllOverlay.Visible = false
 			updateSellModeBtn()
+		end
+		if favMode then
+			favMode = false
+			table.clear(favPending)
+			updateFavModeBtn()
 		end
 		inspectMode = not inspectMode
 		pickedUid = nil
@@ -1691,11 +1780,15 @@ sellBagBtn = UI.button(filterRow, { Name = "SellBagButton", Text = "VENDER", Ico
 			onExitSellMode()
 			return
 		end
+		if favMode then
+			favMode = false
+			table.clear(favPending)
+			updateFavModeBtn()
+		end
 		inspectMode = false
 		updateInspectBtn()
 		sellMode = true
 		table.clear(sellSelected)
-		sellFocusUid = nil
 		sellAllOverlay.Visible = false
 		pickedUid = nil
 		selectedSlot = nil
@@ -1719,8 +1812,9 @@ end
 onWindowClose = function(silent)
 	selectedSlot, pickedUid = nil, nil
 	sellMode = false
+	favMode = false
 	table.clear(sellSelected)
-	sellFocusUid = nil
+	table.clear(favPending)
 	sellAllOverlay.Visible = false
 	if picker then
 		local activePicker = picker
@@ -1748,7 +1842,8 @@ UI.onOpen("Equipe", function(slot)
 		return
 	end
 	local wantSell = slot == "Sell"
-	if win.IsOpen() and slot == nil and not picker and not sellMode then
+	local wantFav = slot == "Fav"
+	if win.IsOpen() and slot == nil and not picker and not sellMode and not favMode then
 		win.Close()
 		return
 	end
@@ -1756,16 +1851,18 @@ UI.onOpen("Equipe", function(slot)
 	pickerUid = nil
 	pickerBusy = false
 	sellMode = wantSell
+	favMode = wantFav
 	table.clear(sellSelected)
-	sellFocusUid = nil
+	table.clear(favPending)
 	sellAllOverlay.Visible = false
 	pickedUid = nil
 	inspectMode = false
 	updateInspectBtn()
+	updateFavModeBtn()
 	updateSellModeBtn()
 	syncHeaderForMode()
 	selectedSlot = if typeof(slot) == "number" and slot >= 1 and slot <= MAX then slot else nil
-	setMessage(if wantSell then "Selecione personagens para vender." elseif selectedSlot then "Escolha um personagem da cole\u{e7}\u{e3}o." else "")
+	setMessage(if wantSell then "Selecione personagens para vender." elseif wantFav then "Toque nos personagens para marcar ou desmarcar Favorito." elseif selectedSlot then "Escolha um personagem da cole\u{e7}\u{e3}o." else "")
 	if not win.IsOpen() then
 		win.Open()
 	end
@@ -1786,12 +1883,14 @@ UI.onPickCharacter(function(opts)
 	pickerUid = if typeof(opts.SelectedUid) == "string" and profile.Collection[opts.SelectedUid] then opts.SelectedUid else nil
 	pickerBusy = false
 	sellMode = false
+	favMode = false
 	table.clear(sellSelected)
-	sellFocusUid = nil
+	table.clear(favPending)
 	sellAllOverlay.Visible = false
 	selectedSlot, pickedUid = nil, nil
 	inspectMode = false
 	updateInspectBtn()
+	updateFavModeBtn()
 	updateSellModeBtn()
 	if searchBox and searchBox.Get() ~= "" then
 		searchBox.Clear()

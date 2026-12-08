@@ -1691,6 +1691,9 @@ for _, bId in ipairs({ "MuralhaDeFerro", "DancaDasEspadas", "Agilidade", "MenteC
         "Move description must show +25% (not +50%) for " .. bId .. ": " .. desc)
 end
 assert(Moves.Get("FocoInterior").PP == 5 and Moves.Get("Recuperacao").PP == 5, "FocoInterior and Recuperacao must have PP=5")
+assert(eqCliSrc29:find("FavModeButton", 1, true) and eqCliSrc29:find("FavModeBar", 1, true) and eqCliSrc29:find("SellAllUnfavBtn", 1, true),
+    "EquipeClient must include dedicated FavModeButton/FavModeBar and preserve SellAllUnfavBtn")
+assert(not eqCliSrc29:find("SellFavBtn", 1, true), "EquipeClient SellModeBar must NOT contain SellFavBtn")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
