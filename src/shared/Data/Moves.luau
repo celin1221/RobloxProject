@@ -869,6 +869,10 @@ Moves.List = {
 			SlashFraction = 0.15,
 		},
 		CustomCinematicCamera = true,
+		-- Golpe especial cinematografico permitido tambem na Raid (via BattleCameraDirector).
+		-- Futuros Secretos podem usar { Mode = "Preset", Preset = "DomainExpansion" | "DramaticFrontReveal" | "SkyUltimate" | "ImpactOrbit", AllowInRaid = true }
+		-- ou { Mode = "Custom", Handler = "ChaveRegistrada", AllowInRaid = true, Duration = ... }.
+		SpecialCamera = { Mode = "Custom", AllowInRaid = true, Duration = 2.85 },
 		Signature = true, CutIn = true, Anim = "SukunaSantuario", Vfx = "SukunaSantuario",
 		CutInFocusY = 1.85, CutInFov = 45, CutInBannerY = 0.16,
 		CutInColors = {
@@ -886,6 +890,7 @@ Moves.List = {
 		Target = "AllEnemies", BreaksProtect = true, CritChance = 0.22,
 		Hidden = true, DomainExclusive = true, Signature = true,
 		CustomCinematicCamera = true,
+		SpecialCamera = { Mode = "Custom", AllowInRaid = true, Duration = 8.80 },
 		CutIn = false, Anim = "SukunaFuga", Vfx = "SukunaFuga",
 		PostImpactHold = 3.10,
 		Timing = { Charge = 0.02, Release = 3.20, Impact = 4.05, Length = 8.80 },

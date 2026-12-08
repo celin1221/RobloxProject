@@ -34,6 +34,7 @@ local DamageCalc = require(ReplicatedStorage:WaitForChild("Core"):WaitForChild("
 local VfxController = require(ReplicatedStorage:WaitForChild("VfxController"))
 local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
 local CombatAnimator = require(ReplicatedStorage:WaitForChild("CombatAnimator"))
+local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local T = UI.Theme
 
@@ -1359,8 +1360,8 @@ local function setBattleCamera(cf: CFrame?)
 	local camera = workspace.CurrentCamera
 	if cf then
 		camera.CameraType = Enum.CameraType.Scriptable
-		camera:SetAttribute("BattleBaseCFrame", cf)
-		camera:SetAttribute("BattleBaseFov", BATTLE_FOV)
+		BattleCameraDirector.SetContext("Battle")
+		BattleCameraDirector.SetBasePose(cf, BATTLE_FOV)
 		camera.CFrame = cf
 		savedFov = savedFov or camera.FieldOfView
 		camera.FieldOfView = BATTLE_FOV
@@ -1368,6 +1369,7 @@ local function setBattleCamera(cf: CFrame?)
 end
 
 local function restoreCamera()
+	BattleCameraDirector.SetContext(nil)
 	local camera = workspace.CurrentCamera
 	camera:SetAttribute("BattleBaseCFrame", nil)
 	camera:SetAttribute("BattleBaseFov", nil)

@@ -26,6 +26,7 @@ local Debris = game:GetService("Debris")
 local Moves = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("Moves"))
 local CombatAnimator = require(ReplicatedStorage:WaitForChild("CombatAnimator"))
 local SukunaVFX = require(ReplicatedStorage:WaitForChild("Sukuna"):WaitForChild("SukunaVFX"))
+local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
 local VFX = ReplicatedStorage:WaitForChild("Vfx")
 
 local VfxController = {}
@@ -210,6 +211,10 @@ local function shake(duration: number, magnitude: number)
 	if lowQuality() then
 		return
 	end
+	if BattleCameraDirector.IsRaidMode() and not BattleCameraDirector.IsOverrideActive() then
+		BattleCameraDirector.AddImpulse(math.clamp(magnitude * 0.85, 0.14, 0.95), nil)
+		return
+	end
 	local cam = workspace.CurrentCamera
 	if not cam or cam.CameraType ~= Enum.CameraType.Scriptable then
 		return
@@ -225,6 +230,10 @@ end
 -- Tremor harmonico amortecido (mola 2a ordem: impacto anime sem ruido seco)
 local function springShake(magnitude: number, duration: number?, freq: number?, damping: number?, rotDeg: number?)
 	if lowQuality() then
+		return
+	end
+	if BattleCameraDirector.IsRaidMode() and not BattleCameraDirector.IsOverrideActive() then
+		BattleCameraDirector.AddImpulse(math.clamp(magnitude * 0.90, 0.16, 1.05), nil)
 		return
 	end
 	local cam = workspace.CurrentCamera
@@ -247,6 +256,10 @@ end
 -- Pulso rapido de FOV no impacto (ex.: -5 graus em 0.06s e volta em 0.24s)
 local function fovPunch(deltaFov: number, inTime: number?, outTime: number?)
 	if lowQuality() then
+		return
+	end
+	if BattleCameraDirector.IsRaidMode() and not BattleCameraDirector.IsOverrideActive() then
+		BattleCameraDirector.AddImpulse(nil, deltaFov * 0.65)
 		return
 	end
 	local cam = workspace.CurrentCamera
@@ -527,8 +540,9 @@ local function playCutIn(move, attacker: Model, timing)
 		end)
 	end
 
-	-- Se o golpe possui direcao de camera cinematografica dedicada (ex.: Sukuna), cede 100% do controle de camera
-	if move.CustomCinematicCamera then
+	-- Se o golpe possui direcao de camera cinematografica dedicada (ex.: Sukuna) ou esta em Raid (onde a camera fica
+	-- atras dos aliados, salvo golpes especiais via BattleCameraDirector), exibe apenas a faixa sem sequestrar a camera.
+	if move.CustomCinematicCamera or BattleCameraDirector.IsRaidMode() then
 		state.customCamera = true
 		return
 	end
@@ -4171,6 +4185,9 @@ function VfxController.PlayMove(moveId: string, attacker: Model, target: Model?,
 	if move.CutIn then
 		playCutIn(move, attacker, effTiming)
 	end
+	if move.SpecialCamera then
+		BattleCameraDirector.PlaySpecialMove(moveId, attacker, target, targetModels, effTiming)
+	end
 	return runEffect(move.Vfx, attacker, target, effTiming, track, move.AnimSpeed ~= nil or usedProcedural or spd ~= 1, moveId, targetModels)
 end
 
@@ -4197,6 +4214,7 @@ end
 -- Limpa tudo no fim da batalha
 function VfxController.Cleanup()
 	SukunaVFX.Cleanup()
+	BattleCameraDirector.EndOverride()
 	CombatAnimator.Cleanup()
 	clearCutIn()
 	for m, ctx in procActive do

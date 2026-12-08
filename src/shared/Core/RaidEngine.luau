@@ -529,7 +529,7 @@ function RaidEngine:_ExecuteAllyMove(slot, moveIndex: number, events)
 				end
 			elseif eff.Kind == "Status" and eff.Status then
 				tryApplyStatus(boss, eff.Status, self.Rng, events, "Boss", nil)
-			elseif eff.Kind == "MalevolentShrine" then
+			elseif eff.Kind == "MalevolentShrine" or (eff.Kind == "DomainExpansion" and eff.Domain == "MalevolentShrine") then
 				-- Na Raid, Santuario Malevolente aplica dano imediato de 10% do HP do Boss (cap justo) + quebra 2 barras de escudo
 				local burst = math.max(1, math.floor(boss.MaxHp * 0.10 + 0.5))
 				if boss.Shield > 0 then

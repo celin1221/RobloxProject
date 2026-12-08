@@ -2006,3 +2006,26 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - `python scripts/sync_studio.py status`: **`127/127 scripts 100% in sync`**.
   - `python scripts/sync_studio.py test`: **`PASS` (`Test 1..29`, incluindo `RaidReadyEquipBestCam`)**.
   - Play Mode E2E ao vivo (`user_mouse_input` + `screen_capture` reais): `Equipe` com `0` overlaps e clique em `MELHORES` equipando exatamente o Top 6 BST no servidor; Lobby da Raid exibindo `PRONTOS: 0/1` e botão `PRONTO` iniciando a Raid instantaneamente; captura da câmera de foco do aliado centralizando o atacante (`FOV 46.2`, `Pitch -8.8°`); **`0` erros no Console**. Place salvo na **versão 433**.
+
+### Câmera da Raid por Trás dos Aliados + Enquadramento Aberto do Boss + `BattleCameraDirector` Reutilizável (08/12/2026 · Place v438)
+- **1. Diretor Central Reutilizável de Câmeras Especiais (`src/shared/BattleCameraDirector.luau` → `ReplicatedStorage/BattleCameraDirector`):**
+  - Arquitetura unificada de lease/override de câmera para batalhas `1x1`/`2x2` e Raids `4x1`, eliminando conflitos de `RenderStepped` entre câmera base, Cut-Ins e golpes especiais cinematográficos.
+  - Facilita a implementação de golpes especiais de futuros personagens Secretos por duas vias declarativas em `src/shared/Data/Moves.luau` (`SpecialCamera`):
+    - **Via Preset (zero código de câmera):** `SpecialCamera = { Mode = "Preset", Preset = "DomainExpansion" | "DramaticFrontReveal" | "SkyUltimate" | "ImpactOrbit", AllowInRaid = true }`.
+    - **Via Handler Customizado:** `BattleCameraDirector.Register(chave, fn)` ou módulo dedicado (ex.: `Sukuna/CinematicCamera`) usando `AllowsCinematicInCurrentMode` + `BeginOverride`/`EndOverride`.
+  - Em `Moves.luau`, `SantuarioMalevolente` (`Duration = 2.85`) e `Fuga` (`Duration = 8.80`) declarados com `SpecialCamera = { Mode = "Custom", AllowInRaid = true }`. Em `1x1`/`2x2` todos os 5 golpes do Sukuna permanecem intactos; na Raid, apenas golpes com `SpecialCamera.AllowInRaid` assumem a câmera (enquanto golpes básicos e `CutIn` comuns exibem a faixa do golpe e aplicam trauma/FOV cooperativos sem sequestrar a câmera).
+  - Ajustes de escala automática (`raidBossScaleOf`) em `Sukuna/CinematicCamera.luau` para que `SantuarioMalevolente` e `Fuga` também enquadrem perfeitamente o Boss Sukuna `2,05×` sem clipar no torso.
+- **2. Câmera da Raid Sempre por Trás dos Aliados + Deslize Suave + Sem Corte Brusco no Impacto (`src/client/Gui/RaidGui/RaidClient.client.luau`):**
+  - `setCameraAllyShot` refeito para ficar **sempre por trás dos personagens em ângulo aberto** (`pos = allyA.FloorPos - dir * 18.2 + rightOfDir * 10.8 + (0, 9.0, 0)`, `FOV = 58`, lado `+right` consistente entre todos os 4 slots), mantendo o atacante **centralizado** e o **Boss inteiro + toda a trajetória de avanço/projétil visíveis no mesmo quadro**, sem obstrução de treinadores ou aliados.
+  - Transição entre atacantes (`Slot 1 → 2 → 3 → 4`) e retorno pós-especial (`BattleCameraDirector.OnRelease`) suavizados com **mola criticamente amortecida (`dampVec3` / `dampNum`)** — zero tranco inicial, zero overshoot e `0°` de roll acumulado.
+  - Removido o corte abrupto para `setCameraBossShot()` em `ev.Kind == "Damage"` (`TargetKind == "Boss"`): o impacto ocorre direto no quadro com `camKick` + micro-FOV punch (`-1.2°` / `-2.6°` crítico).
+- **3. Enquadramento Dinâmico e Mais Aberto do Boss (`RaidClient.client.luau`):**
+  - `setCameraBossShot` reescrito com `FOV = 60` e distância calculada dinamicamente pela altura real (`GetBoundingBox`) de cada Boss (`dist = max(33.0, (bossH / 0.35) / (2 * tan(30°)))`), posicionado no flanco aberto externo (fora do arco dos aliados), enquadrando perfeitamente desde `Freeza 1,75×` e `Sukuna 2,05×` (`d = 33.0`) até `BarbaBranca 1,95×` com bisento (`d = 36.1`) dentro da faixa livre entre a barra do Boss e o HUD inferior.
+- **4. Pacing de Golpes Especiais & Correção do Domínio na Raid (`RaidService.luau`, `RaidEngine.luau`):**
+  - `RaidService.eventPaceDelay` passou a respeitar golpes com `SpecialCamera` em velocidade natural `1.0×` + `PostImpactHold` (evitando cortar `SantuarioMalevolente` ou `Fuga` em `2.65s`), enquanto `Damage` comum no Boss ficou mais fluido (`0.58s`).
+  - `RaidEngine` corrigido para reconhecer `Effect.Kind == "DomainExpansion"` com `Domain == "MalevolentShrine"` (além de `"MalevolentShrine"`), permitindo que o Sukuna aliado dispare o dano de `10%` + quebra de 2 barras de escudo na Raid.
+- **5. Validação (`Test 1..30` + 5 Capturas 3D em `RaidArena01`):**
+  - `python scripts/sync_studio.py status`: **`128/128 scripts 100% in sync`**.
+  - `python scripts/sync_studio.py test`: **`PASS` (`Test 1..30`, incluindo `RaidBehindCam&SpecialDirector`)**.
+  - `python scripts/update_characters_sheet.py`: planilhas sincronizadas (`39` ativos + `2` protótipos, `102` ataques).
+  - Capturas 3D reais (`screen_capture`) validadas em `RaidArena01` (`Ally1`, `Ally2`, `Ally4`, `BossSukuna 2,05×` e `BossBarbaBranca 1,95×`). Place salvo na **versão 438**.

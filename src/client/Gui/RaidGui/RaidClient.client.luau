@@ -33,6 +33,7 @@ local TypeChart = require(Data:WaitForChild("TypeChart"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local VfxController = require(ReplicatedStorage:WaitForChild("VfxController"))
+local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
 local T = UI.Theme
 
 local profile = nil
@@ -72,51 +73,159 @@ local function tierColor(stars: number): Color3
 end
 
 local camLoopConn: RBXScriptConnection? = nil
+local camReleaseUnsub: (() -> ())? = nil
 local camGoalPos: Vector3? = nil
 local camGoalLook: Vector3? = nil
-local camGoalFov = 54
+local camGoalFov = 56
 local camCurPos: Vector3? = nil
 local camCurLook: Vector3? = nil
-local camCurFov = 54
-local camKick = 0
-local camSwayT = 0
+local camCurFov = 56
+local camVelPos = Vector3.zero
+local camVelLook = Vector3.zero
+local camVelFov = 0.0
+local camSmoothTime = 0.30
+local camKick = 0.0
+local camFovKick = 0.0
+local camSwayT = 0.0
 local camFocusMode = "Overview"
+
+-- Mola criticamente amortecida: deslize cinematografico suave ao trocar de atacante (zero tranco inicial e zero overshoot)
+local function dampVec3(cur: Vector3, vel: Vector3, target: Vector3, smoothTime: number, dt: number): (Vector3, Vector3)
+	local omega = 2.0 / math.max(0.06, smoothTime)
+	local x = omega * dt
+	local exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+	local change = cur - target
+	local temp = (vel + change * omega) * dt
+	local newVel = (vel - temp * omega) * exp
+	local newPos = target + (change + temp) * exp
+	return newPos, newVel
+end
+
+local function dampNum(cur: number, vel: number, target: number, smoothTime: number, dt: number): (number, number)
+	local omega = 2.0 / math.max(0.06, smoothTime)
+	local x = omega * dt
+	local exp = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x)
+	local change = cur - target
+	local temp = (vel + change * omega) * dt
+	local newVel = (vel - temp * omega) * exp
+	local newVal = target + (change + temp) * exp
+	return newVal, newVel
+end
 
 local function stopRaidCameraLoop()
 	if camLoopConn then
 		camLoopConn:Disconnect()
 		camLoopConn = nil
 	end
+	if camReleaseUnsub then
+		camReleaseUnsub()
+		camReleaseUnsub = nil
+	end
 	camGoalPos = nil
 	camGoalLook = nil
 	camCurPos = nil
 	camCurLook = nil
-	camKick = 0
+	camVelPos = Vector3.zero
+	camVelLook = Vector3.zero
+	camVelFov = 0.0
+	camKick = 0.0
+	camFovKick = 0.0
 	camFocusMode = "Overview"
 end
 
-local function modelCenter(m: Model?): Vector3?
+type ModelAnchor = {
+	Center: Vector3,
+	Size: Vector3,
+	BottomY: number,
+	FloorPos: Vector3,
+}
+
+local function measureModelAnchor(m: Model?): ModelAnchor?
 	if not m or not m.Parent then
 		return nil
 	end
-	local hrp = m:FindFirstChild("HumanoidRootPart")
-	if hrp and hrp:IsA("BasePart") then
-		return hrp.Position
-	end
-	local ok, cf = pcall(function()
+	local ok, cf, size = pcall(function()
 		return m:GetBoundingBox()
 	end)
-	return if ok and cf then cf.Position else nil
+	if ok and cf and size and size.Y > 0.5 then
+		local botY = cf.Position.Y - size.Y * 0.5
+		return {
+			Center = cf.Position,
+			Size = size,
+			BottomY = botY,
+			FloorPos = Vector3.new(cf.Position.X, botY, cf.Position.Z),
+		}
+	end
+	local hrp = m:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:IsA("BasePart") then
+		local botY = hrp.Position.Y - 3.0
+		return {
+			Center = hrp.Position,
+			Size = Vector3.new(4.5, 6.0, 4.5),
+			BottomY = botY,
+			FloorPos = Vector3.new(hrp.Position.X, botY, hrp.Position.Z),
+		}
+	end
+	return nil
 end
 
-local function setCameraTarget(pos: Vector3, look: Vector3, fov: number?, snap: boolean?)
+local function getBossAnchor(): ModelAnchor?
+	if not activeRaid then
+		return nil
+	end
+	if activeRaid.BossAnchor then
+		return activeRaid.BossAnchor
+	end
+	local a = measureModelAnchor(activeRaid.BossModel)
+	if a then
+		activeRaid.BossAnchor = a
+	end
+	return a
+end
+
+local function getAllyAnchor(slotIdx: number?): ModelAnchor?
+	if not activeRaid or not slotIdx then
+		return nil
+	end
+	activeRaid.AllyAnchors = activeRaid.AllyAnchors or {}
+	if activeRaid.AllyAnchors[slotIdx] then
+		return activeRaid.AllyAnchors[slotIdx]
+	end
+	local allyModel = activeRaid.AllyModels and activeRaid.AllyModels["Slot" .. tostring(slotIdx)]
+	local a = measureModelAnchor(allyModel)
+	if a then
+		activeRaid.AllyAnchors[slotIdx] = a
+	end
+	return a
+end
+
+local function cacheRaidAnchors()
+	if not activeRaid then
+		return
+	end
+	activeRaid.BossAnchor = measureModelAnchor(activeRaid.BossModel)
+	activeRaid.AllyAnchors = {}
+	for i = 1, 4 do
+		local m = activeRaid.AllyModels and activeRaid.AllyModels["Slot" .. tostring(i)]
+		local a = measureModelAnchor(m)
+		if a then
+			activeRaid.AllyAnchors[i] = a
+		end
+	end
+end
+
+local function setCameraTarget(pos: Vector3, look: Vector3, fov: number?, snap: boolean?, smoothTime: number?)
 	camGoalPos = pos
 	camGoalLook = look
-	camGoalFov = fov or 54
+	camGoalFov = fov or 56
+	camSmoothTime = smoothTime or 0.30
 	if snap or not camCurPos or not camCurLook then
 		camCurPos = pos
 		camCurLook = look
 		camCurFov = camGoalFov
+		camVelPos = Vector3.zero
+		camVelLook = Vector3.zero
+		camVelFov = 0.0
 	end
 end
 
@@ -125,98 +234,183 @@ local function setCameraOverview(snap: boolean?)
 		return
 	end
 	camFocusMode = "Overview"
-	setCameraTarget(activeRaid.BaseCamPos, activeRaid.BaseCamLook, 54, snap)
+	setCameraTarget(activeRaid.BaseCamPos, activeRaid.BaseCamLook, 56, snap, 0.34)
 end
 
+-- Camera da Raid por tras dos personagens (angulada e levemente afastada):
+--  * Mantem o atacante centralizado no plano medio e o Boss inteiro visivel a frente (zero perda de contato no impacto!)
+--  * Comporta ataques com avanco/dash no inimigo sem sair de quadro
+--  * Usa lado consistente (+right, mesmo lado do Overview) para deslize lateral fluido entre Aliados 1->2->3->4
 local function setCameraAllyShot(slotIdx: number?)
 	if not activeRaid then
 		return
 	end
-	local bossPos = modelCenter(activeRaid.BossModel)
-	local allyModel = slotIdx and activeRaid.AllyModels and activeRaid.AllyModels["Slot" .. tostring(slotIdx)]
-	local allyPos = modelCenter(allyModel)
-	if not bossPos or not allyPos then
+	local bossA = getBossAnchor()
+	local allyA = getAllyAnchor(slotIdx)
+	if not bossA or not allyA then
 		setCameraOverview(false)
 		return
 	end
-	local flat = Vector3.new(bossPos.X - allyPos.X, 0, bossPos.Z - allyPos.Z)
+	local flat = Vector3.new(bossA.FloorPos.X - allyA.FloorPos.X, 0, bossA.FloorPos.Z - allyA.FloorPos.Z)
 	if flat.Magnitude < 0.5 then
 		setCameraOverview(false)
 		return
 	end
-	-- Enquadramento cinematografico frontal-lateral 3/4 com distancia confortavel e foco central no atacante
-	-- Slots 1-2 ficam no lado -Z e Slots 3-4 no lado +Z: camera fica no lado externo livre, sem obstaculos!
-	-- Olhar ligeiramente abaixo do tronco coloca o personagem centralizado na faixa livre entre a barra do Boss e os golpes.
+
 	camFocusMode = "Ally"
 	local dir = flat.Unit
-	local rightOfDir = Vector3.new(-dir.Z, 0, dir.X)
-	local outerSign = if (slotIdx or 1) <= 2 then -1 else 1
-	local pos = allyPos + dir * 9.5 + (rightOfDir * outerSign) * 10.5 + Vector3.new(0, 1.35, 0)
-	local look = allyPos + Vector3.new(0, -0.55, 0)
-	setCameraTarget(pos, look, 46, false)
+	local rightOfDir = Vector3.new(-dir.Z, 0, dir.X) -- lado +Z consistente (livre de obstrucoes dos treinadores)
+	local bossH = math.clamp(bossA.Size.Y, 8.5, 18.0)
+
+	local pos = allyA.FloorPos - dir * 18.2 + rightOfDir * 10.8 + Vector3.new(0, 9.0, 0)
+	local lookXZ = allyA.FloorPos:Lerp(bossA.FloorPos, 0.06)
+	local lookY = allyA.BottomY + 4.1 + math.max(0, bossH - 12.0) * 0.14
+	local look = Vector3.new(lookXZ.X, lookY, lookXZ.Z)
+
+	-- Deslize suave por mola amortecida ao trocar entre atacantes
+	setCameraTarget(pos, look, 58, false, 0.28)
 end
 
+-- Camera aberta e mais afastada do Boss (enquadra automaticamente do Freeza 1.75x ao Barba Branca 1.95x e Sukuna 2.05x!)
 local function setCameraBossShot()
 	if not activeRaid then
 		return
 	end
-	local bossPos = modelCenter(activeRaid.BossModel)
-	if not bossPos or not activeRaid.BaseCamPos then
+	local bossA = getBossAnchor()
+	if not bossA or not activeRaid.BaseCamPos then
 		setCameraOverview(false)
 		return
 	end
+
 	camFocusMode = "Boss"
-	local toBase = Vector3.new(activeRaid.BaseCamPos.X - bossPos.X, 0, activeRaid.BaseCamPos.Z - bossPos.Z)
-	local dir = if toBase.Magnitude > 0.5 then toBase.Unit else Vector3.new(0, 0, 1)
-	local right = Vector3.new(-dir.Z, 0, dir.X)
-	local pos = bossPos + dir * 18.5 + right * 4.5 + Vector3.new(0, 4.0, 0)
-	local look = bossPos + Vector3.new(0, 4.2, 0)
-	setCameraTarget(pos, look, 50, false)
+	local fov = 60
+	local tanHalf = math.tan(math.rad(fov * 0.5))
+	local bossH = math.clamp(bossA.Size.Y, 8.5, 18.0)
+	-- Calcula distancia dinamica para o Boss inteiro caber com folga na faixa livre entre a barra superior e o HUD inferior
+	local dist = math.max(33.0, (bossH / 0.35) / (2.0 * tanHalf))
+
+	local toBase = Vector3.new(activeRaid.BaseCamPos.X - bossA.FloorPos.X, 0, activeRaid.BaseCamPos.Z - bossA.FloorPos.Z)
+	local baseDir = if toBase.Magnitude > 0.5 then toBase.Unit else Vector3.new(-0.92, 0, 0.38)
+	local rightOfBase = Vector3.new(-baseDir.Z, 0, baseDir.X)
+	-- Flanco aberto do mesmo lado +Z do Overview, fora do arco dos aliados (zero clipping com Aliado 4)
+	local flankDir = (baseDir * 0.88 - rightOfBase * 0.24).Unit
+
+	local camY = bossA.BottomY + bossH * 0.54 + 3.4
+	local pos = bossA.FloorPos + flankDir * dist + Vector3.new(0, camY - bossA.BottomY, 0)
+
+	local centerY = bossA.BottomY + bossH * 0.50
+	local lookY = centerY - 0.045 * (2.0 * dist * tanHalf)
+	local lookXZ = bossA.FloorPos + baseDir * 2.8
+	local look = Vector3.new(lookXZ.X, lookY, lookXZ.Z)
+
+	setCameraTarget(pos, look, fov, false, 0.34)
 end
 
 local function startRaidCameraLoop(baseCF: CFrame)
 	stopRaidCameraLoop()
+	cacheRaidAnchors()
+	BattleCameraDirector.SetContext("Raid")
+
 	local basePos = baseCF.Position
-	local bossPos = activeRaid and modelCenter(activeRaid.BossModel)
-	local baseLook = if bossPos then (bossPos + Vector3.new(0, 2.6, 0)) else (basePos + baseCF.LookVector * 30)
+	local bossA = getBossAnchor()
+	local baseLook: Vector3
+	if bossA then
+		-- Olha ligeiramente abaixo do centro do Boss e puxado para os aliados, enquadrando toda a arena 4x1
+		local allySum = Vector3.zero
+		local allyCnt = 0
+		for i = 1, 4 do
+			local aa = getAllyAnchor(i)
+			if aa then
+				allySum += aa.FloorPos
+				allyCnt += 1
+			end
+		end
+		local midXZ = if allyCnt > 0 then bossA.FloorPos:Lerp(allySum / allyCnt, 0.16) else bossA.FloorPos
+		baseLook = Vector3.new(midXZ.X, bossA.BottomY + math.clamp(bossA.Size.Y * 0.38, 3.4, 6.2), midXZ.Z)
+	else
+		baseLook = basePos + baseCF.LookVector * 30
+	end
 	if activeRaid then
 		activeRaid.BaseCamPos = basePos
 		activeRaid.BaseCamLook = baseLook
 	end
-	setCameraTarget(basePos, baseLook, 54, true)
+	setCameraTarget(basePos, baseLook, 56, true, 0.34)
 	camSwayT = 0
+
+	-- Ao encerrar um golpe especial cinematografico (ex.: Expansao de Dominio / Fuga / futuros Secretos),
+	-- retoma a posicao atual da camera para deslizar suavemente de volta ao enquadramento da Raid sem corte seco!
+	camReleaseUnsub = BattleCameraDirector.OnRelease(function(lastCF: CFrame, lastFov: number)
+		if not activeRaid then
+			return
+		end
+		camCurPos = lastCF.Position
+		camCurLook = lastCF.Position + lastCF.LookVector * 30
+		camCurFov = lastFov
+		camVelPos = Vector3.zero
+		camVelLook = Vector3.zero
+		camVelFov = 0.0
+	end)
+
 	camLoopConn = RunService.RenderStepped:Connect(function(dt: number)
 		local cam = workspace.CurrentCamera
 		if not cam or not activeRaid or not camGoalPos or not camGoalLook then
 			return
 		end
-		camSwayT += dt
-		local glideSpeed = if camFocusMode == "Ally" then 7.4 else 6.5
-		local alpha = 1 - math.exp(-math.clamp(dt, 0, 0.1) * glideSpeed)
-		camCurPos = (camCurPos or camGoalPos):Lerp(camGoalPos, alpha)
-		camCurLook = (camCurLook or camGoalLook):Lerp(camGoalLook, alpha)
-		camCurFov += (camGoalFov - camCurFov) * alpha
+		local stepDt = math.clamp(dt, 0.001, 0.08)
+		camSwayT += stepDt
 
-		-- Respiracao horizontal leve (0 graus de roll acumulado!) + kick de impacto decaindo a zero
-		local swayMult = if camFocusMode == "Ally" then 0.38 else 1.0
-		local swayX = math.sin(camSwayT * 0.55) * 0.45 * swayMult
-		local swayY = math.cos(camSwayT * 0.40) * 0.18 * swayMult
+		local impKick, impFov = BattleCameraDirector.ConsumeImpulses()
+		if impKick > 0 then
+			camKick = math.max(camKick, impKick)
+		end
+		if math.abs(impFov) > 0.01 then
+			camFovKick = impFov
+		end
+
+		local nextPos, nextVelPos = dampVec3(camCurPos or camGoalPos, camVelPos, camGoalPos, camSmoothTime, stepDt)
+		local nextLook, nextVelLook = dampVec3(camCurLook or camGoalLook, camVelLook, camGoalLook, camSmoothTime, stepDt)
+		local nextFov, nextVelFov = dampNum(camCurFov, camVelFov, camGoalFov, camSmoothTime, stepDt)
+		camCurPos, camVelPos = nextPos, nextVelPos
+		camCurLook, camVelLook = nextLook, nextVelLook
+		camCurFov, camVelFov = nextFov, nextVelFov
+
+		-- Respiracao horizontal sutil (0 graus de roll acumulado!) + kick de impacto + micro-FOV punch
+		local swayMult = if camFocusMode == "Ally" then 0.32 elseif camFocusMode == "Boss" then 0.45 else 0.75
+		local swayX = math.sin(camSwayT * 0.52) * 0.38 * swayMult
+		local swayY = math.cos(camSwayT * 0.38) * 0.14 * swayMult
 		local kickVec = Vector3.zero
 		if camKick > 0.01 then
 			kickVec = Vector3.new(
-				(math.noise(camSwayT * 45, 1.3, 0)) * camKick,
-				(math.noise(camSwayT * 45, 7.1, 0)) * camKick * 0.75,
+				(math.noise(camSwayT * 42, 1.3, 0)) * camKick,
+				(math.noise(camSwayT * 42, 7.1, 0)) * camKick * 0.72,
 				0
 			)
-			camKick = math.max(0, camKick - dt * 2.8)
+			camKick = math.max(0, camKick - stepDt * 3.0)
+		end
+		if math.abs(camFovKick) > 0.02 then
+			camFovKick *= math.exp(-stepDt * 11.0)
+		else
+			camFovKick = 0.0
 		end
 
 		local finalPos = (camCurPos :: Vector3) + Vector3.new(swayX, swayY, 0) + kickVec
-		local finalLook = (camCurLook :: Vector3) + kickVec * 0.35
-		cam.CameraType = Enum.CameraType.Scriptable
-		cam.FieldOfView = camCurFov
+		local finalLook = (camCurLook :: Vector3) + kickVec * 0.32
 		-- Up-vector sempre Vector3.yAxis: garante 0.0 graus de inclinacao/queda da tela ao longo dos turnos!
-		cam.CFrame = CFrame.lookAt(finalPos, finalLook, Vector3.yAxis)
+		local finalCF = CFrame.lookAt(finalPos, finalLook, Vector3.yAxis)
+		local finalFov = math.clamp(camCurFov + camFovKick, 34, 76)
+
+		-- Publica sempre a pose base para que golpes especiais cinematograficos saibam retornar suavemente
+		BattleCameraDirector.SetBasePose(finalCF, finalFov)
+
+		-- Se um golpe especial cinematografico (ex.: Expansao de Dominio / Fuga / futuros Secretos) estiver ativo,
+		-- cede 100% do controle da CurrentCamera ate o termino do golpe!
+		if BattleCameraDirector.IsOverrideActive() then
+			return
+		end
+
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.FieldOfView = finalFov
+		cam.CFrame = finalCF
 	end)
 end
 
@@ -229,6 +423,7 @@ local function setBattleCamera(cf: CFrame?)
 		startRaidCameraLoop(cf)
 	else
 		stopRaidCameraLoop()
+		BattleCameraDirector.SetContext(nil)
 		cam.CameraType = Enum.CameraType.Custom
 		cam.FieldOfView = 70
 	end
@@ -1873,14 +2068,16 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		if ev.Kind == "Move" then
 			logText.Text = string.format("%s usou %s!", ev.ActorName or "?", ev.MoveName or ev.MoveId)
 			local myRaidId = activeRaid.RaidId
+			local isSpecialCam = BattleCameraDirector.IsRaidSpecialMove(ev.MoveId)
 			if ev.ActorKind == "Ally" then
 				setCameraAllyShot(ev.Slot)
 			elseif ev.ActorKind == "Boss" then
 				setCameraBossShot()
 			end
-			-- Aguarda breve instante para a camera travar o foco no atacante e toca animacao + VFX em ritmo cinematico (0.78x)
+			-- Aguarda breve instante para o deslize suave enquadrar o atacante e toca animacao + VFX
+			-- Golpes especiais com camera dedicada (ex.: Expansao de Dominio / Fuga / futuros Secretos) rodam em 1.0x
 			task.spawn(function()
-				local focusBeat = if ev.ActorKind == "Ally" then 0.28 else 0.16
+				local focusBeat = if isSpecialCam then 0.10 elseif ev.ActorKind == "Ally" then 0.24 else 0.18
 				task.wait(focusBeat)
 				if not activeRaid or activeRaid.RaidId ~= myRaidId then
 					return
@@ -1890,7 +2087,8 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 						local aModel = activeRaid.AllyModels["Slot" .. tostring(ev.Slot)]
 						local target = if ev.TargetKind == "Ally" then aModel else activeRaid.BossModel
 						if aModel and target then
-							VfxController.PlayMove(ev.MoveId, aModel, target, { target }, 0.78)
+							local spd = if isSpecialCam then 1.0 else 0.78
+							VfxController.PlayMove(ev.MoveId, aModel, target, { target }, spd)
 						end
 					elseif ev.ActorKind == "Boss" then
 						local bModel = activeRaid.BossModel
@@ -1906,7 +2104,8 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 								tList = allLivingAllyModels()
 							end
 							if #tList > 0 then
-								VfxController.PlayMove(ev.MoveId, bModel, tList[1], tList, 0.85)
+								local spd = if isSpecialCam then 1.0 else 0.85
+								VfxController.PlayMove(ev.MoveId, bModel, tList[1], tList, spd)
 							end
 						end
 					end
@@ -1914,8 +2113,9 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			end)
 		elseif ev.Kind == "Damage" then
 			camKick = math.max(camKick, if ev.Crit then 0.72 else 0.36)
+			camFovKick = if ev.Crit then -2.6 else -1.2
 			if ev.TargetKind == "Boss" then
-				setCameraBossShot()
+				-- Mantem a camera por tras do atacante (sem corte brusco para o Boss!): o impacto ja acontece em quadro!
 				activeRaid.State.Boss.Hp = ev.Hp
 				if ev.AttackerSlot and activeRaid.State.Slots[ev.AttackerSlot] then
 					activeRaid.State.Slots[ev.AttackerSlot].TotalDamage = (activeRaid.State.Slots[ev.AttackerSlot].TotalDamage or 0) + (ev.Amount or 0)
@@ -1986,6 +2186,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			refreshBattleHud()
 		end
 	elseif kind == "BattleVictory" then
+		pcall(VfxController.CloseDomain)
 		setCameraOverview(false)
 		battleRoot.Visible = false
 		lastVictoryPayload = payload
@@ -2019,6 +2220,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		task.defer(layoutCapturePanel)
 		UI.play("reward")
 	elseif kind == "BattleDefeat" then
+		pcall(VfxController.CloseDomain)
 		setCameraOverview(false)
 		battleRoot.Visible = false
 		lastVictoryPayload = nil

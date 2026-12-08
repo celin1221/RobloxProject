@@ -12,20 +12,36 @@
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(script.Parent:WaitForChild("Config"))
 local Janitor = require(script.Parent:WaitForChild("Janitor"))
+local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
 
 local CinematicCamera = {}
 
 local activeJanitor: Janitor.JanitorInstance? = nil
+local activeLeaseToken: number? = nil
 local trauma = 0.0
 local traumaDecay = 1.9
 local shakeFrequency = 26.0
 local fovPunchOffset = 0.0
 local fovPunchVel = 0.0
 local noiseSeed = math.random() * 100.0
+
+local function raidBossScaleOf(model: Model?): number
+	if not model or model:GetAttribute("IsRaidBoss") ~= true then
+		return 1.0
+	end
+	local ok, _cf, size = pcall(function()
+		return model:GetBoundingBox()
+	end)
+	if ok and size then
+		return math.clamp(size.Y / 5.75, 1.0, 2.35)
+	end
+	return 1.85
+end
 
 local function rootOf(model: Model?): BasePart?
 	if not model then
@@ -119,6 +135,10 @@ function CinematicCamera.AddTrauma(amount: number, decayRate: number?, freq: num
 	if lowQuality() then
 		return
 	end
+	if BattleCameraDirector.IsRaidMode() and not activeJanitor then
+		BattleCameraDirector.AddImpulse(amount * 0.85, nil)
+		return
+	end
 	trauma = math.clamp(trauma + amount, 0, 1.35)
 	if decayRate then
 		traumaDecay = decayRate
@@ -130,6 +150,10 @@ end
 
 function CinematicCamera.SetTrauma(value: number, decayRate: number?, freq: number?)
 	if lowQuality() then
+		return
+	end
+	if BattleCameraDirector.IsRaidMode() and not activeJanitor then
+		BattleCameraDirector.AddImpulse(value * 0.75, nil)
 		return
 	end
 	trauma = math.clamp(value, 0, 1.35)
@@ -145,14 +169,22 @@ function CinematicCamera.FovPunch(deltaFov: number)
 	if lowQuality() then
 		return
 	end
+	if BattleCameraDirector.IsRaidMode() and not activeJanitor then
+		BattleCameraDirector.AddImpulse(nil, deltaFov * 0.65)
+		return
+	end
 	fovPunchOffset += deltaFov
 end
 
 local function startSequence(
+	moveId: string,
 	originPos: Vector3,
 	duration: number,
 	evaluator: (elapsed: number, baseCF: CFrame, baseFov: number) -> (CFrame, number, number?)
 )
+	if not BattleCameraDirector.AllowsCinematicInCurrentMode(moveId) then
+		return
+	end
 	if activeJanitor then
 		activeJanitor:Cleanup()
 		activeJanitor = nil
@@ -164,6 +196,8 @@ local function startSequence(
 
 	local jan = Janitor.new()
 	activeJanitor = jan
+	local leaseToken = BattleCameraDirector.BeginOverride("Sukuna:" .. moveId, duration + 0.30)
+	activeLeaseToken = leaseToken
 	fovPunchOffset = 0
 	fovPunchVel = 0
 
@@ -172,7 +206,13 @@ local function startSequence(
 		shakeFrequency = 26.0
 		fovPunchOffset = 0
 		fovPunchVel = 0
-		restoreBattleBase()
+		if activeLeaseToken == leaseToken then
+			activeLeaseToken = nil
+		end
+		BattleCameraDirector.EndOverride(leaseToken)
+		if not BattleCameraDirector.IsRaidMode() then
+			restoreBattleBase()
+		end
 	end)
 
 	local elapsed = 0.0
@@ -245,7 +285,7 @@ function CinematicCamera.PlayDesmantelar(attacker: Model, target: Model, timing:
 	local impT = (timing and timing.Impact) or 0.92
 	local lenT = (timing and timing.Length) or 1.44
 
-	startSequence(aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
+	startSequence("Desmantelar", aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
 		local aCF = aRoot.CFrame
 		local headPos = headPosOf(attacker)
 		local tgtPos = tRoot.Position + Vector3.new(0, 0.8, 0)
@@ -292,7 +332,7 @@ function CinematicCamera.PlayClivar(attacker: Model, target: Model, timing: { [s
 	local lenT = (timing and timing.Length) or 1.62
 	local tgtOrigin = tRoot.Position
 
-	startSequence(aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
+	startSequence("Clivar", aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
 		local tgtCenter = (if tRoot.Parent then tRoot.Position else tgtOrigin) + Vector3.new(0, 0.75, 0)
 		local dir = tgtCenter - aRoot.Position
 		local flatDir = Vector3.new(dir.X, 0, dir.Z)
@@ -336,7 +376,7 @@ function CinematicCamera.PlayFortificacao(attacker: Model, timing: { [string]: n
 	local relT = (timing and timing.Release) or 0.56
 	local lenT = (timing and timing.Length) or 1.28
 
-	startSequence(aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
+	startSequence("Fortificacao", aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
 		local center = aRoot.Position + Vector3.new(0, 1.05, 0)
 		local baseYaw = math.atan2(-aRoot.CFrame.LookVector.X, -aRoot.CFrame.LookVector.Z)
 		local progress = math.clamp(t / lenT, 0, 1)
@@ -374,23 +414,24 @@ function CinematicCamera.PlaySantuario(attacker: Model, target: Model?, timing: 
 	local impT = (timing and timing.Impact) or 1.86
 	local lenT = (timing and timing.Length) or 2.85
 	local tRoot = rootOf(target)
+	local s = raidBossScaleOf(attacker)
 
-	startSequence(aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
+	startSequence("SantuarioMalevolente", aRoot.Position, lenT, function(t: number, baseCF: CFrame, baseFov: number)
 		local aCF = aRoot.CFrame
 		local headPos = headPosOf(attacker)
-		local handsPos = aCF:PointToWorldSpace(Vector3.new(0, 0.55, -1.05))
-		local shrineFocus = aCF:PointToWorldSpace(Vector3.new(0, 6.2, 7.5))
+		local handsPos = aCF:PointToWorldSpace(Vector3.new(0, 0.55 * s, -1.05 * s))
+		local shrineFocus = aCF:PointToWorldSpace(Vector3.new(0, 6.2 * s, 7.5 * s))
 
 		-- Close 1: Olhos frios do Rei das Maldicoes (FOV 48)
-		local eyeCamCF = CFrame.lookAt(aCF:PointToWorldSpace(Vector3.new(0.65, 1.62, -2.55)), headPos + Vector3.new(0, 0.08, 0))
+		local eyeCamCF = CFrame.lookAt(aCF:PointToWorldSpace(Vector3.new(0.65 * s, 1.62 * s, -2.55 * s)), headPos + Vector3.new(0, 0.08 * s, 0))
 		-- Close 2: Selo Enmaten nas maos (FOV 48)
-		local sealCamCF = CFrame.lookAt(aCF:PointToWorldSpace(Vector3.new(-1.15, 0.72, -2.35)), handsPos)
+		local sealCamCF = CFrame.lookAt(aCF:PointToWorldSpace(Vector3.new(-1.15 * s, 0.72 * s, -2.35 * s)), handsPos)
 
 		-- Crane Shot epico subindo e recuando para enquadrar Sukuna + Santuario monumental atras + inimigo
-		local arenaMid = if tRoot then (aCF.Position * 0.55 + tRoot.Position * 0.45) else aCF:PointToWorldSpace(Vector3.new(0, 0, -6))
-		local craneStartCF = CFrame.lookAt(aCF:PointToWorldSpace(Vector3.new(4.2, 2.2, -9.5)), aCF.Position + Vector3.new(0, 3.2, 0))
+		local arenaMid = if tRoot then (aCF.Position * 0.55 + tRoot.Position * 0.45) else aCF:PointToWorldSpace(Vector3.new(0, 0, -6 * s))
+		local craneStartCF = CFrame.lookAt(aCF:PointToWorldSpace(Vector3.new(4.2 * s, 2.2 * s, -9.5 * s)), aCF.Position + Vector3.new(0, 3.2 * s, 0))
 		local craneHighCF = CFrame.lookAt(
-			aCF:PointToWorldSpace(Vector3.new(11.5, 9.2, -19.5)),
+			aCF:PointToWorldSpace(Vector3.new(11.5 * s, 9.2 * s, -19.5 * s)),
 			(arenaMid * 0.5 + shrineFocus * 0.5)
 		)
 
@@ -424,7 +465,7 @@ function CinematicCamera.PlayDomainSlashTick(target: Model?)
 	end
 	CinematicCamera.AddTrauma(0.58, 2.4)
 	CinematicCamera.FovPunch(-4.5)
-	startSequence(tRoot.Position, 0.55, function(t: number, baseCF: CFrame, baseFov: number)
+	startSequence("SantuarioMalevolente", tRoot.Position, 0.55, function(t: number, baseCF: CFrame, baseFov: number)
 		local focus = tRoot.Position + Vector3.new(0, 0.9, 0)
 		local punchCF = baseCF:Lerp(CFrame.lookAt(baseCF.Position + (focus - baseCF.Position) * 0.14, focus), math.sin(math.clamp(t / 0.55, 0, 1) * math.pi))
 		local dutch = math.sin(math.clamp(t / 0.55, 0, 1) * math.pi) * -3.2
@@ -452,11 +493,12 @@ function CinematicCamera.PlayFuga(attacker: Model, target: Model, timing: { [str
 	local endPos = tRoot.Position
 	local didLaunchKick = false
 	local didPillarBoom = false
+	local s = raidBossScaleOf(attacker)
 
-	startSequence(startPos, lenT, function(t: number, baseCF: CFrame, baseFov: number)
+	startSequence("Fuga", startPos, lenT, function(t: number, baseCF: CFrame, baseFov: number)
 		local curOrigin = if aRoot.Parent then aRoot.Position else startPos
 		local curTarget = if tRoot.Parent then tRoot.Position else endPos
-		local chestPos = curOrigin + Vector3.new(0, 0.85, 0)
+		local chestPos = curOrigin + Vector3.new(0, 0.85 * s, 0)
 		local tgtChest = curTarget + Vector3.new(0, 0.95, 0)
 		local flatVec = Vector3.new(curTarget.X - curOrigin.X, 0, curTarget.Z - curOrigin.Z)
 		local aimDir = if flatVec.Magnitude > 0.05 then flatVec.Unit else aRoot.CFrame.LookVector
@@ -467,9 +509,9 @@ function CinematicCamera.PlayFuga(attacker: Model, target: Model, timing: { [str
 			-- FASE 1 (0.00s..1.45s): Corte seco Close-Up extremo peito/maos (FOV = 44), Dutch Angle 6°, Dolly Out lento
 			local a = math.clamp(t / TL.Phase2BowStart, 0, 1)
 			local smooth = a * a * (3 - 2 * a)
-			local dollyDist = 2.35 + smooth * 1.45
-			local camPos = chestPos + aimDir * dollyDist + right * (0.42 + smooth * 0.35) + Vector3.new(0, 0.18 + smooth * 0.16, 0)
-			local lookFocus = chestPos + Vector3.new(0, 0.12 + smooth * 0.22, 0)
+			local dollyDist = (2.35 + smooth * 1.45) * s
+			local camPos = chestPos + aimDir * dollyDist + right * ((0.42 + smooth * 0.35) * s) + Vector3.new(0, (0.18 + smooth * 0.16) * s, 0)
+			local lookFocus = chestPos + Vector3.new(0, (0.12 + smooth * 0.22) * s, 0)
 			return CFrame.lookAt(camPos, lookFocus), 44.0, 6.0 - smooth * 1.2
 
 		elseif t < TL.Phase3ApexStart then
@@ -480,16 +522,16 @@ function CinematicCamera.PlayFuga(attacker: Model, target: Model, timing: { [str
 
 			-- Angulo orbital: sai da frente-direita (theta = 0.22*pi) e desliza suavemente para tras do ombro direito (theta = 0.88*pi)
 			local theta = (0.20 + ease * 0.68) * math.pi
-			local rad = 3.65 - ease * 0.35
+			local rad = (3.65 - ease * 0.35) * s
 			local orbPos = curOrigin
 				+ aimDir * (math.cos(theta) * rad)
-				+ right * (math.sin(theta) * 2.35 + ease * 0.85)
-				+ Vector3.new(0, 1.42 + ease * 0.20, 0)
+				+ right * ((math.sin(theta) * 2.35 + ease * 0.85) * s)
+				+ Vector3.new(0, (1.42 + ease * 0.20) * s, 0)
 
 			-- Plano exato Over-The-Shoulder direito alinhado ao longo da flecha ardente mirando no alvo
-			local otsPos = curOrigin - aimDir * 3.15 + right * 1.28 + Vector3.new(0, 1.54, 0)
-			local arrowShaftLook = (curOrigin + aimDir * 3.8 + Vector3.new(0, 1.18, 0)):Lerp(tgtChest, 0.78)
-			local faceFocus = headPosOf(attacker) + aimDir * 0.55
+			local otsPos = curOrigin - aimDir * (3.15 * s) + right * (1.28 * s) + Vector3.new(0, 1.54 * s, 0)
+			local arrowShaftLook = (curOrigin + aimDir * (3.8 * s) + Vector3.new(0, 1.18 * s, 0)):Lerp(tgtChest, 0.78)
+			local faceFocus = headPosOf(attacker) + aimDir * (0.55 * s)
 
 			local orbCF = CFrame.lookAt(orbPos, faceFocus:Lerp(arrowShaftLook, ease))
 			local otsCF = CFrame.lookAt(otsPos, arrowShaftLook)
@@ -504,8 +546,8 @@ function CinematicCamera.PlayFuga(attacker: Model, target: Model, timing: { [str
 
 		elseif t < TL.LaunchTime then
 			-- FASE 3A (3.20s..3.30s): Pausa de tensao absoluta de 0.10s no apice (FOV travado em 40)
-			local otsPos = curOrigin - aimDir * 3.22 + right * 1.28 + Vector3.new(0, 1.54, 0)
-			local arrowShaftLook = (curOrigin + aimDir * 4.0 + Vector3.new(0, 1.18, 0)):Lerp(tgtChest, 0.82)
+			local otsPos = curOrigin - aimDir * (3.22 * s) + right * (1.28 * s) + Vector3.new(0, 1.54 * s, 0)
+			local arrowShaftLook = (curOrigin + aimDir * (4.0 * s) + Vector3.new(0, 1.18 * s, 0)):Lerp(tgtChest, 0.82)
 			CinematicCamera.SetTrauma(0.36, 3.2, 54.0)
 			return CFrame.lookAt(otsPos, arrowShaftLook), 40.0, -2.8
 
@@ -587,7 +629,14 @@ function CinematicCamera.Cleanup()
 		trauma = 0
 		fovPunchOffset = 0
 		fovPunchVel = 0
-		restoreBattleBase()
+		if activeLeaseToken then
+			local tok = activeLeaseToken
+			activeLeaseToken = nil
+			BattleCameraDirector.EndOverride(tok)
+		end
+		if not BattleCameraDirector.IsRaidMode() then
+			restoreBattleBase()
+		end
 	end
 end
 

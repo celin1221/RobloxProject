@@ -1434,23 +1434,75 @@ assert(gym1_28 and gym1_28.RecommendedLevel == 10 and gym1_28.Stages[1].Level ==
 assert(StarterTrack.ById.HealCenter and StarterTrack.ById.StarUp and StarterTrack.ById.RollPassive,
     "StarterTrack must include HealCenter, StarUp and RollPassive tutorial steps")
 
--- Test 29: Raid PRONTO Ready System, Equip Best by BST & Raid Hero-Focus Camera + Slower Attack Pacing
+-- Test 29: Raid PRONTO Ready System, Equip Best by BST & Raid Slower Attack Pacing
 local raidSvcSrc29 = sss.World.RaidService.Source
 assert(raidSvcSrc29:find("checkLobbyAllReady", 1, true) and raidSvcSrc29:find('"ToggleReady"', 1, true) and raidSvcSrc29:find("ReadyCount", 1, true),
     "RaidService must implement Ready/PRONTO system with checkLobbyAllReady and ToggleReady")
-assert(raidSvcSrc29:find("/ 0.78", 1, true), "RaidService eventPaceDelay must synchronize with slower 0.78x Raid animations")
+assert(raidSvcSrc29:find("0.78", 1, true) and raidSvcSrc29:find("0.85", 1, true),
+    "RaidService eventPaceDelay must synchronize with slower 0.78x Ally / 0.85x Boss Raid animations")
 local raidCliSrc29 = sg.RaidGui.RaidClient.Source
 assert(raidCliSrc29:find('"ToggleReady"', 1, true) and raidCliSrc29:find("CANCELAR PRONTO", 1, true) and raidCliSrc29:find("PRONTOS:", 1, true),
     "RaidClient must render PRONTO / CANCELAR PRONTO toggle and ready counter for all players")
-assert(raidCliSrc29:find("outerSign", 1, true) and raidCliSrc29:find("camFocusMode", 1, true) and raidCliSrc29:find("0.78)", 1, true),
-    "RaidClient must use front-side hero-focus ally camera (outerSign) and slower 0.78x move animations")
+assert(raidCliSrc29:find("camFocusMode", 1, true) and raidCliSrc29:find("0.78", 1, true),
+    "RaidClient must track camFocusMode and slower 0.78x ally animations")
 assert(rs.VfxController.Source:find("speedMult: number?", 1, true) and rs.CombatAnimator.Source:find("speedMult: number?", 1, true),
     "VfxController and CombatAnimator must support optional speedMult for cinematic Raid pacing")
 local eqCliSrc29 = sg.EquipeGui.EquipeClient.Source
 assert(eqCliSrc29:find("EquipBestButton", 1, true) and eqCliSrc29:find("equipBestByBst", 1, true) and eqCliSrc29:find("Characters.BstOf(Progression.MemberStats(m))", 1, true),
     "EquipeClient must include EquipBestButton that equips highest-BST characters")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBestCam + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 30: Raid Behind-Ally Angled Smooth Camera, Wide Dynamic Boss Camera & BattleCameraDirector Special-Move Framework
+local bcdMod = rs:FindFirstChild("BattleCameraDirector")
+assert(bcdMod and bcdMod:IsA("ModuleScript"), "Missing ReplicatedStorage.BattleCameraDirector")
+local BattleCameraDirector = require(bcdMod)
+for _, presetName in ipairs({ "DomainExpansion", "DramaticFrontReveal", "SkyUltimate", "ImpactOrbit" }) do
+    assert(BattleCameraDirector.HasPreset(presetName), "BattleCameraDirector missing reusable preset: " .. presetName)
+end
+local santMv30 = Moves.Get("SantuarioMalevolente")
+local fugaMv30 = Moves.Get("Fuga")
+assert(santMv30 and typeof(santMv30.SpecialCamera) == "table" and santMv30.SpecialCamera.AllowInRaid == true,
+    "SantuarioMalevolente must declare SpecialCamera.AllowInRaid = true")
+assert(fugaMv30 and typeof(fugaMv30.SpecialCamera) == "table" and fugaMv30.SpecialCamera.AllowInRaid == true,
+    "Fuga must declare SpecialCamera.AllowInRaid = true")
+BattleCameraDirector.SetContext("Battle")
+assert(BattleCameraDirector.AllowsCinematicInCurrentMode("Desmantelar") == true, "1x1/2x2 Battle must keep Sukuna Desmantelar cinematic")
+BattleCameraDirector.SetContext("Raid")
+assert(BattleCameraDirector.IsRaidMode() == true, "BattleCameraDirector must enter Raid mode")
+assert(BattleCameraDirector.AllowsCinematicInCurrentMode("Desmantelar") == false, "Raid must keep basic Sukuna moves on behind-ally camera")
+assert(BattleCameraDirector.AllowsCinematicInCurrentMode("TudoRoxo") == false, "Raid must keep standard CutIn moves on behind-ally camera")
+assert(BattleCameraDirector.AllowsCinematicInCurrentMode("SantuarioMalevolente") == true, "Raid must allow Domain Expansion SpecialCamera override")
+assert(BattleCameraDirector.AllowsCinematicInCurrentMode("Fuga") == true, "Raid must allow Fuga SpecialCamera override")
+local releasedFlag30 = false
+local unsub30 = BattleCameraDirector.OnRelease(function() releasedFlag30 = true end)
+local tok30 = BattleCameraDirector.BeginOverride("Test30", 5.0)
+assert(BattleCameraDirector.IsOverrideActive() == true, "BattleCameraDirector.BeginOverride must activate override lease")
+BattleCameraDirector.EndOverride(tok30)
+assert(BattleCameraDirector.IsOverrideActive() == false and releasedFlag30 == true, "BattleCameraDirector.EndOverride must release lease and notify listeners")
+unsub30()
+BattleCameraDirector.SetContext(nil)
+
+assert(raidCliSrc29:find("allyA.FloorPos - dir *", 1, true) and raidCliSrc29:find("dampVec3", 1, true),
+    "RaidClient must use behind-ally angled camera (allyA.FloorPos - dir *) with critically-damped spring glide (dampVec3)")
+assert(raidCliSrc29:find("bossH / 0.35", 1, true) and raidCliSrc29:find("BattleCameraDirector.IsOverrideActive()", 1, true),
+    "RaidClient must use wide dynamic Boss framing and yield to BattleCameraDirector overrides")
+local dmgBlockStart = raidCliSrc29:find('elseif ev.Kind == "Damage" then', 1, true)
+local dmgBlockEnd = raidCliSrc29:find('elseif ev.Kind == "ShieldUp" then', dmgBlockStart or 1, true)
+assert(dmgBlockStart and dmgBlockEnd, "Missing Damage event block in RaidClient")
+assert(not raidCliSrc29:sub(dmgBlockStart, dmgBlockEnd):find("setCameraBossShot", 1, true),
+    "RaidClient must NOT abruptly snap to setCameraBossShot on Boss Damage")
+assert(raidSvcSrc29:find("isRaidSpecialMove", 1, true) and raidSvcSrc29:find("PostImpactHold", 1, true),
+    "RaidService must respect SpecialCamera moves and PostImpactHold pacing")
+assert(rs.Sukuna.CinematicCamera.Source:find("BattleCameraDirector", 1, true) and rs.VfxController.Source:find("BattleCameraDirector", 1, true),
+    "Sukuna.CinematicCamera and VfxController must integrate BattleCameraDirector")
+local raidDomEng = RaidEngine.New({
+    Stars = 4, BossId = "Freeza", Seed = 3030,
+    Slots = { [1] = { CharacterId = "Sukuna", Level = 50, Moves = { "SantuarioMalevolente" }, IsNpc = false } },
+})
+local bossHpBeforeDom = raidDomEng.Boss.Hp
+raidDomEng:ResolveTurn({ [1] = { MoveIndex = 1 } })
+assert(raidDomEng.Boss.Hp < bossHpBeforeDom, "Sukuna SantuarioMalevolente (DomainExpansion) must deal its Raid burst damage")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

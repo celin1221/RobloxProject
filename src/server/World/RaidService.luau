@@ -491,25 +491,43 @@ local function releasePlayerFromRaid(player: Player, raid)
 	end
 end
 
-local function eventPaceDelay(ev): number
+local function isRaidSpecialMove(mv): boolean
+	return mv ~= nil and typeof(mv.SpecialCamera) == "table" and mv.SpecialCamera.AllowInRaid ~= false
+end
+
+local function eventPaceDelay(ev, lastMoveDef, holdAlreadyUsed: boolean): (number, boolean)
 	local k = ev.Kind
 	if k == "Move" then
 		local mv = ev.MoveId and Moves.Get(ev.MoveId)
+		if isRaidSpecialMove(mv) then
+			-- Golpes especiais com camera dedicada (ex.: Expansao de Dominio / Fuga / futuros Secretos) rodam em 1.0x
+			local impact = if mv.Timing and typeof(mv.Timing.Impact) == "number" then mv.Timing.Impact else 1.50
+			return math.clamp(impact + 0.25, 1.40, 6.0), false
+		end
 		local impact = if mv and mv.Timing and typeof(mv.Timing.Impact) == "number" then mv.Timing.Impact else 0.72
-		-- Tempo sincronizado com camera de foco (0.28s) + animacao a 0.78x para leitura clara entre golpes
-		return math.clamp((impact / 0.78) + 0.48, 1.40, 2.65)
+		-- Tempo sincronizado com deslize suave da camera por tras + animacao a 0.78x (aliados) / 0.85x (Boss)
+		local speed = if ev.ActorKind == "Boss" then 0.85 else 0.78
+		local beat = if ev.ActorKind == "Boss" then 0.34 else 0.44
+		return math.clamp((impact / speed) + beat, 1.35, 2.65), false
 	elseif k == "Damage" then
-		return if ev.TargetKind == "Boss" then 0.90 else 0.48
+		if lastMoveDef and isRaidSpecialMove(lastMoveDef) and not holdAlreadyUsed then
+			local lenT = if lastMoveDef.Timing and typeof(lastMoveDef.Timing.Length) == "number" then lastMoveDef.Timing.Length else 0
+			local impT = if lastMoveDef.Timing and typeof(lastMoveDef.Timing.Impact) == "number" then lastMoveDef.Timing.Impact else 0
+			local postHold = if typeof(lastMoveDef.PostImpactHold) == "number" then lastMoveDef.PostImpactHold else math.max(0.85, lenT - impT)
+			return math.clamp(postHold, 0.85, 5.2), true
+		end
+		-- Sem corte brusco de camera no dano ao Boss: o impacto acontece em quadro na camera por tras do atacante
+		return (if ev.TargetKind == "Boss" then 0.58 else 0.46), holdAlreadyUsed
 	elseif k == "ShieldHit" then
-		return 0.28
+		return 0.28, holdAlreadyUsed
 	elseif k == "PhasePulse" or k == "ShieldUp" or k == "ShieldBreak" then
-		return 1.20
+		return 1.20, holdAlreadyUsed
 	elseif k == "AllyFaint" or k == "AllyRevive" or k == "BossStunned" then
-		return 0.90
+		return 0.90, holdAlreadyUsed
 	elseif k == "TurnStart" then
-		return 0.50
+		return 0.50, holdAlreadyUsed
 	end
-	return 0.35
+	return 0.35, holdAlreadyUsed
 end
 
 local function runRaidLoop(raid)
@@ -582,9 +600,15 @@ local function runRaidLoop(raid)
 		local events = engine:ResolveTurn(raid.TurnActions)
 		local finalSnap = engine:Snapshot()
 
+		local lastMoveDef = nil
+		local holdAlreadyUsed = false
 		for _, ev in ipairs(events) do
 			if raid.Cleaned then
 				return
+			end
+			if ev.Kind == "Move" then
+				lastMoveDef = ev.MoveId and Moves.Get(ev.MoveId)
+				holdAlreadyUsed = false
 			end
 			-- Atualiza visibilidade de modelos em desmaio/revive no servidor
 			if ev.Kind == "AllyFaint" and ev.Slot then
@@ -607,7 +631,9 @@ local function runRaidLoop(raid)
 					})
 				end
 			end
-			task.wait(eventPaceDelay(ev))
+			local paceSec
+			paceSec, holdAlreadyUsed = eventPaceDelay(ev, lastMoveDef, holdAlreadyUsed)
+			task.wait(paceSec)
 		end
 
 		-- Sincroniza snapshot completo apos o turno
