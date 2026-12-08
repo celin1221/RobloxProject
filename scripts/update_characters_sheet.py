@@ -934,6 +934,13 @@ def parse_codes() -> dict[str, list[str]]:
 
 def parse_characters(class_defaults: dict[str, list[tuple[int, str]]]) -> list[dict[str, Any]]:
     src = CHARACTERS_LUAU.read_text(encoding="utf-8")
+    collection_scales: dict[str, float] = {}
+    m_scales = re.search(r"Characters\.CollectionScales\s*=\s*\{", src)
+    if m_scales:
+        scales_block, _ = extract_braced_block(src, m_scales.end() - 1)
+        for k, v in re.findall(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([0-9.]+)", scales_block):
+            collection_scales[k] = float(v)
+
     m_list = re.search(r"Characters\.List\s*=\s*\{", src)
     assert m_list, "Characters.List nao encontrado"
     list_block, after_list = extract_braced_block(src, m_list.end() - 1)
@@ -976,11 +983,13 @@ def parse_characters(class_defaults: dict[str, list[tuple[int, str]]]) -> list[d
             uses_class_kit = True
         move_ids = [mid for _, mid in learnset]
 
+        anime_id = anime_m.group(1) if anime_m else "Generico"
         chars.append(
             {
                 "Id": cid,
                 "Name": decode_luau_str(name_m.group(1)) if name_m else cid,
-                "Anime": anime_m.group(1) if anime_m else "Generico",
+                "Anime": anime_id,
+                "CollectionScale": collection_scales.get(anime_id, 1.0),
                 "Class": cls_id,
                 "Rarity": rar_m.group(1) if rar_m else "Comum",
                 "Starter": starter,
@@ -1094,7 +1103,9 @@ def build_workbook(
         "ATK",
         "DEF",
         "SPD",
-        "Total Stats",
+        "BST Base (Ranked)",
+        "Mult. Banner",
+        "BST Efetivo (PvE)",
         "Ataque Assinatura",
         "Poder Assinatura",
         "Animação Personalizada",
@@ -1182,6 +1193,8 @@ def build_workbook(
             ch["DEF"],
             ch["SPD"],
             f"=SUM(K{r_idx}:N{r_idx})",
+            ch["CollectionScale"],
+            f"=ROUND(O{r_idx}*P{r_idx},0)",
             sig_name,
             sig_power,
             anim,
@@ -1200,11 +1213,15 @@ def build_workbook(
         for c_idx in range(1, len(headers) + 1):
             cell = ws.cell(r_idx, c_idx)
             cell.border = CELL_BORDER
-            cell.font = BOLD_FONT if c_idx in (1, 2, 3, 15, 22) else BASE_FONT
-            if c_idx in (1, 2, 3, 10, 16, 21, 22, 24, 25, 26):
-                cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=(c_idx in (25, 26)))
+            cell.font = BOLD_FONT if c_idx in (1, 2, 3, 15, 17, 24) else BASE_FONT
+            if c_idx in (1, 2, 3, 10, 18, 23, 24, 26, 27, 28):
+                cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=(c_idx in (27, 28)))
             else:
                 cell.alignment = Alignment(horizontal="center", vertical="center")
+        ws.cell(r_idx, 16).number_format = '0.00"x"'
+        if ch["CollectionScale"] > 1.0:
+            ws.cell(r_idx, 16).fill = BLUE
+            ws.cell(r_idx, 17).fill = BLUE
 
         # Color badges
         if anime_name in ANIME_FILL:
@@ -1221,35 +1238,35 @@ def build_workbook(
             ws.cell(r_idx, 8).fill = GREEN
             ws.cell(r_idx, 8).font = BOLD_FONT
         ws.cell(r_idx, 9).fill = GREEN if has_model == "Sim" else YELLOW
-        ws.cell(r_idx, 18).fill = GREEN if anim.startswith("Sim") else RED
+        ws.cell(r_idx, 20).fill = GREEN if anim.startswith("Sim") else RED
         if vfx_cutin.startswith("Sim"):
-            ws.cell(r_idx, 19).fill = GREEN
+            ws.cell(r_idx, 21).fill = GREEN
         elif "VFX Sim" in vfx_cutin or "Aura Sim" in vfx_cutin:
-            ws.cell(r_idx, 19).fill = YELLOW
+            ws.cell(r_idx, 21).fill = YELLOW
         else:
-            ws.cell(r_idx, 19).fill = RED
+            ws.cell(r_idx, 21).fill = RED
         if shiny.startswith("Sim"):
-            ws.cell(r_idx, 20).fill = GREEN
+            ws.cell(r_idx, 22).fill = GREEN
         elif shiny.startswith("Parcial"):
-            ws.cell(r_idx, 20).fill = YELLOW
+            ws.cell(r_idx, 22).fill = YELLOW
         else:
-            ws.cell(r_idx, 20).fill = RED
+            ws.cell(r_idx, 22).fill = RED
         if p_def:
-            ws.cell(r_idx, 23).fill = GOLD if p_def["Tier"] == "Unique" else BLUE
+            ws.cell(r_idx, 25).fill = GOLD if p_def["Tier"] == "Unique" else BLUE
         if sp_def:
-            ws.cell(r_idx, 24).fill = PURPLE
-            ws.cell(r_idx, 24).font = BOLD_FONT
-            ws.cell(r_idx, 25).fill = PURPLE
+            ws.cell(r_idx, 26).fill = PURPLE
+            ws.cell(r_idx, 26).font = BOLD_FONT
+            ws.cell(r_idx, 27).fill = PURPLE
 
     col_widths_p = {
         "A": 14, "B": 16, "C": 16, "D": 16, "E": 19, "F": 12, "G": 13, "H": 9,
-        "I": 12, "J": 34, "K": 7, "L": 7, "M": 7, "N": 7, "O": 12,
-        "P": 26, "Q": 16, "R": 22, "S": 22, "T": 20, "U": 24,
-        "V": 22, "W": 19, "X": 22, "Y": 46, "Z": 52,
+        "I": 12, "J": 34, "K": 7, "L": 7, "M": 7, "N": 7, "O": 15, "P": 13, "Q": 16,
+        "R": 26, "S": 16, "T": 22, "U": 22, "V": 20, "W": 24,
+        "X": 22, "Y": 19, "Z": 22, "AA": 46, "AB": 52,
     }
     for col, w in col_widths_p.items():
         ws.column_dimensions[col].width = w
-    ws.auto_filter.ref = f"A1:Z{len(chars) + 1}"
+    ws.auto_filter.ref = f"A1:AB{len(chars) + 1}"
 
     # -----------------------------------------------------------------
     # ABA 2: Ataques (Catálogo completo e único de todos os ataques do jogo)
