@@ -159,17 +159,6 @@ local rollBtn = UI.button(rightFace, {
 	ZIndex = 5,
 	Sound = false,
 })
-local autoTargetsBtn = UI.button(rightFace, {
-	Name = "AutoTargetsBtn",
-	Text = "ALVOS (0)",
-	Icon = "book",
-	Layout = "row",
-	Color = "blue",
-	Role = "Small",
-	Corner = 0.24,
-	ZIndex = 5,
-	Sound = false,
-})
 local autoRollBtn = UI.button(rightFace, {
 	Name = "AutoRollBtn",
 	Text = "AUTO-ROLL",
@@ -182,11 +171,32 @@ local autoRollBtn = UI.button(rightFace, {
 	Sound = false,
 })
 
--- Overlay interno para Catalogo de Passivas ou Compra Rapida por Gemas
+-- Overlay interno para Catalogo de Passivas, Compra Rapida ou Selecao do Auto-Roll
 local overlayPanel, overlayFace = UI.panel(rightFace, { Name = "Overlay", Color = "panel", Corner = 0.08, Shadow = true, Visible = false, ZIndex = 12 })
 local overlayTitle = UI.text(overlayFace, "", { Name = "Title", Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left, ZIndex = 13 })
 local overlayCloseBtn = UI.button(overlayFace, { Name = "CloseOverlay", Text = "VOLTAR", Color = "red", Role = "Small", Corner = 0.26, ZIndex = 13 })
 local overlayScroll = UI.scroll(overlayFace, { Name = "Scroll", Gap = 0.025, Flat = true, ZIndex = 13 })
+local overlayFooter = UI.frame(overlayFace, { Name = "AutoFooter", Visible = false, ZIndex = 13 })
+local overlayClearBtn = UI.button(overlayFooter, {
+	Name = "ClearTargetsBtn",
+	Text = "LIMPAR",
+	Color = "grey",
+	Role = "Small",
+	Corner = 0.26,
+	ZIndex = 14,
+	Sound = false,
+})
+local overlayStartAutoBtn = UI.button(overlayFooter, {
+	Name = "StartAutoRollBtn",
+	Text = "INICIAR AUTO-ROLL (0)",
+	Icon = "swap",
+	Layout = "row",
+	Color = "purple",
+	Role = "Small",
+	Corner = 0.26,
+	ZIndex = 14,
+	Sound = false,
+})
 
 local function layout()
 	local rawW, rawH = UI.unscaledSize(body)
@@ -253,15 +263,12 @@ local function layout()
 	local msgH = 18
 	local oddsH = 18
 	local btnY = H - btnH - 6
-	local actGap = 6
-	local targW = math.clamp(math.floor(rw * 0.23), 86, 130)
-	local autoW = math.clamp(math.floor(rw * 0.27), 98, 148)
-	local rollW = math.max(110, rw - targW - autoW - actGap * 2)
+	local actGap = 8
+	local autoW = math.clamp(math.floor(rw * 0.39), 116, 185)
+	local rollW = math.max(120, rw - autoW - actGap)
 	rollBtn.Position = UDim2.fromOffset(pad, btnY)
 	rollBtn.Size = UDim2.fromOffset(rollW, btnH)
-	autoTargetsBtn.Position = UDim2.fromOffset(pad + rollW + actGap, btnY)
-	autoTargetsBtn.Size = UDim2.fromOffset(targW, btnH)
-	autoRollBtn.Position = UDim2.fromOffset(pad + rollW + targW + actGap * 2, btnY)
+	autoRollBtn.Position = UDim2.fromOffset(pad + rollW + actGap, btnY)
 	autoRollBtn.Size = UDim2.fromOffset(autoW, btnH)
 
 	statusMsg.Position = UDim2.fromOffset(pad, btnY - msgH - 3)
@@ -300,15 +307,27 @@ local function layout()
 	passDescLbl.Position = UDim2.fromOffset(12, math.max(12 + pIconS + 8, 60))
 	passDescLbl.Size = UDim2.fromOffset(rw - 24, math.max(24, passH - math.max(12 + pIconS + 8, 60) - 8))
 
-	-- Overlay interno (Catalogo ou Compra)
+	-- Overlay interno (Catalogo, Compra ou Auto-Roll)
 	overlayPanel.Position = UDim2.fromOffset(pad, 6)
 	overlayPanel.Size = UDim2.fromOffset(rw, H - 12)
 	overlayTitle.Position = UDim2.fromOffset(10, 8)
 	overlayTitle.Size = UDim2.fromOffset(rw - 110, 30)
 	overlayCloseBtn.Position = UDim2.fromOffset(rw - 94, 6)
 	overlayCloseBtn.Size = UDim2.fromOffset(86, 32)
+	local footH = if activeOverlay == "AutoTargets" then 46 else 0
 	overlayScroll.Position = UDim2.fromOffset(8, 44)
-	overlayScroll.Size = UDim2.fromOffset(rw - 16, math.max(60, H - 64))
+	overlayScroll.Size = UDim2.fromOffset(rw - 16, math.max(60, H - 64 - footH))
+	overlayFooter.Visible = activeOverlay == "AutoTargets"
+	if overlayFooter.Visible then
+		local fw = rw - 16
+		overlayFooter.Position = UDim2.fromOffset(8, H - 12 - footH - 4)
+		overlayFooter.Size = UDim2.fromOffset(fw, 40)
+		local clrW = math.clamp(math.floor(fw * 0.28), 80, 120)
+		overlayClearBtn.Position = UDim2.fromOffset(0, 0)
+		overlayClearBtn.Size = UDim2.fromOffset(clrW, 40)
+		overlayStartAutoBtn.Position = UDim2.fromOffset(clrW + 8, 0)
+		overlayStartAutoBtn.Size = UDim2.fromOffset(math.max(100, fw - clrW - 8), 40)
+	end
 end
 body:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
@@ -349,15 +368,47 @@ local function collectCharacters()
 	return out
 end
 
-local refresh
+local refresh, refreshRight, startAutoRoll
+local autoPickRows: { [string]: { Button: TextButton, Badge: Frame } } = {}
+
+local function syncAutoTargetHeaderAndButtons()
+	local selCount = countAutoTargets()
+	if activeOverlay == "AutoTargets" then
+		overlayTitle.Text = string.format("AUTO-ROLL - ALVOS (%d SELECIONADAS)", selCount)
+		UI.setText(overlayClearBtn, "LIMPAR (" .. selCount .. ")")
+		UI.setDisabled(overlayClearBtn, selCount == 0, if selCount > 0 then "red" else "grey")
+		local m = profile and selectedUid and profile.Collection and profile.Collection[selectedUid]
+		local locked = m ~= nil and m.PassiveLocked == true
+		local tokens = (profile and profile.PassiveTokens) or 0
+		local canAfford = (profile and profile.DevInfinite == true) or tokens >= (Passives.TokenCost or 1)
+		if locked then
+			UI.setText(overlayStartAutoBtn, "PASSIVA TRAVADA")
+			UI.setDisabled(overlayStartAutoBtn, true, "grey")
+		elseif not canAfford then
+			UI.setText(overlayStartAutoBtn, string.format("SEM TOKENS (%d ALVOS)", selCount))
+			UI.setDisabled(overlayStartAutoBtn, true, "grey")
+		else
+			UI.setText(overlayStartAutoBtn, string.format("INICIAR AUTO-ROLL (%d)", selCount))
+			UI.setDisabled(overlayStartAutoBtn, selCount == 0, if selCount > 0 then "purple" else "grey")
+		end
+	end
+	if not autoRolling then
+		local lbl = if selCount > 0 then ("AUTO-ROLL (" .. selCount .. ")") else "AUTO-ROLL"
+		UI.setText(autoRollBtn, lbl)
+	end
+end
 
 local function renderOverlay()
 	UI.clear(overlayScroll)
+	table.clear(autoPickRows)
 	if not activeOverlay then
 		overlayPanel.Visible = false
+		overlayFooter.Visible = false
 		return
 	end
 	overlayPanel.Visible = true
+	overlayFooter.Visible = activeOverlay == "AutoTargets"
+	layout()
 	if activeOverlay == "Catalog" then
 		overlayTitle.Text = "CAT\u{c1}LOGO DE PASSIVAS (18 NA ROLETA)"
 		local orderIdx = 0
@@ -462,30 +513,14 @@ local function renderOverlay()
 			{ Name = "Hint", Size = UDim2.fromScale(0.98, 0), Aspect = 10, RowMax = 44, Role = "Small", Color = "inkSoft", Wrap = true, LayoutOrder = 10, ZIndex = 14 }
 		)
 	elseif activeOverlay == "AutoTargets" then
-		local selCount = countAutoTargets()
-		overlayTitle.Text = string.format("ALVOS DO AUTO-ROLL (%d SELECIONADAS)", selCount)
+		syncAutoTargetHeaderAndButtons()
+		local curMember = profile and selectedUid and profile.Collection and profile.Collection[selectedUid]
+		local synPassiveId = if curMember then Characters.ThematicSynergyPassiveId(curMember.CharacterId) else nil
 		UI.text(overlayScroll,
-			"Marque as passivas desejadas. O Auto-Roll roleta uma por uma com anima\u{e7}\u{e3}o e para somente ao obter uma marcada ou acabar os Tokens.",
+			"Marque as passivas desejadas abaixo e clique em INICIAR AUTO-ROLL. O giro para somente ao obter um alvo ou acabar os Tokens.",
 			{ Name = "AutoHint", Size = UDim2.fromScale(0.98, 0), Aspect = 12, RowMax = 38, Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, Wrap = true, LayoutOrder = 1, ZIndex = 14 }
 		)
-		UI.button(overlayScroll, {
-			Name = "ClearTargetsBtn",
-			Text = "LIMPAR TODAS (" .. selCount .. ")",
-			Color = if selCount > 0 then "red" else "grey",
-			Size = UDim2.fromScale(0.98, 0),
-			Aspect = 13,
-			RowMax = 34,
-			Role = "Small",
-			Corner = 0.26,
-			LayoutOrder = 2,
-			ZIndex = 14,
-			OnClick = function()
-				table.clear(autoTargets)
-				UI.play("click")
-				refreshRight()
-			end,
-		})
-		local orderIdx = 2
+		local orderIdx = 1
 		-- Mostra de Lendario para Comum para facilitar selecionar as mais raras primeiro
 		for idx = #Passives.RollRates, 1, -1 do
 			local rateInfo = Passives.RollRates[idx]
@@ -501,6 +536,8 @@ local function renderOverlay()
 			for _, p in ipairs(Passives.ListByRarity(rar)) do
 				orderIdx += 1
 				local picked = autoTargets[p.Id] == true
+				local isSyn = synPassiveId == p.Id
+				local synTag = if isSyn then "  <font color='#FFD254'><b>[SINERGIA +8%]</b></font>" else ""
 				local rowBtn, rface = UI.button(overlayScroll, {
 					Name = "AutoPick_" .. p.Id,
 					Color = if picked then "green" else "panelAlt",
@@ -511,34 +548,44 @@ local function renderOverlay()
 					Shadow = false,
 					LayoutOrder = orderIdx,
 					ZIndex = 14,
-					OnClick = function()
-						if autoRolling then
-							return
-						end
-						autoTargets[p.Id] = if autoTargets[p.Id] then nil else true
-						UI.play("click")
-						refreshRight()
-					end,
+					Sound = false,
 				})
-				UI.text(rface, string.format("<font color='%s'><b>%s</b></font>", rarHex, p.Name), {
+				UI.text(rface, string.format("<font color='%s'><b>%s</b></font>%s", rarHex, p.Name, synTag), {
 					Name = "Name", Size = UDim2.fromScale(0.74, 0.44), Position = UDim2.fromScale(0.03, 0.06), Role = "Small", AlignX = Enum.TextXAlignment.Left, Rich = true, ZIndex = 15,
 				})
 				UI.text(rface, p.Short or p.Description, {
 					Name = "Desc", Size = UDim2.fromScale(0.74, 0.44), Position = UDim2.fromScale(0.03, 0.50), Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, Wrap = true, StrokeMult = 0.3, ZIndex = 15,
 				})
-				UI.chip(rface, if picked then "ALVO" else "MARCAR", if picked then "gold" else "slot", {
+				local badge = UI.chip(rface, if picked then "ALVO" else "MARCAR", if picked then "gold" else "slot", {
 					Name = "Badge",
 					Size = UDim2.fromScale(0.20, 0.60),
 					Position = UDim2.fromScale(0.97, 0.5),
 					AnchorPoint = Vector2.new(1, 0.5),
 					ZIndex = 15,
 				})
+				autoPickRows[p.Id] = { Button = rowBtn, Badge = badge }
+				rowBtn.Activated:Connect(function()
+					if autoRolling then
+						return
+					end
+					local nextOn = not (autoTargets[p.Id] == true)
+					autoTargets[p.Id] = if nextOn then true else nil
+					UI.play("click")
+					UI.paint(rowBtn, if nextOn then "green" else "panelAlt")
+					UI.paint(badge, if nextOn then "gold" else "slot")
+					local bl = badge:FindFirstChild("Face") and badge.Face:FindFirstChild("Label")
+					if bl and bl:IsA("TextLabel") then
+						bl.Text = if nextOn then "ALVO" else "MARCAR"
+					end
+					syncAutoTargetHeaderAndButtons()
+				end)
 			end
 		end
 	end
+	layout()
 end
 
-local function refreshRight()
+refreshRight = function()
 	local tokens = (profile and profile.PassiveTokens) or 0
 	tokenLabel.Text = if profile and profile.DevInfinite == true then "INF" else (UI.fmt(tokens) .. " Tokens")
 
@@ -578,13 +625,17 @@ local function refreshRight()
 
 	if rolledDef then
 		local pCol = RARITY_PANEL[rolledDef.Rarity] or "panelAlt"
+		local hasSyn = Characters.HasThematicSynergy(m)
+		local synBadge = if hasSyn then "  <font color='#FFD254'><b>[SINERGIA TEM\u{c1}TICA +8%]</b></font>" else ""
 		UI.paint(passCard, pCol)
 		UI.setIcon(passIcon, if rolledDef.Rarity == "Lendario" then "star" else "sparkle")
-		passRarityLbl.Text = string.format("<font color='%s'><b>PASSIVA %s</b></font>%s",
+		passRarityLbl.Text = string.format("<font color='%s'><b>PASSIVA %s</b></font>%s%s",
 			rolledDef.Hex or "#FFFFFF", string.upper(rolledDef.RarityLabel or rolledDef.Rarity),
-			if locked then "  <font color='#FFD254'>[CADEADO ATIVO]</font>" else "")
+			synBadge,
+			if locked then "  <font color='#FFD254'>[CADEADO]</font>" else "")
 		passNameLbl.Text = rolledDef.Name
-		passDescLbl.Text = rolledDef.Description or ""
+		local synDesc = if hasSyn then "\nSinergia Tem\u{e1}tica ativa: +8% em HP, Ataque, Defesa e Velocidade!" else ""
+		passDescLbl.Text = (rolledDef.Description or "") .. synDesc
 	else
 		UI.paint(passCard, "panelAlt")
 		UI.setIcon(passIcon, "sparkle")
@@ -616,8 +667,7 @@ local function refreshRight()
 
 	local canAfford = (profile and profile.DevInfinite == true) or tokens >= (Passives.TokenCost or 1)
 	local targetCount = countAutoTargets()
-	UI.setText(autoTargetsBtn, "ALVOS (" .. targetCount .. ")")
-	UI.setDisabled(autoTargetsBtn, autoRolling, if targetCount > 0 then "blue" else "panelAlt")
+	local autoIdleLbl = if targetCount > 0 then ("AUTO-ROLL (" .. targetCount .. ")") else "AUTO-ROLL"
 
 	if autoRolling then
 		UI.setText(rollBtn, "EM AUTO-ROLL...")
@@ -627,18 +677,18 @@ local function refreshRight()
 	elseif locked then
 		UI.setText(rollBtn, "PASSIVA TRAVADA")
 		UI.setDisabled(rollBtn, true, "grey")
-		UI.setText(autoRollBtn, "AUTO-ROLL")
-		UI.setDisabled(autoRollBtn, true, "grey")
+		UI.setText(autoRollBtn, autoIdleLbl)
+		UI.setDisabled(autoRollBtn, false, "purple")
 	elseif not canAfford then
 		UI.setText(rollBtn, "SEM TOKENS")
 		UI.setDisabled(rollBtn, true, "grey")
-		UI.setText(autoRollBtn, "AUTO-ROLL")
-		UI.setDisabled(autoRollBtn, true, "grey")
+		UI.setText(autoRollBtn, autoIdleLbl)
+		UI.setDisabled(autoRollBtn, false, "purple")
 	else
-		UI.setText(rollBtn, if rolledDef then "ROLETAR (1 TOKEN)" else "ROLETAR (1 TOKEN)")
+		UI.setText(rollBtn, "ROLETAR (1 TOKEN)")
 		UI.setDisabled(rollBtn, false, "teal")
-		UI.setText(autoRollBtn, "AUTO-ROLL")
-		UI.setDisabled(autoRollBtn, false, if targetCount > 0 then "purple" else "grey")
+		UI.setText(autoRollBtn, autoIdleLbl)
+		UI.setDisabled(autoRollBtn, false, "purple")
 	end
 
 	renderOverlay()
@@ -754,24 +804,25 @@ local function applyRolledCardVisual(res)
 	end
 end
 
-autoTargetsBtn.Activated:Connect(function()
-	if autoRolling or busy then
+overlayClearBtn.Activated:Connect(function()
+	if autoRolling then
 		return
 	end
+	table.clear(autoTargets)
 	UI.play("click")
-	activeOverlay = if activeOverlay == "AutoTargets" then nil else "AutoTargets"
-	renderOverlay()
+	for _, entry in pairs(autoPickRows) do
+		UI.paint(entry.Button, "panelAlt")
+		UI.paint(entry.Badge, "slot")
+		local bl = entry.Badge:FindFirstChild("Face") and entry.Badge.Face:FindFirstChild("Label")
+		if bl and bl:IsA("TextLabel") then
+			bl.Text = "MARCAR"
+		end
+	end
+	syncAutoTargetHeaderAndButtons()
 end)
 
-autoRollBtn.Activated:Connect(function()
-	if autoRolling then
-		autoRollCancel = true
-		UI.setText(autoRollBtn, "PARANDO...")
-		UI.setDisabled(autoRollBtn, true, "red")
-		UI.play("click")
-		return
-	end
-	if busy or not selectedUid then
+startAutoRoll = function()
+	if autoRolling or busy or not selectedUid then
 		return
 	end
 	local m = profile and profile.Collection and profile.Collection[selectedUid]
@@ -786,10 +837,8 @@ autoRollBtn.Activated:Connect(function()
 	end
 	if countAutoTargets() == 0 then
 		statusMsg.TextColor3 = T.Palette.gold
-		statusMsg.Text = "Escolha pelo menos 1 passiva alvo primeiro!"
-		activeOverlay = "AutoTargets"
-		renderOverlay()
-		UI.play("click")
+		statusMsg.Text = "Marque pelo menos 1 passiva alvo para iniciar o Auto-Roll!"
+		UI.play("error")
 		return
 	end
 	local tokens = (profile and profile.PassiveTokens) or 0
@@ -801,6 +850,8 @@ autoRollBtn.Activated:Connect(function()
 	end
 	if typeof(m.PassiveId) == "string" and autoTargets[m.PassiveId] == true then
 		local curDef = Passives.Get(m.PassiveId)
+		activeOverlay = nil
+		renderOverlay()
 		statusMsg.TextColor3 = T.Palette.gold
 		statusMsg.Text = "Este personagem j\u{e1} possui o alvo: " .. (curDef and curDef.Name or m.PassiveId) .. "!"
 		UI.play("click")
@@ -891,6 +942,26 @@ autoRollBtn.Activated:Connect(function()
 	statusMsg.TextColor3 = if hitTarget then T.Palette.hpHigh else T.Palette.gold
 	statusMsg.Text = stopReason
 	refresh()
+end
+
+overlayStartAutoBtn.Activated:Connect(function()
+	task.spawn(startAutoRoll)
+end)
+
+autoRollBtn.Activated:Connect(function()
+	if autoRolling then
+		autoRollCancel = true
+		UI.setText(autoRollBtn, "PARANDO...")
+		UI.setDisabled(autoRollBtn, true, "red")
+		UI.play("click")
+		return
+	end
+	if busy or not selectedUid then
+		return
+	end
+	UI.play("click")
+	activeOverlay = if activeOverlay == "AutoTargets" then nil else "AutoTargets"
+	renderOverlay()
 end)
 
 rollBtn.Activated:Connect(function()

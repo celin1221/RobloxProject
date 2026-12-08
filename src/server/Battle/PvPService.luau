@@ -344,7 +344,7 @@ function PvPService.TeamFor(player: Player, mode: string?, format: string?)
 				Level = PvPRank.RankedRules.NormalizedLevel,
 				Moves = movesList,
 				RankedNormalized = true,
-				StatMultiplier = 1,
+				StatMultiplier = Progression.RankedMemberMultiplier(m),
 				StatMultipliers = Genetics.MultipliersFor(m.Genetics, m.Training),
 				Genetics = m.Genetics,
 				Training = m.Training,

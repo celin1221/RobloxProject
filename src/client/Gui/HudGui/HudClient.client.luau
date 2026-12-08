@@ -25,6 +25,7 @@ local Moves = require(Data:WaitForChild("Moves"))
 local TypeChart = require(Data:WaitForChild("TypeChart"))
 local Progression = require(Data:WaitForChild("Progression"))
 local StarterTrack = require(Data:WaitForChild("StarterTrack"))
+local Gyms = require(Data:WaitForChild("Gyms"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
@@ -1609,6 +1610,28 @@ local function apply(p)
 	end
 	local _ = isFirst
 	refreshStarterTrack()
+	-- Notificacao "!" no botao Album quando ha personagem ou insignia pendente de resgate
+	if menuButtons.Album then
+		local albumPending = false
+		local owned = (p.Album and p.Album.Owned) or {}
+		local claimed = (p.Album and p.Album.Claimed) or {}
+		for id, def in pairs(Characters.List) do
+			if not def.Prototype and owned[id] ~= nil and not claimed["Char:" .. id] then
+				albumPending = true
+				break
+			end
+		end
+		if not albumPending then
+			local cleared = p.GymsCleared or {}
+			for _, gymId in ipairs(Gyms.Order) do
+				if cleared[gymId] == true and not claimed["Badge:" .. gymId] then
+					albumPending = true
+					break
+				end
+			end
+		end
+		UI.badge(menuButtons.Album, albumPending)
+	end
 	layoutRightStack()
 	if not p.StarterChosen then
 		hud.Visible = false

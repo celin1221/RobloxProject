@@ -66,6 +66,7 @@ export type RemoteFunctionName =
 	| "BuyPassiveTokens" -- Client -> Server: compra Tokens de Passiva com Gemas
 	| "StarEvolve"    -- Client -> Server: evolui +1 estrela de um personagem sacrificando 2 copias escolhidas + Gold
 	| "SetAutoSell"   -- Client -> Server: salva configuracao de Auto-Sell do Summon (Comum/Raro/Epico/KeepNew)
+	| "ClaimAlbumReward" -- Client -> Server: resgata recompensa de personagem desbloqueado ou insignia conquistada no Album
 	| "ShinyTransfer" -- Client -> Server: transfere variante Brilhante sacrificando 1 copia Shiny + 1 Token Shiny + Gold
 	| "BuyShinyTokens"-- Client -> Server: compra Tokens Shiny com Gemas
 	| "RaidAction"    -- Client -> Server: entrar/sair/escolher lutador/iniciar/atacar/capturar na Raid Global

@@ -118,23 +118,25 @@ local function ensureBeamOnRoot(hrp: BasePart)
 
 	local arrows = Instance.new("Beam")
 	arrows.Name = "_TutorialGuideBeam"
-	arrows.Attachment0 = a0
-	arrows.Attachment1 = targetAtt
+	-- Em Roblox Beam, o topo da imagem (ponta da seta em arrow.png) fica em Attachment0 e a base em Attachment1.
+	-- Colocar Attachment0 no destino e Attachment1 no player com TextureSpeed negativo faz a seta apontar E fluir do player -> objetivo!
+	arrows.Attachment0 = targetAtt
+	arrows.Attachment1 = a0
 	arrows.FaceCamera = true
 	arrows.LightEmission = 1
 	arrows.LightInfluence = 0
 	arrows.Brightness = 2.2
-	arrows.Width0 = 2.0
-	arrows.Width1 = 2.25
+	arrows.Width0 = 2.25
+	arrows.Width1 = 2.0
 	arrows.Segments = 16
 	arrows.Texture = "rbxassetid://" .. tostring(UI.Icons.arrow)
 	arrows.TextureMode = Enum.TextureMode.Wrap
 	arrows.TextureLength = 5.4
-	arrows.TextureSpeed = 2.5
+	arrows.TextureSpeed = -2.5
 	arrows.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 250, 215)),
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 190, 38)),
 		ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 224, 82)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 190, 38)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 250, 215)),
 	})
 	arrows.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.65),
@@ -243,15 +245,17 @@ local function resolveTarget(targetId: string, defaultLabel: string): (Vector3?,
 		local p = positionOf(map and map:FindFirstChild("HealingCenter"))
 		return p or Vector3.new(-90, 11, 0), defaultLabel
 	elseif targetId == "Tower" then
-		local p = positionOf(map and map:FindFirstChild("Tower"))
+		local towerRoot = workspace:FindFirstChild("Tower") or (map and map:FindFirstChild("Tower"))
+		local entrance = towerRoot and towerRoot:FindFirstChild("EntrancePoint", true)
+		local p = positionOf(entrance or towerRoot)
 		return p or Vector3.new(0, 11, 65), defaultLabel
 	elseif targetId == "StarEvolutionShrine" then
 		local shrine = map and map:FindFirstChild("StarEvolutionShrine")
 		local p = positionOf(shrine and (shrine:FindFirstChild("StarMachine") or shrine))
-		return p or Vector3.new(-220, 11, 0), defaultLabel
+		return p or Vector3.new(-220, 11, -9.8), defaultLabel
 	elseif targetId == "PassiveRerollShrine" then
 		local shrine = map and map:FindFirstChild("PassiveRerollShrine")
-		local p = positionOf(shrine and (shrine:FindFirstChild("RerollMachine") or shrine))
+		local p = positionOf(shrine and (shrine:FindFirstChild("PassiveMachine") or shrine:FindFirstChild("RerollMachine") or shrine))
 		return p or Vector3.new(220, 11, 0), defaultLabel
 	elseif targetId == "RefugeCave" then
 		local plot = findOwnPlot()

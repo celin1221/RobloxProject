@@ -90,7 +90,8 @@ gui.DisplayOrder = 9
 local bannerHud: Frame
 local nameplateConn: RBXScriptConnection? = nil
 local currentTab = "Portal"
-local refreshMain, refreshAlbum, releaseAllAlbumCards, refreshSlotNameplates, startNameplateSync
+local refreshMain, refreshAlbum, refreshBadges, releaseAllAlbumCards, refreshSlotNameplates, startNameplateSync
+local albumClaimBusy = false
 
 local function stopNameplateSync()
 	if nameplateConn then
@@ -174,11 +175,38 @@ end
 local walletHolder, walletLabel = UI.pill(body, "coin", "gold", { Name = "Wallet", Size = UDim2.fromScale(0.3, 0.095), Position = UDim2.fromScale(1, 0), AnchorPoint = Vector2.new(1, 0), Aspect = 3.2, MaxSize = Vector2.new(math.huge, 46) })
 local msg = UI.text(body, "", { Name = "Message", Size = UDim2.fromScale(1, 0.055), Position = UDim2.fromScale(0, 0.945), Role = "Small", Color = "hpLow" })
 
-local selectTab
-selectTab = UI.tabs(body, {
-	{ Id = "Portal", Text = "PORTAL" },
-	{ Id = "Album", Text = "\u{c1}LBUM" },
-}, { Size = UDim2.fromScale(0.50, 0.095), MaxWidth = 0.48 }, function(id)
+local selectTab, tabButtons
+local function updateAlbumTabBadges()
+	if not tabButtons or not profile then
+		return
+	end
+	local owned = (profile.Album and profile.Album.Owned) or {}
+	local claimed = (profile.Album and profile.Album.Claimed) or {}
+	local clearedMap = profile.GymsCleared or {}
+	local pendChars = 0
+	for id, def in pairs(Characters.List) do
+		if not def.Prototype and owned[id] ~= nil and not claimed["Char:" .. id] then
+			pendChars += 1
+		end
+	end
+	local pendBadges = 0
+	for _, gymId in ipairs(Gyms.Order) do
+		if clearedMap[gymId] == true and not claimed["Badge:" .. gymId] then
+			pendBadges += 1
+		end
+	end
+	if tabButtons.Album then
+		UI.badge(tabButtons.Album, pendChars > 0)
+	end
+	if tabButtons.Badges then
+		UI.badge(tabButtons.Badges, pendBadges > 0)
+	end
+end
+
+selectTab, tabButtons = UI.tabs(body, {
+	{ Id = "Album", Text = "PERSONAGENS", Icon = "book" },
+	{ Id = "Badges", Text = "INS\u{cd}GNIAS", Icon = "trophy" },
+}, { Size = UDim2.fromScale(0.56, 0.095), MaxWidth = 0.56 }, function(id)
 	currentTab = id
 	msg.Text = ""
 	for name, f in pairs(pages) do
@@ -188,20 +216,30 @@ selectTab = UI.tabs(body, {
 		releaseAllAlbumCards()
 	end
 	syncPortalStageMode()
-	refreshMain()
 	if id == "Album" then
+		win.Title.Text = "\u{c1}LBUM DE PERSONAGENS"
+		UI.paint(win.Header, "purple")
 		refreshAlbum()
+	elseif id == "Badges" then
+		win.Title.Text = "\u{c1}LBUM DE INS\u{cd}GNIAS"
+		UI.paint(win.Header, "gold")
+		if refreshBadges then
+			refreshBadges()
+		end
+	else
+		refreshMain()
 	end
+	updateAlbumTabBadges()
 end)
 
 local function page(name)
-	local f = UI.frame(body, { Name = name, Size = UDim2.fromScale(1, 0.78), Position = UDim2.fromScale(0, 0.16), Visible = name == "Portal" })
+	local f = UI.frame(body, { Name = name, Size = UDim2.fromScale(1, 0.78), Position = UDim2.fromScale(0, 0.16), Visible = name == "Album" })
 	UI.fillBetween(f, body:FindFirstChild("Tabs"), msg, 8)
 	pages[name] = f
 	return f
 end
 
--- Pagina placeholder na janela padrao (a aba Portal usa o HUD ao vivo bannerHud sobre o Palco 3D)
+-- Pagina placeholder (o Portal usa exclusivamente o Palco 3D bannerHud; o Album nunca abre o Portal)
 page("Portal")
 
 --------------------------------------------------------------------
@@ -306,8 +344,8 @@ local hudTaglineLabel = UI.text(titleCard, "TODOS OS ANIMES", {
 	ZIndex = 27,
 })
 
--- Abas centrais (PORTAL / ALBUM) com icones personalizados
-local hudTabsBox = UI.frame(topBar, { Name = "NavTabs", Size = UDim2.fromScale(0.35, 0.90), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 26 })
+-- NavTabs oculto no Portal (Album fica separado no botao do HUD, sem link direto para o Portal)
+local hudTabsBox = UI.frame(topBar, { Name = "NavTabs", Size = UDim2.fromScale(0.35, 0.90), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Visible = false, ZIndex = 26 })
 do
 	local hl = Instance.new("UIListLayout")
 	hl.FillDirection = Enum.FillDirection.Horizontal
@@ -1270,8 +1308,10 @@ refreshMain = function()
 
 	-- Titulo e cores tematicas tanto na janela padrao quanto no HUD 3D
 	local fullTitle = UI.upper(portal.Name) .. " \u{b7} " .. UI.upper(bCfg.Short or bCfg.Name)
-	win.Title.Text = fullTitle
-	UI.paint(win.Header, if gems then "lendario" else "header")
+	if currentTab == "Portal" then
+		win.Title.Text = fullTitle
+		UI.paint(win.Header, if gems then "lendario" else "header")
+	end
 	hudTitleLabel.Text = fullTitle
 	hudTaglineLabel.Text = theme.Tagline
 	hudTaglineLabel.TextColor3 = theme.Accent
@@ -2065,13 +2105,62 @@ releaseAllAlbumCards = function()
 	end
 end
 
+local function formatPrizeShort(prize): string
+	if not prize then
+		return ""
+	end
+	local parts = {}
+	if prize.Gold and prize.Gold > 0 then
+		table.insert(parts, UI.fmt(prize.Gold) .. "g")
+	end
+	if prize.Gems and prize.Gems > 0 then
+		table.insert(parts, UI.fmt(prize.Gems) .. " Gemas")
+	end
+	if prize.PassiveTokens and prize.PassiveTokens > 0 then
+		table.insert(parts, "+" .. prize.PassiveTokens .. " Passiva")
+	end
+	if prize.ShinyTokens and prize.ShinyTokens > 0 then
+		table.insert(parts, "+" .. prize.ShinyTokens .. " Shiny")
+	end
+	return table.concat(parts, " \u{b7} ")
+end
+
+local function claimAlbumReward(kind: string, targetId: string?)
+	if albumClaimBusy then
+		return
+	end
+	albumClaimBusy = true
+	local ok, text = Remotes:WaitForChild("ClaimAlbumReward"):InvokeServer(kind, targetId)
+	local okP, fresh = pcall(function()
+		return Remotes.GetProfile:InvokeServer()
+	end)
+	if okP and typeof(fresh) == "table" then
+		profile = fresh
+	end
+	albumClaimBusy = false
+	msg.TextColor3 = if ok then T.Palette.hpHigh else T.Palette.hpLow
+	msg.Text = tostring(text or "")
+	UI.play(if ok then "reward" else "error")
+	if currentTab == "Badges" and refreshBadges then
+		refreshBadges()
+	elseif currentTab == "Album" and refreshAlbum then
+		refreshAlbum()
+	end
+	updateAlbumTabBadges()
+end
+
 local function onAlbumCardClick(charId: string)
 	local def = Characters.Get(charId)
 	if not def then
 		return
 	end
 	local owned = profile and profile.Album and profile.Album.Owned or {}
+	local claimed = profile and profile.Album and profile.Album.Claimed or {}
 	local entry = owned[charId]
+	if entry and not claimed["Char:" .. charId] then
+		claimAlbumReward("Char", charId)
+		return
+	end
 	UI.play("click")
 	if entry then
 		local variants = {}
@@ -2083,11 +2172,39 @@ local function onAlbumCardClick(charId: string)
 		table.sort(variants)
 		local extra = if #variants > 0 then (" \u{b7} " .. table.concat(variants, ", ")) else ""
 		msg.TextColor3 = T.Palette.gold
-		msg.Text = string.format("%s \u{b7} %s \u{b7} %s \u{b7} %s%s", def.Name, Characters.AnimeDisplay(def.Anime), typeName(def.Type), Summon.RarityName[def.Rarity] or def.Rarity, extra)
+		msg.Text = string.format("%s \u{b7} %s \u{b7} %s \u{b7} %s%s (Recompensa resgatada)", def.Name, Characters.AnimeDisplay(def.Anime), typeName(def.Type), Summon.RarityName[def.Rarity] or def.Rarity, extra)
 	else
+		local prize = Summon.AlbumCharacterReward(def.Rarity)
 		msg.TextColor3 = T.Palette.inkSoft
-		msg.Text = string.format("??? \u{b7} Classe: %s \u{b7} Raridade: %s \u{b7} Invoque ou capture para desbloquear!", typeName(def.Type), Summon.RarityName[def.Rarity] or def.Rarity)
+		msg.Text = string.format("??? \u{b7} %s \u{b7} %s \u{b7} Pr\u{ea}mio ao desbloquear: %s", typeName(def.Type), Summon.RarityName[def.Rarity] or def.Rarity, formatPrizeShort(prize))
 	end
+end
+
+local function ensureAlbumClaimBadge(card)
+	local existing = card.Root:FindFirstChild("AlbumClaimTag")
+	if existing then
+		return existing
+	end
+	local pill, face = UI.panel(card.Root, {
+		Name = "AlbumClaimTag",
+		Size = UDim2.fromScale(0.88, 0.24),
+		Position = UDim2.fromScale(0.5, 0.94),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Color = "green",
+		Corner = T.Corner.Pill,
+		Shadow = false,
+		Visible = false,
+		ZIndex = 12,
+	})
+	UI.text(face, "RESGATAR", {
+		Name = "Label",
+		Size = UDim2.fromScale(0.92, 0.86),
+		Position = UDim2.fromScale(0.04, 0.07),
+		Role = "Small",
+		Color = "onDark",
+		ZIndex = 13,
+	})
+	return pill
 end
 
 local function updateAlbumGrid(force: boolean?)
@@ -2136,9 +2253,11 @@ local function updateAlbumGrid(force: boolean?)
 	end
 
 	local owned = profile.Album and profile.Album.Owned or {}
+	local claimed = profile.Album and profile.Album.Claimed or {}
 	for id, idx in pairs(want) do
 		local card = albumActive[id]
 		local entry = owned[id]
+		local canClaim = entry ~= nil and not claimed["Char:" .. id]
 		if not card then
 			card = table.remove(albumFree)
 			if not card then
@@ -2155,6 +2274,8 @@ local function updateAlbumGrid(force: boolean?)
 		elseif force then
 			card.SetAlbum(id, { Owned = entry ~= nil, Variants = entry and entry.Variants })
 		end
+		local claimTag = ensureAlbumClaimBadge(card)
+		claimTag.Visible = canClaim
 		card.Root.Name = "Entry_" .. id
 		local i0 = idx - 1
 		card.Root.Size = UDim2.fromOffset(cell, cell)
@@ -2194,6 +2315,7 @@ refreshAlbum = function()
 	albumIds = ids
 
 	local totalOwned = 0
+	local pendingChars = 0
 	local byType, byRarity = {}, {}
 	for _, id in ipairs(ids) do
 		local def = Characters.List[id]
@@ -2205,8 +2327,16 @@ refreshAlbum = function()
 			totalOwned += 1
 			byType[def.Type][1] += 1
 			byRarity[def.Rarity][1] += 1
+			if not claimed["Char:" .. id] then
+				pendingChars += 1
+			end
 		end
 	end
+
+	-- Atualiza carteira de Gold na janela do Album
+	UI.setIcon(walletHolder.Icon, "coin")
+	walletLabel.TextColor3 = T.Palette.gold
+	UI.countTo(walletLabel, profile.Gold or 0)
 
 	updateAlbumGrid(true)
 	task.defer(function()
@@ -2227,8 +2357,34 @@ refreshAlbum = function()
 		local h = UI.text(goalsList, text, { Name = "H" .. order, Size = UDim2.fromScale(1, 0), Role = "Small", Color = col or "inkSoft", AlignX = Enum.TextXAlignment.Left, LayoutOrder = order, Aspect = 8.5, RowMax = 28 })
 		return h
 	end
+	order += 1
+	local claimAllBtn = UI.button(goalsList, {
+		Name = "ClaimAllCharsBtn",
+		Text = if pendingChars > 0 then string.format("RESGATAR TUDO (%d)", pendingChars) else "NADA PENDENTE",
+		Icon = "gift",
+		Layout = "row",
+		Color = if pendingChars > 0 then "green" else "grey",
+		Size = UDim2.fromScale(1, 0),
+		Aspect = 6.0,
+		RowMax = 44,
+		Role = "Small",
+		Corner = 0.28,
+		LayoutOrder = order,
+		OnClick = function()
+			if pendingChars > 0 then
+				claimAlbumReward("AllChars", nil)
+			end
+		end,
+	})
+	UI.setDisabled(claimAllBtn, pendingChars == 0, if pendingChars > 0 then "green" else "grey")
+
 	header(string.format("COLE\u{c7}\u{c3}O: %d/%d", totalOwned, #ids), "gold")
-	header("Pr\u{ea}mio por grupo: " .. Summon.AlbumReward.Gold .. " gold + " .. Summon.AlbumReward.Gems .. " gemas")
+	header("POR PERSONAGEM NOVO", "gold")
+	for _, r in ipairs(Summon.RarityOrder) do
+		local pr = Summon.AlbumCharacterReward(r)
+		goalRow(string.format("%s: %s", Summon.RarityName[r], formatPrizeShort(pr)), rarityColor(r), false)
+	end
+	header("PR\u{ca}MIO POR GRUPO: " .. Summon.AlbumReward.Gold .. "g + " .. Summon.AlbumReward.Gems .. " Gemas")
 	header("CLASSES")
 	local types = {}
 	for t in pairs(byType) do
@@ -2251,6 +2407,176 @@ refreshAlbum = function()
 end
 
 --------------------------------------------------------------------
+-- Aba Insignias (Estojo de Insignias de Ginasio + Recompensas por Insignia)
+--------------------------------------------------------------------
+local badgesPage = page("Badges")
+local badgesTopBar = UI.frame(badgesPage, { Name = "TopBar", Size = UDim2.fromScale(1, 0.13), Position = UDim2.fromScale(0, 0) })
+local badgesSummaryLbl = UI.text(badgesTopBar, "INS\u{cd}GNIAS CONQUISTADAS: 0/0", {
+	Name = "Summary",
+	Size = UDim2.fromScale(0.62, 0.90),
+	Position = UDim2.fromScale(0.01, 0.05),
+	Role = "Body",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+})
+local claimAllBadgesBtn = UI.button(badgesTopBar, {
+	Name = "ClaimAllBadgesBtn",
+	Text = "RESGATAR TUDO (0)",
+	Icon = "gift",
+	Layout = "row",
+	Color = "grey",
+	Size = UDim2.fromScale(0.34, 0.90),
+	Position = UDim2.fromScale(1, 0.5),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Role = "Small",
+	Corner = 0.28,
+})
+claimAllBadgesBtn.Activated:Connect(function()
+	claimAlbumReward("AllBadges", nil)
+end)
+
+local badgesScroll = UI.scroll(badgesPage, {
+	Name = "BadgesList",
+	Size = UDim2.fromScale(1, 0.85),
+	Position = UDim2.fromScale(0, 0.15),
+	Gap = 0.028,
+	Flat = true,
+})
+
+refreshBadges = function()
+	UI.clear(badgesScroll)
+	if not profile then
+		return
+	end
+	UI.setIcon(walletHolder.Icon, "coin")
+	walletLabel.TextColor3 = T.Palette.gold
+	UI.countTo(walletLabel, profile.Gold or 0)
+
+	local clearedMap = profile.GymsCleared or {}
+	local claimed = (profile.Album and profile.Album.Claimed) or {}
+	local conqueredCount = 0
+	local pendingBadges = 0
+
+	for idx, gymId in ipairs(Gyms.Order) do
+		local gym = Gyms.List[gymId]
+		if not gym then
+			continue
+		end
+		local hasBadge = clearedMap[gymId] == true
+		local isClaimed = claimed["Badge:" .. gymId] == true
+		if hasBadge then
+			conqueredCount += 1
+			if not isClaimed then
+				pendingBadges += 1
+			end
+		end
+		local prize = Summon.AlbumBadgeReward(gym.Tier or idx)
+		local accent = gym.Accent or T.Palette.gold
+
+		local row, rface = UI.panel(badgesScroll, {
+			Name = "BadgeRow_" .. gymId,
+			Color = if hasBadge then "panelAlt" else "slot",
+			Size = UDim2.fromScale(0.99, 0),
+			Aspect = 8.4,
+			RowMax = 88,
+			Corner = 0.18,
+			Shadow = false,
+			StrokeColor = if hasBadge then accent else T.Palette.grey,
+			StrokeMult = if hasBadge then 1.25 else 0.7,
+			LayoutOrder = idx,
+		})
+		if hasBadge and not isClaimed then
+			UI.shine(row)
+		end
+
+		local emblemBg, eface = UI.panel(rface, {
+			Name = "EmblemBox",
+			Size = UDim2.fromScale(0.11, 0.82),
+			Position = UDim2.fromScale(0.015, 0.5),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Aspect = 1,
+			AspectAxis = Enum.DominantAxis.Height,
+			Color = if hasBadge then (gym.Color or "gold") else "slot",
+			Corner = 0.24,
+			Shadow = false,
+		})
+		local embIcon = UI.icon(eface, gym.BadgeIcon or "trophy", {
+			Name = "BadgeIcon",
+			Size = UDim2.fromScale(0.84, 0.84),
+			Position = UDim2.fromScale(0.5, 0.5),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			ZIndex = 4,
+		})
+		embIcon.ImageColor3 = if hasBadge then Color3.new(1, 1, 1) else Color3.fromRGB(95, 98, 118)
+		embIcon.ImageTransparency = if hasBadge then 0 else 0.55
+		if not hasBadge then
+			UI.icon(eface, "lock", {
+				Name = "LockIcon",
+				Size = UDim2.fromScale(0.42, 0.42),
+				Position = UDim2.fromScale(0.92, 0.92),
+				AnchorPoint = Vector2.new(1, 1),
+				ZIndex = 6,
+			})
+		end
+
+		UI.text(rface, string.format("<b>%s</b>  <font color='#C9C4E8'>(%s - Tier %d)</font>", gym.BadgeName, gym.Name, gym.Tier or idx), {
+			Name = "Title",
+			Size = UDim2.fromScale(0.58, 0.36),
+			Position = UDim2.fromScale(0.145, 0.10),
+			Role = "Body",
+			Color = if hasBadge then "gold" else "inkSoft",
+			AlignX = Enum.TextXAlignment.Left,
+			Rich = true,
+		})
+		UI.text(rface, string.format("L\u{ed}der: %s | Recompensa: %s", gym.LeaderName or gym.AnimeName, formatPrizeShort(prize)), {
+			Name = "Sub",
+			Size = UDim2.fromScale(0.58, 0.34),
+			Position = UDim2.fromScale(0.145, 0.52),
+			Role = "Small",
+			Color = if hasBadge then "onDark" else "inkSoft",
+			AlignX = Enum.TextXAlignment.Left,
+			StrokeMult = 0.35,
+		})
+
+		if hasBadge and not isClaimed then
+			UI.button(rface, {
+				Name = "ClaimBadge_" .. gymId,
+				Text = "RESGATAR",
+				Icon = "gift",
+				Layout = "row",
+				Color = "green",
+				Size = UDim2.fromScale(0.22, 0.66),
+				Position = UDim2.fromScale(0.98, 0.5),
+				AnchorPoint = Vector2.new(1, 0.5),
+				Role = "Small",
+				Corner = 0.28,
+				OnClick = function()
+					claimAlbumReward("Badge", gymId)
+				end,
+			})
+		elseif hasBadge and isClaimed then
+			UI.chip(rface, "RESGATADA", "gold", {
+				Name = "ClaimedChip",
+				Size = UDim2.fromScale(0.22, 0.56),
+				Position = UDim2.fromScale(0.98, 0.5),
+				AnchorPoint = Vector2.new(1, 0.5),
+			})
+		else
+			UI.chip(rface, "BLOQUEADA", "grey", {
+				Name = "LockedChip",
+				Size = UDim2.fromScale(0.22, 0.56),
+				Position = UDim2.fromScale(0.98, 0.5),
+				AnchorPoint = Vector2.new(1, 0.5),
+			})
+		end
+	end
+
+	badgesSummaryLbl.Text = string.format("INS\u{cd}GNIAS CONQUISTADAS: %d/%d", conqueredCount, #Gyms.Order)
+	UI.setText(claimAllBadgesBtn, if pendingBadges > 0 then string.format("RESGATAR TUDO (%d)", pendingBadges) else "NADA PENDENTE")
+	UI.setDisabled(claimAllBadgesBtn, pendingBadges == 0, if pendingBadges > 0 then "green" else "grey")
+end
+
+--------------------------------------------------------------------
 -- Perfil, portal e chat
 --------------------------------------------------------------------
 local function apply(p)
@@ -2259,9 +2585,12 @@ local function apply(p)
 	end
 	profile = p
 	updateBannerSelection()
+	updateAlbumTabBadges()
 	if win.IsOpen() then
 		if currentTab == "Album" then
 			refreshAlbum()
+		elseif currentTab == "Badges" and refreshBadges then
+			refreshBadges()
 		else
 			refreshMain()
 		end
@@ -2339,8 +2668,20 @@ local function openPortal(id, tab)
 	SummonChamber.Close()
 	updateBannerSelection()
 	win.Open()
-	selectTab(tab or "Portal")
-	fetchBannerFeatured()
+	if (tab or "Portal") == "Portal" then
+		currentTab = "Portal"
+		for name, f in pairs(pages) do
+			f.Visible = name == "Portal"
+		end
+		if releaseAllAlbumCards then
+			releaseAllAlbumCards()
+		end
+		syncPortalStageMode()
+		refreshMain()
+		fetchBannerFeatured()
+	else
+		selectTab(tab)
+	end
 end
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
@@ -2349,13 +2690,13 @@ ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	end
 end)
 
--- botao Album do HUD
+-- botao Album do HUD (abre exclusivamente o Album: abas PERSONAGENS e INSIGNIAS, sem acesso ao Portal)
 UI.onOpen("Album", function()
-	if win.IsOpen() and currentTab == "Album" then
+	if win.IsOpen() and (currentTab == "Album" or currentTab == "Badges") then
 		win.Close()
 		return
 	end
-	openPortal(PORTAL, "Album")
+	openPortal("Comum", "Album")
 end)
 
 UI.onBattle(function(inBattle)

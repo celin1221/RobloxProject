@@ -39,7 +39,7 @@ flowchart TD
 
 ## 2. Mapa Completo da Árvore de Código (`src/` ↔ Roblox Studio)
 
-Todos os **129 scripts ativos** do projeto estão extraídos, modularizados e sincronizados na pasta `src/`:
+Todos os **131 scripts ativos** do projeto estão extraídos, modularizados e sincronizados na pasta `src/`:
 
 ### 2.1. `src/shared/` → `ReplicatedStorage`
 | Caminho em `src/shared/` | Instância no Studio | Papel Arquitetural |
@@ -63,7 +63,7 @@ Todos os **129 scripts ativos** do projeto estão extraídos, modularizados e si
 | **`Battle/BattleConfig.luau`** | `ServerScriptService.Battle.BattleConfig` | Tempos de apresentação de cada evento (`EventDelay`), cooldown de gatilho e configuração padrão. |
 | **`Battle/PvPService.luau`** | `ServerScriptService.Battle.PvPService` | Filas **Competitiva** e **Casual** (`1x1` e `2x2`), Matchmaking Híbrido (pareamento local instantâneo + global entre servidores via `MemoryStoreService` + `TeleportService:ReserveServer`), ELO e placares globais separados (`PvPRank1x1_v1` / `PvPRank2x2_v1`), `leaderstats` nativo (`ELO` + `Patente`), Temporada Mensal Competitiva, atualização do Quadro 3D `Workspace.Map.PvPBoardMonument` e Duelo Amistoso por proximidade (Casual, sem ELO). |
 | **`Tower/TowerService.luau`** | `ServerScriptService.Tower.TowerService` | Progressão nos modos `Facil`, `Medio`, `Dificil` e `Infinito` (`1x1` e `2x2`), 5 Ginásios de Anime com desbloqueio sequencial (`Gyms.IsUnlocked`), drops de Tokens de Passiva (todos os modos) e Token Shiny (Chefes Infinito 15+), transição contínua (`NextTransition`), Modo Treino (`Practice`) e placares. |
-| **`Economy/SummonService.luau`** | `ServerScriptService.Economy.SummonService` | Portais Comum (gold) e Premium (gemas), Auto-Sell configurável (`SetAutoSell`), bloqueio de banners por Ginásio, raridade global **`Secreto`** (`1 em 15.000` em qualquer banner para conta `Nv. 15+`), garantia (*pity*), bloqueio regional via `PolicyService`, fusão e venda de repetidos. |
+| **`Economy/SummonService.luau`** | `ServerScriptService.Economy.SummonService` | Portais Comum (gold) e Premium (gemas), Auto-Sell configurável (`SetAutoSell`), resgates do Álbum (`ClaimAlbumReward` para personagens e insígnias via `AlbumService.Claim`), bloqueio de banners por Ginásio, raridade global **`Secreto`** (`1 em 15.000` em qualquer banner para conta `Nv. 15+`), garantia (*pity*), bloqueio regional via `PolicyService`, fusão e venda de repetidos. |
 | **`Economy/ShinyTransferService.luau`** | `ServerScriptService.Economy.ShinyTransferService` | Máquina 3D de Transferência Shiny (`Portão Oeste`): compra de `Token Shiny` (`50 Gemas` / `5x 225`) e transferência do status Brilhante sacrificando 1 Shiny da mesma espécie + `1 Token Shiny` + Gold por raridade. |
 | **`Economy/BaseService.luau` & `TrainingService.luau`** | `ServerScriptService.Economy.*` | Terrenos (`Plots`), passeio (`Gold/s` ao vivo), mineração (gold + minério bruto + 4 minérios de atributo com nível 1..10) e Cúpula de Vidro (Treino de +20 em +20, cronômetro, upgrade e bloqueios). |
 | **`Economy/InventoryService.luau`** | `ServerScriptService.Economy.InventoryService` | Compra e uso de itens (Poções, Cura-Status, Éter, Reviver, Selos) dentro e fora de batalha. |

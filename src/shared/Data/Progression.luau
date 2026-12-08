@@ -49,11 +49,18 @@ function Progression.VictoryXp(enemyLevels: { number }, doubleXp: boolean?): num
 	return Progression.XpPerEnemyLevel * sum * (if doubleXp then 2 else 1)
 end
 
--- Multiplicador base de um membro salvo: estrelas (+5% cada), variante e Despertar (+10%)
+-- Multiplicador base de um membro salvo: estrelas (+5% cada), variante, Despertar (+10%) e Sinergia Tematica (+8%)
 function Progression.MemberMultiplier(m): number
 	local variantBonus = (m.Variant and Characters.VariantBonus and Characters.VariantBonus[m.Variant]) or 0
 	local awakenedBonus = if m and m.Awakened == true then Awakening.StatBonus else 0
-	return Summon.StarMultiplier(m.Stars) * (1 + variantBonus) * (1 + awakenedBonus)
+	local synergyBonus = if Characters.HasThematicSynergy(m) then Characters.ThematicSynergyBonus else 0
+	return Summon.StarMultiplier(m.Stars) * (1 + variantBonus) * (1 + awakenedBonus) * (1 + synergyBonus)
+end
+
+-- Multiplicador de batalha na Ranqueada (sem Estrelas/Variante/+10% Despertar; mantem Sinergia Tematica da Passiva +8%)
+function Progression.RankedMemberMultiplier(m): number
+	local synergyBonus = if Characters.HasThematicSynergy(m) then Characters.ThematicSynergyBonus else 0
+	return 1 + synergyBonus
 end
 
 -- Multiplicadores finais por atributo (estrelas, variante, Genetica e Treino)
@@ -79,12 +86,13 @@ function Progression.MemberStats(m)
 	return stats
 end
 
--- Atributos normalizados da Ranqueada (Nv. 50, colecao 1.00x, Secreto = Lendario, sem Estrelas/Variante/+10% Despertar; Genetica e Treino ativos)
+-- Atributos normalizados da Ranqueada (Nv. 50, colecao 1.00x, Secreto = Lendario, sem Estrelas/Variante/+10% Despertar; Genetica, Treino e Sinergia Tematica ativos)
 function Progression.RankedMemberStats(m)
 	local stats = Characters.StatsAt(m.CharacterId, Progression.MaxLevel, { Ranked = true })
+	local rankedMult = Progression.RankedMemberMultiplier(m)
 	local mults = Genetics.MultipliersFor(m and m.Genetics, m and m.Training)
 	for k, v in pairs(stats) do
-		local mult = mults[k] or 1
+		local mult = (mults[k] or 1) * rankedMult
 		if mult ~= 1 then
 			stats[k] = math.max(1, math.floor(v * mult + 0.5))
 		end
@@ -129,6 +137,8 @@ function Progression.StatBreakdown(m)
 		BaseMultiplier = baseMult,
 		Awakened = m ~= nil and m.Awakened == true,
 		AwakenedBonusPct = if m ~= nil and m.Awakened == true then math.floor(Awakening.StatBonus * 100 + 0.5) else 0,
+		HasThematicSynergy = Characters.HasThematicSynergy(m),
+		ThematicSynergyPct = if Characters.HasThematicSynergy(m) then math.floor(Characters.ThematicSynergyBonus * 100 + 0.5) else 0,
 		TotalBase = totalBase,
 		TotalFinal = totalFinal,
 	}

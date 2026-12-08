@@ -1746,8 +1746,10 @@ assert(Summon.ShouldAutoSell(asCfg, "Lendario", false, false) == false and Summo
 assert(sg.SummonGui.SummonClient.Source:find("AutoSellPanel", 1, true) and sss.Economy.SummonService.Source:find("SetAutoSell", 1, true),
     "SummonClient/SummonService must implement Auto-Sell")
 
-assert(sg.PassiveRerollGui.PassiveRerollClient.Source:find("AutoRollBtn", 1, true) and sg.PassiveRerollGui.PassiveRerollClient.Source:find("AutoTargetsBtn", 1, true),
-    "PassiveRerollClient must include AutoRollBtn and AutoTargetsBtn")
+assert(sg.PassiveRerollGui.PassiveRerollClient.Source:find("AutoRollBtn", 1, true) and sg.PassiveRerollGui.PassiveRerollClient.Source:find("StartAutoRollBtn", 1, true),
+    "PassiveRerollClient must include unified AutoRollBtn and StartAutoRollBtn")
+assert(not sg.PassiveRerollGui.PassiveRerollClient.Source:find("AutoTargetsBtn", 1, true),
+    "PassiveRerollClient must NOT have separate AutoTargetsBtn")
 assert(typeof(Passives.AutoRollSpeedMult) == "number" and Passives.AutoRollSpeedMult > 0, "Passives.AutoRollSpeedMult must be defined")
 
 assert(Summon.ShinyTokenGemCost == 50 and Summon.ShinyTokenOffers.Shiny1.Gems == 50, "Expected Shiny Token price == 50 Gems")
@@ -1784,7 +1786,58 @@ assert(sss.Tower.TowerService.Source:find("NextTransition", 1, true) and sss.Bat
 assert(sg.BattleGui.BattleClient.Source:find("StageTransitionOverlay", 1, true) and sg.BattleGui.BattleClient.Source:find("showStageTransition", 1, true),
     "BattleClient must render StageTransitionOverlay during Tower/Gym fight transitions")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 35: PolishBatch3 (Unified Passive AutoRoll, No Overlapping Lamp, Thematic Synergy +8%, Tutorial Arrow & Tower Entrance, Album No-Portal + Char/Badge Claims)
+-- 1. No colliding Decor.LanternaPedra inside PassiveRerollShrine front-right lantern post (152, *, 9.2)
+local decor35 = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Decor")
+if decor35 then
+    for _, ch in ipairs(decor35:GetChildren()) do
+        if ch.Name == "LanternaPedra" then
+            local pos = if ch:IsA("BasePart") then ch.Position elseif ch:IsA("Model") then ch:GetPivot().Position else Vector3.zero
+            assert((pos - Vector3.new(152, pos.Y, 9.2)).Magnitude >= 4.5, "Colliding LanternaPedra still present at PassiveRerollShrine entrance!")
+        end
+    end
+end
+
+-- 2. Thematic Synergy (+8%) exclusively for Legendary/Secret with their unique Legendary passive
+assert(Characters.ThematicSynergyBonus == 0.08, "Expected ThematicSynergyBonus == 0.08")
+assert(Characters.ThematicSynergyPassiveId("BarbaBranca") == "TremorDosMares", "Expected BarbaBranca synergy -> TremorDosMares")
+assert(Characters.ThematicSynergyPassiveId("Setero") == "InfinitoAbsoluto", "Expected Setero synergy -> InfinitoAbsoluto")
+assert(Characters.ThematicSynergyPassiveId("Sukuna") == "ReiDasMaldicoes", "Expected Sukuna synergy -> ReiDasMaldicoes")
+assert(Characters.ThematicSynergyPassiveId("Kaen") == nil and Characters.ThematicSynergyPassiveId("Naruto") == nil,
+    "Non-Legendary/Secret characters must NOT have Thematic Synergy")
+local bbSyn = { CharacterId = "BarbaBranca", Level = 50, PassiveId = "TremorDosMares", Genetics = { HP = 50, Attack = 50, Defense = 50, Speed = 50 }, Training = { HP = 0, Attack = 0, Defense = 0, Speed = 0 } }
+local bbNoSyn = { CharacterId = "BarbaBranca", Level = 50, PassiveId = "Firmeza", Genetics = { HP = 50, Attack = 50, Defense = 50, Speed = 50 }, Training = { HP = 0, Attack = 0, Defense = 0, Speed = 0 } }
+assert(Characters.HasThematicSynergy(bbSyn) == true and Characters.HasThematicSynergy(bbNoSyn) == false, "HasThematicSynergy check failed")
+assert(math.abs(Progression.MemberMultiplier(bbSyn) - 1.08) < 1e-6 and math.abs(Progression.MemberMultiplier(bbNoSyn) - 1.0) < 1e-6,
+    "MemberMultiplier must apply +8% for Thematic Synergy")
+assert(math.abs(Progression.RankedMemberMultiplier(bbSyn) - 1.08) < 1e-6 and math.abs(Progression.RankedMemberMultiplier(bbNoSyn) - 1.0) < 1e-6,
+    "RankedMemberMultiplier must apply +8% for Thematic Synergy")
+assert(Progression.RankedMemberStats(bbSyn).Attack > Progression.RankedMemberStats(bbNoSyn).Attack,
+    "RankedMemberStats must reflect +8% Thematic Synergy")
+assert(sg.PassiveRerollGui.PassiveRerollClient.Source:find("SINERGIA TEM", 1, true) and sg.CharacterDetailGui.CharacterDetailClient.Source:find("SINERGIA TEM", 1, true),
+    "PassiveRerollClient and CharacterDetailClient must display SINERGIA TEMATICA badge")
+
+-- 3. Tutorial Guide arrow direction (player -> target) and Tower EntrancePoint lookup
+local tutSrc35 = sps28.TutorialGuideClient.Source
+assert(tutSrc35:find("arrows.Attachment0 = targetAtt", 1, true) and tutSrc35:find("arrows.Attachment1 = a0", 1, true) and tutSrc35:find("arrows.TextureSpeed = -2.5", 1, true),
+    "TutorialGuideClient beam must orient Attachment0=targetAtt, Attachment1=a0, TextureSpeed=-2.5 (player -> target)")
+assert(tutSrc35:find('workspace:FindFirstChild("Tower")', 1, true) and tutSrc35:find("EntrancePoint", 1, true),
+    "TutorialGuideClient must resolve Tower/Gym target via workspace.Tower.EntrancePoint")
+
+-- 4. Album rewards (characters & badges) + No Portal tab inside Album
+assert(Summon.AlbumCharacterReward("Comum").Gold == 250 and Summon.AlbumCharacterReward("Comum").Gems == 2, "Expected Comum album reward 250g + 2g")
+assert(Summon.AlbumCharacterReward("Lendario").PassiveTokens == 1 and Summon.AlbumCharacterReward("Secreto").ShinyTokens == 1,
+    "Expected Lendario +1 PassiveToken and Secreto +1 ShinyToken in Album rewards")
+assert(Summon.AlbumBadgeReward(1).Gold == 1000 and Summon.AlbumBadgeReward(1).Gems == 5 and Summon.AlbumBadgeReward(1).PassiveTokens == 1, "Expected Tier 1 Badge reward")
+assert(Summon.AlbumBadgeReward(5).Gold == 5000 and Summon.AlbumBadgeReward(5).Gems == 15 and Summon.AlbumBadgeReward(5).PassiveTokens == 1, "Expected Tier 5 Badge reward")
+assert(Summon.AlbumBadgeReward(6).Gold == 6000 and Summon.AlbumBadgeReward(6).Gems == 17, "Expected scalable Tier 6+ Badge reward")
+local sumSrc35 = sg.SummonGui.SummonClient.Source
+assert(sumSrc35:find('{ Id = "Badges", Text = "INS', 1, true) and sumSrc35:find("ClaimAllCharsBtn", 1, true) and sumSrc35:find("ClaimAllBadgesBtn", 1, true),
+    "SummonClient Album must include Badges tab and ClaimAll buttons")
+assert(not sumSrc35:find('{ Id = "Portal", Text = "PORTAL" }', 1, true),
+    "SummonClient Album window must NOT include a Portal tab")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

@@ -1652,6 +1652,40 @@ function Characters.MemberPassive(member: any)
 	return if pid then Passives.Get(pid) else nil, source
 end
 
+-- Sinergia Tematica: +8% em todos os 4 atributos quando um Lendario/Secreto equipa sua passiva Lendaria unica
+Characters.ThematicSynergyBonus = 0.08
+
+function Characters.ThematicSynergyPassiveId(id: string?): string?
+	if typeof(id) ~= "string" then
+		return nil
+	end
+	local def = Characters.List[id]
+	if not def or (def.Rarity ~= "Lendario" and def.Rarity ~= "Secreto") then
+		return nil
+	end
+	local pid = def.Passive
+	if typeof(pid) ~= "string" or pid == "" then
+		return nil
+	end
+	local pDef = Passives.Get(pid)
+	if pDef and pDef.Rarity == "Lendario" then
+		return pid
+	end
+	return nil
+end
+
+function Characters.HasThematicSynergy(member: any): boolean
+	if typeof(member) ~= "table" then
+		return false
+	end
+	local wanted = Characters.ThematicSynergyPassiveId(member.CharacterId)
+	if not wanted then
+		return false
+	end
+	local activeId = Characters.MemberPassiveId(member)
+	return activeId == wanted
+end
+
 function Characters.SecretPassiveOf(id: string)
 	local def = Characters.List[id]
 	return if def and def.SecretPassive then Passives.Get(def.SecretPassive) else nil

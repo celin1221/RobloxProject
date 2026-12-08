@@ -560,20 +560,24 @@ refresh = function()
 	genAvgLabel.Text = string.format("Gen\u{e9}tica m\u{e9}dia: <font color='#73F5FF'>%.0f%%</font>", bd.GeneticsAvg)
 	trnAvgLabel.Text = string.format("Treino m\u{e9}dio: <font color='#FFCE54'>%.0f%%</font>", bd.TrainingAvg)
 	local awPow = if awakened then " (+10% Desperto)" else ""
-	powerLabel.Text = string.format("Geral: %d  (Base %d)%s", bd.TotalFinal, bd.TotalBase, awPow)
+	local synPow = if bd.HasThematicSynergy then string.format(" (+%d%% Sinergia)", bd.ThematicSynergyPct or 8) else ""
+	powerLabel.Text = string.format("Geral: %d  (Base %d)%s%s", bd.TotalFinal, bd.TotalBase, awPow, synPow)
 
-	-- Atualiza Card de Passiva (passiva roletada/secreta real do membro + botao de troca para Despertos)
+	-- Atualiza Card de Passiva (passiva roletada/secreta real do membro + selo Sinergia Tematica + troca para Despertos)
 	local passive, passSrc = Characters.MemberPassive(m)
+	local hasSyn = Characters.HasThematicSynergy(m)
 	local hasSecretLocked = (not awakened) and Characters.HasAwakening(def.Id)
 	local canSwitchMode = awakened and Characters.HasAwakening(def.Id) and typeof(m.PassiveId) == "string" and m.PassiveId ~= ""
 	if passive then
 		local tierColHex = passive.Hex or (if passSrc == "Secret" then "#F578FF" elseif passive.Rarity == "Lendario" then "#FFD254" else "#A8BEDF")
 		local tierTag = if passSrc == "Secret" then "PASSIVA SECRETA" else ("PASSIVA " .. string.upper(passive.RarityLabel or passive.Rarity or ""))
+		local synSuffix = if hasSyn then "  <font color='#FFD254'><b>[SINERGIA TEM\u{c1}TICA +8%]</b></font>" else ""
 		local lockSuffix = if passSrc == "Rolled" and m.PassiveLocked == true then "  <font color='#FFD254'>[TRAVA]</font>" else ""
 		UI.paint(passiveCard, if passSrc == "Secret" then "purple" elseif passive.Rarity == "Lendario" then "lendario" else "panelAlt")
 		UI.setIcon(passiveIcon, if passSrc == "Secret" or passive.Rarity == "Lendario" then "star" else "sparkle")
-		passiveTitle.Text = string.format("<font color='%s'>%s</font>  \u{b7}  <b>%s</b>%s", tierColHex, tierTag, passive.Name, lockSuffix)
-		passiveDesc.Text = passive.Description or ""
+		passiveTitle.Text = string.format("<font color='%s'>%s</font>  \u{b7}  <b>%s</b>%s%s", tierColHex, tierTag, passive.Name, synSuffix, lockSuffix)
+		local extraSynDesc = if hasSyn then " Sinergia Tem\u{e1}tica ativa: +8% em todos os 4 atributos!" else ""
+		passiveDesc.Text = (passive.Description or "") .. extraSynDesc
 	else
 		UI.paint(passiveCard, "panelAlt")
 		UI.setIcon(passiveIcon, "sparkle")

@@ -211,6 +211,8 @@ if RunService:IsStudio() then
 			return ShinyTransferService.BuyWithGems(player, ...)
 		elseif action == "setautosell" then
 			return require(ServerScriptService.Economy.SummonService).SetAutoSell(player, ...)
+		elseif action == "claimalbum" then
+			return require(ServerScriptService.Economy.SummonService).ClaimAlbumReward(player, ...)
 		elseif action == "raid" then
 			return RaidService.Dev(player, ...)
 		elseif action == "pvp" then

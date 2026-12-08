@@ -227,6 +227,32 @@ end
 Summon.SellPrice = { Comum = 50, Raro = 150, Epico = 600, Lendario = 4000, Secreto = 12000 }
 Summon.AlbumReward = { Gold = 1000, Gems = 10 }
 
+-- Recompensas resgataveis no Album por cada novo personagem desbloqueado (por raridade)
+Summon.AlbumCharacterRewards = {
+	Comum = { Gold = 250, Gems = 2 },
+	Raro = { Gold = 500, Gems = 4 },
+	Epico = { Gold = 1000, Gems = 8 },
+	Lendario = { Gold = 2500, Gems = 15, PassiveTokens = 1 },
+	Secreto = { Gold = 10000, Gems = 50, ShinyTokens = 1 },
+}
+
+function Summon.AlbumCharacterReward(rarity: string?)
+	return Summon.AlbumCharacterRewards[rarity or "Comum"] or Summon.AlbumCharacterRewards.Comum
+end
+
+-- Recompensas resgataveis na aba Insignias do Album por cada Insignia conquistada (escala por Tier; suporta novos Ginasios)
+Summon.AlbumBadgeTierGems = { [1] = 5, [2] = 8, [3] = 10, [4] = 12, [5] = 15 }
+
+function Summon.AlbumBadgeReward(tier: number?)
+	local t = math.max(1, math.floor(tonumber(tier) or 1))
+	local gems = Summon.AlbumBadgeTierGems[t] or (5 + t * 2)
+	return {
+		Gold = t * 1000,
+		Gems = gems,
+		PassiveTokens = 1,
+	}
+end
+
 -- Auto-Sell configuravel no HUD de invocacao (somente Comum/Raro/Epico; SEMPRE protege Brilhantes)
 Summon.AutoSellRarities = { "Comum", "Raro", "Epico" }
 Summon.AutoSellAllowed = { Comum = true, Raro = true, Epico = true }

@@ -343,6 +343,25 @@ local function collectionCount(data): number
 	return n
 end
 
+-- Resgata recompensas do Album (personagem desbloqueado, insignia conquistada ou resgate em lote)
+function SummonService.ClaimAlbumReward(player: Player, kind: any, targetId: any)
+	local data = PlayerDataService.Get(player)
+	if not data then
+		return false, "Dados ainda carregando."
+	end
+	if typeof(kind) ~= "string" then
+		return false, "Pedido inv\u{e1}lido."
+	end
+	local ok, msg, totals = AlbumService.Claim(data, kind, if typeof(targetId) == "string" then targetId else nil)
+	if not ok then
+		return false, msg
+	end
+	player:SetAttribute("LiveGold", data.Gold or 0)
+	PlayerDataService.MarkChanged(player)
+	task.spawn(PlayerDataService.SaveNow, player)
+	return true, msg, totals
+end
+
 -- Salva configuracao de Auto-Sell do Summon no perfil (somente Comum/Raro/Epico + KeepNew; Brilhantes sempre protegidos)
 function SummonService.SetAutoSell(player: Player, cfg: any)
 	local data = PlayerDataService.Get(player)
@@ -602,6 +621,7 @@ function SummonService.Init()
 	ensureRF("SellCharacter").OnServerInvoke = guarded(SummonService.SellCharacter)
 	ensureRF("SellUnfavorited").OnServerInvoke = guarded(SummonService.SellUnfavorited)
 	ensureRF("SetAutoSell").OnServerInvoke = guarded(SummonService.SetAutoSell)
+	ensureRF("ClaimAlbumReward").OnServerInvoke = guarded(SummonService.ClaimAlbumReward)
 	Players.PlayerRemoving:Connect(function(player)
 		busy[player] = nil
 	end)
