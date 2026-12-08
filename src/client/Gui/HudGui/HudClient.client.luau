@@ -204,9 +204,10 @@ local MENU = {
 	{ "Album", "book", "\u{c1}LBUM", "red" },
 }
 local menuButtons = {}
+local menuPulseFrames = {}
 for i, e in ipairs(MENU) do
 	local col, row = (i - 1) % 3, (i - 1) // 3
-	menuButtons[e[1]] = UI.button(menu, {
+	local btn = UI.button(menu, {
 		Name = e[1] .. "Button", Icon = e[2], Text = e[3], Color = e[4], Layout = "stack", Role = "Small",
 		Size = UDim2.fromScale(0.29, 0.42), Position = UDim2.fromScale(col * 0.355, row * 0.55), Aspect = 1, Corner = 0.26,
 		OnClick = function()
@@ -216,7 +217,81 @@ for i, e in ipairs(MENU) do
 			UI.open(e[1])
 		end,
 	})
+	menuButtons[e[1]] = btn
+
+	-- Brilho piscante de tutorial no botao do HUD quando a missao atual pede este menu
+	local pulse = Instance.new("Frame")
+	pulse.Name = "TutorialPulse"
+	pulse.Size = UDim2.fromScale(1.12, 1.12)
+	pulse.Position = UDim2.fromScale(0.5, 0.5)
+	pulse.AnchorPoint = Vector2.new(0.5, 0.5)
+	pulse.BackgroundColor3 = Color3.fromRGB(255, 224, 92)
+	pulse.BackgroundTransparency = 0.72
+	pulse.BorderSizePixel = 0
+	pulse.ZIndex = (btn.ZIndex or 2) + 8
+	pulse.Visible = false
+	pulse.Active = false
+	local pc = Instance.new("UICorner")
+	pc.CornerRadius = UDim.new(0.28, 0)
+	pc.Parent = pulse
+	local ps = Instance.new("UIStroke")
+	ps.Name = "Ring"
+	ps.Color = Color3.fromRGB(255, 222, 82)
+	ps.Thickness = 4
+	ps.Transparency = 0
+	ps.Parent = pulse
+	local tag = Instance.new("Frame")
+	tag.Name = "Tag"
+	tag.Size = UDim2.fromScale(0.86, 0.3)
+	tag.Position = UDim2.fromScale(0.5, -0.18)
+	tag.AnchorPoint = Vector2.new(0.5, 0.5)
+	tag.BackgroundColor3 = Color3.fromRGB(255, 196, 28)
+	tag.BorderSizePixel = 0
+	tag.ZIndex = pulse.ZIndex + 2
+	tag.Active = false
+	local tc = Instance.new("UICorner")
+	tc.CornerRadius = UDim.new(0.5, 0)
+	tc.Parent = tag
+	UI.stroke(tag, nil, 0.7)
+	UI.text(tag, "AQUI", {
+		Name = "Text",
+		Size = UDim2.fromScale(0.92, 0.84),
+		Position = UDim2.fromScale(0.04, 0.08),
+		Role = "Small",
+		Color = "onDark",
+		ZIndex = tag.ZIndex + 1,
+		StrokeMult = 0.6,
+	})
+	tag.Parent = pulse
+	pulse.Parent = btn
+	menuPulseFrames[e[1]] = pulse
 end
+
+RunService.RenderStepped:Connect(function()
+	local targetMenu = if profile and profile.StarterChosen and currentTrackStep and not currentTrackDone and not UI.inBattle()
+		then currentTrackStep.PulseMenu
+		else nil
+	local blink = 0.5 + 0.5 * math.sin(os.clock() * 6.5)
+	for id, pulse in pairs(menuPulseFrames) do
+		local active = (id == targetMenu)
+		pulse.Visible = active
+		if active then
+			pulse.BackgroundTransparency = 0.55 + 0.38 * (1 - blink)
+			local ring = pulse:FindFirstChild("Ring")
+			if ring and ring:IsA("UIStroke") then
+				ring.Thickness = 3 + 3.2 * blink
+				ring.Transparency = 0.45 * (1 - blink)
+			end
+			local tag = pulse:FindFirstChild("Tag")
+			if tag and tag:IsA("Frame") then
+				tag.Position = UDim2.fromScale(0.5, -0.18 - 0.09 * blink)
+			end
+		end
+	end
+	if trackBtn.Visible and currentTrackDone then
+		trackStroke.Thickness = 2.2 + 2.2 * blink
+	end
+end)
 -- Configuracoes: engrenagem no canto de cima a direita + botao discreto da Arena PvP ao lado
 local settingsButton = UI.button(hud, { Name = "SettingsButton", Icon = "gear", Color = "grey", Layout = "icon", Size = UDim2.fromScale(0.10, 0.12), Position = UDim2.fromScale(0.985, 0.028), AnchorPoint = Vector2.new(1, 0), Aspect = 1, AspectAxis = Enum.DominantAxis.Height, MaxSize = Vector2.new(52, 52), Corner = 0.3,
 	OnClick = function()
@@ -836,9 +911,7 @@ local function buildStarterCards()
 		})
 		local st = Characters.StatsAt(id, Progression.StarterLevel)
 		UI.text(face, string.format("HP %d  ATQ %d\nDEF %d  VEL %d", st.HP, st.Attack, st.Defense, st.Speed), { Name = "Stats", Size = UDim2.fromScale(0.88, 0.115), Position = UDim2.fromScale(0.06, 0.645), Role = "Small" })
-		if animeName ~= "" then
-			UI.text(face, "Libera Banner " .. animeName, { Name = "BannerUnlock", Size = UDim2.fromScale(0.88, 0.062), Position = UDim2.fromScale(0.06, 0.765), Role = "Small", Color = "gold", StrokeMult = 0.4 })
-		end
+		UI.text(face, "Ven\u{e7}a Gin\u{e1}sios para liberar Banners", { Name = "BannerHint", Size = UDim2.fromScale(0.88, 0.062), Position = UDim2.fromScale(0.06, 0.765), Role = "Small", Color = "inkSoft", StrokeMult = 0.4 })
 		UI.button(face, {
 			Name = "Choose_" .. id, Text = "ESCOLHER", Color = "green", Size = UDim2.fromScale(0.82, 0.135), Position = UDim2.fromScale(0.09, 0.84), Role = "Body",
 			Sound = "reward",

@@ -1171,6 +1171,10 @@ function UI.closeAllWindows()
 	end
 end
 
+function UI.anyWindowOpen(): boolean
+	return next(openWindows) ~= nil
+end
+
 -- Abas: lista de { Id, Text, Icon? }. Retorna funcao select(id)
 local DEFAULT_TAB_ICONS = {
 	Login = "gift", Baus = "chest", Missoes = "scroll", Temporada = "trophy", Codigos = "ticket",

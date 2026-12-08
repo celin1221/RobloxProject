@@ -195,6 +195,8 @@ function InventoryService.HealAll(player: Player)
 		m.StatusTurns = nil
 		m.Pp = nil
 	end
+	data.Tutorial = data.Tutorial or { Heals = 0, StarUps = 0, PassiveRolls = 0 }
+	data.Tutorial.Heals = (tonumber(data.Tutorial.Heals) or 0) + 1
 	changed(player)
 	return true, if healed > 0 then "Seu time foi curado! HP, PP e status restaurados." else "Seu time j\u{e1} est\u{e1} em plena forma."
 end

@@ -1930,3 +1930,48 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 **Pendências (Configuração no Painel do Roblox antes de abrir o Beta)**
 - Ajustar **Max Players por servidor de `60` para `10`** no Creator Hub / Game Settings > Places (o mapa possui exatamente 10 Bases `Plot01..Plot10` e 10 Arenas `Arena01..Arena10`).
 - Confirmar **Enable Studio Access to API Services** e publicar a versão (`Publish to Roblox`) para o Beta.
+
+
+## Lote 1 de Correções dos Feedbacks do Beta Test (08/12/2026)
+
+**Feito (todos os 12 itens solicitados pelos Beta Testers)**
+- **1. Torre — Raridades por Dificuldade e Curva Mais Acessível (`src/shared/Data/Tower.luau`, `src/server/Tower/TowerService.luau`, `src/shared/Data/Genetics.luau`):**
+  - **Fácil (`Nv. 4..8`, Genética `15`, Treino `0`):** `Lendário = 0%` e `Secreto = 0%` (nunca enfrenta Lendário nem Secreto).
+  - **Média (`Nv. 12..20`, Genética `30`, Treino `20`):** chance de `Lendário` reduzida para `5%`, `Secreto = 0%`.
+  - **Difícil (`Nv. 25..38`, Genética `48`, Treino `55`) e Infinito (`BaseLevel 8`, Genética `60`, Treino `85`, Secreto só andar `15+`):** `Secreto` permitido apenas aqui com chance baixa (`2%`).
+  - `TowerService` agora seleciona oponentes via `pickTowerCharacter()` respeitando estritamente `RarityWeights` e `allowSecret`.
+- **2. Buffs e Nerfs de Atributos = ±25% por Estágio (`src/shared/Core/DamageCalc.luau`):**
+  - `DamageCalc.StageMultiplier` alterado de `+50%` para **`+25%`** por estágio (`1 + 0.25 * s` para buffs; `4 / (4 - s)` para debuffs).
+- **3. Remoção da Aba `REPETIDOS` + Máquina 3D de Evolução de Estrelas no Portão Oeste + HUD com Seleção a Dedo (`Summon.luau`, `StarEvolutionService.luau`, `StarEvolutionClient.client.luau`, `SummonClient.client.luau`, `Net.luau`, `DataMain.server.luau`):**
+  - Removida completamente a aba `REPETIDOS` (`Dupes`) do `SummonClient` (venda agora exclusiva da aba `Equipe`).
+  - Aberta passagem permanente na montanha Oeste (`ParedeO` em `X = -192, Z = -11..+11`, simétrica ao Portão Leste de Passivas, `0` sobreposição com `Plot01..Plot10`) levando ao santuário **`Workspace.Map.StarEvolutionShrine`** em `(-220, 8.35, 0)` com `StarEvolutionPrompt` e partículas puras `StarMotes`.
+  - Custo em **Gold proporcional ao nível de estrela (`0→5★`) e à raridade** (`Summon.StarEvolutionCost`: base `250..8.000` × multiplicador `1.0x..5.0x`).
+  - Nova HUD `StarterGui/StarEvolutionGui` (`StarEvolutionClient`): seleção **a dedo** do herói principal e das **2 cópias sacrificadas** usando a própria tela unificada `Equipe 3D` (`UI.pickCharacter`), além de botão **`AUTOPREENCHER`** (preenche apenas as 2 cópias sacrificadas, protegendo Favoritos, Time, Despertos e Cápsula de Treino).
+- **4. Alertas Visuais de HP Fora de Batalha (`src/shared/TeamCards.luau`):**
+  - Barra de HP mais grossa e nítida sempre visível nos cartões fora de batalha (`TeamBarGui` e `EquipeGui`).
+  - Fundo opaco **amarelo + selo `HP BAIXO`** quando `0 < HP < 25%` e fundo opaco **vermelho + selo `DERROTADO`** quando `HP <= 0`.
+- **5. Título Flutuante do Centro de Cura (`Workspace.Map.HealingCenter`):**
+  - Adicionado `HealingTitleAnchor.TituloFlutuante` (`"CENTRO DE CURA"` / `"CURE SEU TIME GRÁTIS"`, visível até `180` studs).
+- **6. Troca de Personagem em Batalha com Modelo 3D Completo (`src/client/Gui/BattleGui/BattleClient.client.luau`):**
+  - Os 6 cartões da aba `Time` em batalha agora exibem o **modelo 3D completo de corpo inteiro** (`frameFullBodyModel` com rotação suave e preview de Despertar) e cobertura opaca vermelha escrita **`DERROTADO`** (ou `DERROTADO - REVIVER` ao usar Reviver) nos derrotados.
+- **7. Lago Corrigido (`Workspace.Map.Decor.Lago`):**
+  - Todas as 7 folhas (`Folha`) reposicionadas rentes à superfície da água (`Y = 6.03`, água em `Y = 6.00`) e as 5 carpas (`Carpa`) submersas (`Y = 5.35`).
+- **8. Corrida Natural + Dash Animado + Pulo Duplo (`StarterPlayer.CharacterWalkSpeed = 24`, `src/client/PlayerScripts/MovementClient.client.luau`, `src/shared/UI.luau`):**
+  - Velocidade base alterada para **`24`** (corrida natural em vez de caminhada lenta).
+  - Novo `MovementClient`: **Pulo Duplo** livre no ar com giro acrobático procedural e rajada de partículas puras + **Dash animado** (`Q` / `LeftShift` ou botão circular `DASH` no canto inferior direito) com inclinação de corrida anime, rastro `Trail` fluido, partículas puras e cooldown de `1.15s`.
+- **9. Banners Liberados Apenas pelos Ginásios (`src/server/Data/ProgressionService.luau`, `src/client/Gui/HudGui/HudClient.client.luau`):**
+  - Escolher o inicial não desbloqueia mais o banner daquele anime; apenas o banner genérico `Recrutas` fica aberto inicialmente até vencer os Ginásios. Texto dos cartões iniciais atualizado.
+- **10. Ginásios Rebalanceados — 1º Ginásio Mais Acessível (`src/shared/Data/Gyms.luau`, `src/shared/Data/Genetics.luau`):**
+  - **Ginásio 1 (`Ginásio da Folha`)** facilitado para prender novos jogadores (`Rec. Nv. 10`, fases `Nv. 7 / 9 / 11`, times `2 / 3 / 5`, IA `Fácil / Fácil / Médio`, Genética `15`, Treino `0`) e curva dos Ginásios 2–5 suavizada (`Nv. 12..30`).
+- **11. Trilha Tutorial Completa (10 Missões) + Indicador Visual 3D + Botão do HUD Piscando (`StarterTrack.luau`, `PlayerDataService.luau`, `InventoryService.luau`, `PassiveRerollService.luau`, `HudClient.client.luau`, `TutorialGuideClient.client.luau`):**
+  - `StarterTrack` expandido de 7 para **10 passos sequenciais** cobrindo todas as mecânicas principais: `BaseActive` → `Summon1` → `Team2` → `Refuge1` → **`HealCenter` (Centro de Cura)** → `TowerEasy` → **`StarUp` (Evoluir 1 Estrela, premia +1 Token de Passiva)** → **`RollPassive` (Roletar Passiva)** → `BaseUpgrade` → `Gym1`.
+  - Novo `TutorialGuideClient`: exibe **feixe 3D luminoso (`Beam`)** do jogador até o destino, marcador flutuante `AlwaysOnTop` com distância em metros e bússola discreta no topo-centro com seta rotativa (incluindo saída automática do Refúgio quando necessário).
+  - `HudClient`: quando a missão atual exige abrir um menu (`BASE` ou `EQUIPE`), o respectivo botão do HUD **pisca em dourado com tag animada `AQUI`**.
+- **12. Guardrail `Test 28 (BetaFeedbackBatch1)` (`scripts/sync_studio.py`):**
+  - Valida todas as 12 correções automaticamente na suíte headless do Studio.
+
+**Testado (Suíte GDD Test 1..28 + Play Mode E2E Servidor & Cliente)**
+- `python scripts/sync_studio.py status`: **`127/127 scripts 100% in sync`**.
+- `python scripts/sync_studio.py test`: **`PASS` (`Test 1..28`, incluindo `BetaFeedbackBatch1`)**.
+- Validação ao vivo no Play Mode (`Server` + `Client` reais): **`SERVER_E2E_OK`** (`StarEvolutionService.Evolve` cobrando Gold proporcional, rejeitando Favorito, consumindo 2 cópias escolhidas e incrementando `Tutorial.StarUps`, com restauração limpa do perfil) + **`CLIENT_E2E_OK`** (`WalkSpeed = 24`, `MovementHudGui/DashButton`, `TutorialGuideGui/Compass`, `HudGui/TutorialPulse`, `TeamCards` `HpAlert`/`HpAlertTag`, `BattleGui` 3D `ModelBox`/`DeadOverlay`, `StarEvolutionGui` aberta e validada, **`0` erros no Console**).
+- Place salvo no Roblox Studio na **versão 424** (`TeamCreate`).

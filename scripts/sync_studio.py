@@ -411,7 +411,9 @@ assert(#Gyms.Order == 5, "Expected 5 Gyms (Naruto, OnePiece, Bleach, JujutsuKais
 for _, gid in ipairs(Gyms.Order) do
     local g = Gyms.Get(gid)
     assert(g and #g.Stages == 3, "Expected 3 stages in Gym " .. gid)
-    assert(#g.Stages[1].Team == 2 and #g.Stages[2].Team == 4 and #g.Stages[3].Team == 6, "Expected 2->4->6 stages in Gym " .. gid)
+    local exp2 = if gid == "Naruto" then 3 else 4
+    local exp3 = if gid == "Naruto" then 5 else 6
+    assert(#g.Stages[1].Team == 2 and #g.Stages[2].Team == exp2 and #g.Stages[3].Team == exp3, "Expected balanced stages in Gym " .. gid)
     assert(Gyms.ForBanner(g.BannerId) == g, "Expected ForBanner mapping for " .. gid)
 end
 local bPractice = BattleEngine.New({
@@ -428,14 +430,14 @@ assert(bPractice.State == "Ended" and bPractice.EndReason == "Fled", "Expected f
 -- Test 7: Progression Rebalance (Scaled NPC Genetics, StarterKit, Bench XP, Live Base Gold/s, StarterTrack, PvPRank, Refuge GymBadges)
 local gEasy, tEasy = Genetics.TowerEnemyPreset("Facil")
 local gInf, tInf = Genetics.TowerEnemyPreset("Infinito")
-assert(gEasy.HP == 25 and tEasy.HP == 0 and gInf.HP == 70 and tInf.HP == 100, "Expected scaled Tower presets")
+assert(gEasy.HP == 15 and tEasy.HP == 0 and gInf.HP == 60 and tInf.HP == 85, "Expected easier scaled Tower presets")
 local gGym1, tGym1 = Genetics.GymEnemyPreset(1)
-assert(gGym1.HP == 35 and tGym1.HP == 15, "Expected Gym 1 preset 35/15")
+assert(gGym1.HP == 15 and tGym1.HP == 0, "Expected easier Gym 1 preset 15/0")
 assert(Progression.StarterKit and Progression.StarterKit.Gold == 600 and Progression.BenchXpRatio == 0.40, "Expected StarterKit & BenchXpRatio")
 local gps1 = Base.MemberGoldPerSecond({ Level = 1, Stars = 0 }, "Epico", false)
 local gps50 = Base.MemberGoldPerSecond({ Level = 50, Stars = 2 }, "Epico", false)
 assert(gps1 == 0.55 and gps50 > gps1 * 2.5, "Expected Base Gold/s scaling with Level & Stars")
-assert(#StarterTrack.Steps == 7, "Expected 7 StarterTrack steps")
+assert(#StarterTrack.Steps == 10, "Expected 10 StarterTrack tutorial steps")
 local st0, h0, n0, d0 = StarterTrack.CurrentStep({ StarterTrack = { Claimed = {} }, Base = { Active = {} } })
 assert(st0 and st0.Id == "BaseActive" and h0 == 0 and n0 == 1 and not d0, "Expected first StarterTrack step BaseActive")
 local gain2x2, loss2x2 = PvPRank.Delta(1000, 1000, "2x2")
@@ -1362,7 +1364,60 @@ assert(fwdIdx and callIdx and fwdIdx < callIdx, "HudClient must forward-declare 
 assert(hudSrc27:find("starterPortraits", 1, true) and hudSrc27:find('TeamCards.new(portraitBox', 1, true),
     "HudClient starter selection must render 3D TeamCards portraits")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 28: Beta Feedback Batch 1 (25% stages, Tower rarity/difficulty, Star Evolution 3D Machine & HUD, No Dupes tab, HP alerts, HealingCenter title, Battle 3D full-body switch, Lago fixed, WalkSpeed 24, Dash+DoubleJump, Banners Gym-only, Easier Gyms, 10-step Tutorial + 3D Guide + Blinking HUD)
+assert(math.abs(DamageCalc.StageMultiplier(1) - 1.25) < 1e-6 and math.abs(DamageCalc.StageMultiplier(2) - 1.5) < 1e-6, "StageMultiplier positive must be +25% per stage")
+assert(math.abs(DamageCalc.StageMultiplier(-1) - 0.8) < 1e-6 and math.abs(DamageCalc.StageMultiplier(-4) - 0.5) < 1e-6, "StageMultiplier negative must be 4/(4-s)")
+assert(Tower.Modes.Facil.RarityWeights.Lendario == 0 and Tower.Modes.Facil.RarityWeights.Secreto == 0, "Tower Facil must block Lendario and Secreto")
+assert(Tower.Modes.Medio.RarityWeights.Secreto == 0 and Tower.Modes.Medio.RarityWeights.Lendario <= 5, "Tower Medio must block Secreto and lower Lendario")
+assert(Tower.Modes.Dificil.RarityWeights.Secreto > 0 and Tower.Modes.Dificil.RarityWeights.Secreto <= 5, "Tower Dificil must allow low-chance Secreto")
+assert(sss.Tower.TowerService.Source:find("pickTowerCharacter", 1, true), "TowerService must use rarity-weighted pickTowerCharacter")
+assert(Summon.StarEvolutionCost("Comum", 0) < Summon.StarEvolutionCost("Comum", 1), "StarEvolutionCost must scale with star level")
+assert(Summon.StarEvolutionCost("Comum", 0) < Summon.StarEvolutionCost("Lendario", 0), "StarEvolutionCost must scale with rarity")
+assert(not sg.SummonGui.SummonClient.Source:find('"Dupes"', 1, true), "SummonClient must not have Dupes/Repetidos tab")
+assert(sg:FindFirstChild("StarEvolutionGui") and sg.StarEvolutionGui:IsA("ScreenGui") and sg.StarEvolutionGui:FindFirstChild("StarEvolutionClient"),
+    "Missing StarterGui.StarEvolutionGui ScreenGui / StarEvolutionClient")
+assert(sss.Economy:FindFirstChild("StarEvolutionService"), "Missing ServerScriptService.Economy.StarEvolutionService")
+local starShrine = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("StarEvolutionShrine")
+assert(starShrine and starShrine:FindFirstChild("StarEvolutionPrompt", true), "Missing Workspace.Map.StarEvolutionShrine with StarEvolutionPrompt")
+local sCF28, sSz28 = starShrine:GetBoundingBox()
+local sMin28, sMax28 = sCF28.Position - sSz28 * 0.5, sCF28.Position + sSz28 * 0.5
+for _, pl in ipairs(plotsFolder:GetChildren()) do
+    local plcf, plsz = pl:GetBoundingBox()
+    local plMin, plMax = plcf.Position - plsz * 0.5, plcf.Position + plsz * 0.5
+    local ov = (sMin28.X <= plMax.X and sMax28.X >= plMin.X) and (sMin28.Z <= plMax.Z and sMax28.Z >= plMin.Z)
+    assert(not ov, "StarEvolutionShrine must NOT overlap " .. pl.Name)
+end
+local tcSrc28 = rs.TeamCards.Source
+assert(tcSrc28:find("HpAlert", 1, true) and tcSrc28:find("DERROTADO", 1, true) and tcSrc28:find("HP BAIXO", 1, true), "TeamCards must include yellow <25% and red DERROTADO alerts")
+local healCenter28 = workspace.Map:FindFirstChild("HealingCenter")
+assert(healCenter28 and healCenter28:FindFirstChild("HealingTitleAnchor") and healCenter28.HealingTitleAnchor:FindFirstChild("TituloFlutuante"),
+    "HealingCenter must have visible floating title")
+local bCliSrc28 = sg.BattleGui.BattleClient.Source
+assert(bCliSrc28:find("frameFullBodyModel", 1, true) and bCliSrc28:find("DeadOverlay", 1, true) and bCliSrc28:find("DERROTADO", 1, true),
+    "BattleClient switch panel must render full-body 3D models and red DERROTADO overlay")
+local lago28 = workspace.Map:FindFirstChild("Decor") and workspace.Map.Decor:FindFirstChild("Lago")
+assert(lago28, "Missing Map.Decor.Lago")
+for _, d in ipairs(lago28:GetDescendants()) do
+    if d:IsA("BasePart") and d.Name == "Folha" then
+        assert(d.Position.Y <= 6.25, "Lago Folha floating at Y=" .. tostring(d.Position.Y))
+    end
+end
+local sp28 = game:GetService("StarterPlayer")
+assert(sp28.CharacterWalkSpeed == 24, "Expected StarterPlayer.CharacterWalkSpeed == 24, got " .. tostring(sp28.CharacterWalkSpeed))
+local sps28 = sp28:FindFirstChild("StarterPlayerScripts")
+assert(sps28 and sps28:FindFirstChild("MovementClient") and sps28:FindFirstChild("TutorialGuideClient"),
+    "Missing MovementClient or TutorialGuideClient in StarterPlayerScripts")
+assert(not sss.Data.ProgressionService.Source:find("UnlockedBanners[def.Anime] = true", 1, true),
+    "ChooseStarter must NOT auto-unlock anime banner")
+assert(not hudSrc27:find("Libera Banner ", 1, true) and hudSrc27:find("TutorialPulse", 1, true),
+    "HudClient must remove starter banner-unlock text and include TutorialPulse blink")
+local gym1_28 = Gyms.Get("Naruto")
+assert(gym1_28 and gym1_28.RecommendedLevel == 10 and gym1_28.Stages[1].Level == 7 and gym1_28.Stages[3].Level == 11,
+    "Expected easier Gym 1 levels (7/9/11, rec 10)")
+assert(StarterTrack.ById.HealCenter and StarterTrack.ById.StarUp and StarterTrack.ById.RollPassive,
+    "StarterTrack must include HealCenter, StarUp and RollPassive tutorial steps")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

@@ -276,25 +276,59 @@ function TeamCards.new(parent: Instance, p)
 	local _ = starIcon
 	stars.Parent = root
 
-	-- HP (barra fina)
+	-- HP (barra bem visivel fora de batalha)
 	local hp = Instance.new("Frame")
 	hp.Name = "Hp"
-	-- HP: faixa fina colada na borda de baixo, embaixo do nome
-	hp.Size = UDim2.fromScale(0.8, 0.055)
-	hp.Position = UDim2.fromScale(0.5, 0.975)
+	hp.Size = UDim2.fromScale(0.88, 0.095)
+	hp.Position = UDim2.fromScale(0.5, 0.965)
 	hp.AnchorPoint = Vector2.new(0.5, 1)
-	hp.BackgroundColor3 = T.Palette.track
+	hp.BackgroundColor3 = Color3.fromRGB(14, 16, 34)
 	hp.BorderSizePixel = 0
-	hp.ZIndex = z + 4
-	corner(hp, 0.5)
+	hp.ZIndex = z + 5
+	corner(hp, 0.45)
+	UI.stroke(hp, nil, 0.75)
 	local hpFill = Instance.new("Frame")
 	hpFill.Name = "Fill"
 	hpFill.BorderSizePixel = 0
 	hpFill.Size = UDim2.fromScale(1, 1)
-	hpFill.ZIndex = z + 5
-	corner(hpFill, 0.5)
+	hpFill.ZIndex = z + 6
+	corner(hpFill, 0.45)
 	hpFill.Parent = hp
 	hp.Parent = root
+
+	-- Alerta visual de HP fora de batalha: fundo opaco amarelo (<25%) ou vermelho + DERROTADO (0 HP)
+	local hpAlert = Instance.new("Frame")
+	hpAlert.Name = "HpAlert"
+	hpAlert.Size = UDim2.fromScale(1, 1)
+	hpAlert.BackgroundColor3 = Color3.fromRGB(245, 190, 20)
+	hpAlert.BackgroundTransparency = 0.34
+	hpAlert.BorderSizePixel = 0
+	hpAlert.ZIndex = z + 3
+	hpAlert.Visible = false
+	corner(hpAlert, 0.18)
+	hpAlert.Parent = inner
+
+	local hpAlertTag = Instance.new("Frame")
+	hpAlertTag.Name = "HpAlertTag"
+	hpAlertTag.Size = UDim2.fromScale(0.92, 0.23)
+	hpAlertTag.Position = UDim2.fromScale(0.5, 0.48)
+	hpAlertTag.AnchorPoint = Vector2.new(0.5, 0.5)
+	hpAlertTag.BackgroundColor3 = Color3.fromRGB(196, 22, 34)
+	hpAlertTag.BorderSizePixel = 0
+	hpAlertTag.ZIndex = z + 8
+	hpAlertTag.Visible = false
+	corner(hpAlertTag, 0.35)
+	UI.stroke(hpAlertTag, nil, 0.85)
+	local hpAlertLabel = UI.text(hpAlertTag, "DERROTADO", {
+		Name = "Text",
+		Size = UDim2.fromScale(0.92, 0.84),
+		Position = UDim2.fromScale(0.04, 0.08),
+		Role = "Small",
+		Color = "onDark",
+		ZIndex = z + 9,
+		StrokeMult = 0.6,
+	})
+	hpAlertTag.Parent = root
 
 	-- selo contextual ("NO TIME", "MINERANDO", "PASSEANDO", "CAPSULA", etc.)
 	local badge = Instance.new("Frame")
@@ -366,6 +400,9 @@ function TeamCards.new(parent: Instance, p)
 		typeIcon.Visible = false
 		stars.Visible = false
 		hp.Visible = false
+		hpAlert.Visible = false
+		hpAlertTag.Visible = false
+		nameText.Position = UDim2.fromScale(0.5, 0.93)
 		badge.Visible = false
 		dim.Visible = false
 		sparkle.Visible = false
@@ -428,13 +465,40 @@ function TeamCards.new(parent: Instance, p)
 		local n = m.Stars or 0
 		stars.Visible = (not compactPortrait) and n > 0
 		starText.Text = tostring(n)
-		-- HP
+		-- HP (sempre visivel nos cartoes normais fora de batalha + alertas visuais)
 		local cur, max = Progression.CurrentHp(m)
-		local frac = if max > 0 then cur / max else 1
-		hp.Visible = (not compactPortrait) and frac < 0.999
-		hpFill.Size = UDim2.fromScale(math.max(0.04, frac), 1)
-		hpFill.BackgroundColor3 = if frac > 0.5 then T.Palette.hpHigh elseif frac > 0.2 then T.Palette.hpMid else T.Palette.hpLow
-		-- (a posicao da faixa de HP e fixa: borda de baixo)
+		local frac = if max > 0 then math.clamp(cur / max, 0, 1) else 1
+		local showHp = not compactPortrait
+		hp.Visible = showHp
+		nameText.Position = if showHp then UDim2.fromScale(0.5, 0.86) else UDim2.fromScale(0.5, 0.93)
+		if cur <= 0 then
+			hpFill.Visible = false
+			hpFill.Size = UDim2.fromScale(0, 1)
+		else
+			hpFill.Visible = true
+			hpFill.Size = UDim2.fromScale(math.max(0.05, frac), 1)
+			hpFill.BackgroundColor3 = if frac >= 0.5 then T.Palette.hpHigh elseif frac >= 0.25 then T.Palette.hpMid else T.Palette.hpLow
+		end
+		if showHp and cur <= 0 then
+			hpAlert.BackgroundColor3 = Color3.fromRGB(190, 22, 34)
+			hpAlert.BackgroundTransparency = 0.2
+			hpAlert.Visible = true
+			hpAlertTag.BackgroundColor3 = Color3.fromRGB(185, 20, 32)
+			hpAlertLabel.Text = "DERROTADO"
+			hpAlertLabel.TextColor3 = Color3.new(1, 1, 1)
+			hpAlertTag.Visible = true
+		elseif showHp and frac < 0.25 then
+			hpAlert.BackgroundColor3 = Color3.fromRGB(245, 192, 18)
+			hpAlert.BackgroundTransparency = 0.34
+			hpAlert.Visible = true
+			hpAlertTag.BackgroundColor3 = Color3.fromRGB(235, 174, 12)
+			hpAlertLabel.Text = "HP BAIXO"
+			hpAlertLabel.TextColor3 = Color3.new(1, 1, 1)
+			hpAlertTag.Visible = true
+		else
+			hpAlert.Visible = false
+			hpAlertTag.Visible = false
+		end
 		-- brilho (Secreto, Lendario, Brilhante ou Desperto)
 		local shiny = m.Variant == "Brilhante"
 		local awakened = m.Awakened == true
@@ -518,6 +582,9 @@ function TeamCards.new(parent: Instance, p)
 		plus.Visible = false
 		stars.Visible = false
 		hp.Visible = false
+		hpAlert.Visible = false
+		hpAlertTag.Visible = false
+		nameText.Position = UDim2.fromScale(0.5, 0.93)
 		badge.Visible = false
 		dim.Visible = false
 		fade.Visible = true

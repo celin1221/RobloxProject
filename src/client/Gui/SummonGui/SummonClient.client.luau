@@ -81,12 +81,12 @@ local canvas = UI.screen(gui)
 gui.DisplayOrder = 9
 
 --------------------------------------------------------------------
--- Janela principal (controla o ciclo de vida no UI.window + Abas Album/Dupes)
+-- Janela principal (controla o ciclo de vida no UI.window + Aba Album)
 --------------------------------------------------------------------
 local bannerHud: Frame
 local nameplateConn: RBXScriptConnection? = nil
 local currentTab = "Portal"
-local refreshMain, refreshAlbum, refreshDupes, releaseAllAlbumCards, releaseAllDupeCards, refreshSlotNameplates, startNameplateSync
+local refreshMain, refreshAlbum, releaseAllAlbumCards, refreshSlotNameplates, startNameplateSync
 
 local function stopNameplateSync()
 	if nameplateConn then
@@ -132,9 +132,6 @@ local win = UI.window(canvas, {
 		if releaseAllAlbumCards then
 			releaseAllAlbumCards()
 		end
-		if releaseAllDupeCards then
-			releaseAllDupeCards()
-		end
 		if bannerHud then
 			bannerHud.Visible = false
 		end
@@ -177,8 +174,7 @@ local selectTab
 selectTab = UI.tabs(body, {
 	{ Id = "Portal", Text = "PORTAL" },
 	{ Id = "Album", Text = "\u{c1}LBUM" },
-	{ Id = "Dupes", Text = "REPETIDOS" },
-}, { Size = UDim2.fromScale(0.6, 0.095), MaxWidth = 0.315 }, function(id)
+}, { Size = UDim2.fromScale(0.50, 0.095), MaxWidth = 0.48 }, function(id)
 	currentTab = id
 	msg.Text = ""
 	for name, f in pairs(pages) do
@@ -187,15 +183,10 @@ selectTab = UI.tabs(body, {
 	if id ~= "Album" and releaseAllAlbumCards then
 		releaseAllAlbumCards()
 	end
-	if id ~= "Dupes" and releaseAllDupeCards then
-		releaseAllDupeCards()
-	end
 	syncPortalStageMode()
 	refreshMain()
 	if id == "Album" then
 		refreshAlbum()
-	elseif id == "Dupes" then
-		refreshDupes()
 	end
 end)
 
@@ -311,7 +302,7 @@ local hudTaglineLabel = UI.text(titleCard, "TODOS OS ANIMES", {
 	ZIndex = 27,
 })
 
--- Abas centrais (PORTAL / ALBUM / REPETIDOS) com icones personalizados
+-- Abas centrais (PORTAL / ALBUM) com icones personalizados
 local hudTabsBox = UI.frame(topBar, { Name = "NavTabs", Size = UDim2.fromScale(0.35, 0.90), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = 26 })
 do
 	local hl = Instance.new("UIListLayout")
@@ -325,7 +316,6 @@ end
 local hudNavTabs = {
 	{ Id = "Portal", Text = "PORTAL", Icon = "portal", Color = "lendario" },
 	{ Id = "Album", Text = "\u{c1}LBUM", Icon = "book", Color = "slot" },
-	{ Id = "Dupes", Text = "REPETIDOS", Icon = "swap", Color = "slot" },
 }
 for i, def in ipairs(hudNavTabs) do
 	local tb = UI.button(hudTabsBox, {
@@ -334,7 +324,7 @@ for i, def in ipairs(hudNavTabs) do
 		Icon = def.Icon,
 		Layout = "row",
 		Color = def.Color,
-		Size = UDim2.fromScale(0.315, 0.94),
+		Size = UDim2.fromScale(0.46, 0.94),
 		Role = "Small",
 		Corner = 0.32,
 		LayoutOrder = i,
@@ -2043,136 +2033,6 @@ refreshAlbum = function()
 end
 
 --------------------------------------------------------------------
--- Aba Repetidos: fusao (3 iguais = +1 estrela) e venda
---------------------------------------------------------------------
-local dupPage = page("Dupes")
-UI.text(dupPage, string.format("%d c\u{f3}pias iguais viram +1 estrela (at\u{e9} %d, +%d%% de atributos cada). C\u{f3}pias no time n\u{e3}o s\u{e3}o usadas.", Summon.Stars.CopiesPerStar, Summon.Stars.Max, Summon.Stars.BonusPerStar * 100), { Name = "Help", Size = UDim2.fromScale(1, 0.08), Position = UDim2.fromScale(0, 0), Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.4 })
-local dupList = UI.scroll(dupPage, { Name = "List", Size = UDim2.fromScale(1, 0.90), Position = UDim2.fromScale(0, 0.10), Gap = 0.028, Flat = true })
-
-local dupeCards = {}
-releaseAllDupeCards = function()
-	for _, c in ipairs(dupeCards) do
-		c.Clear()
-	end
-	table.clear(dupeCards)
-end
-
-refreshDupes = function()
-	releaseAllDupeCards()
-	if not profile then
-		UI.clear(dupList)
-		return
-	end
-	local groups = {}
-	for uid, m in pairs(profile.Collection) do
-		local g = groups[m.CharacterId]
-		if not g then
-			g = { Count = 0, Stars = 0, InTeam = 0, SampleUid = uid, Sample = m }
-			groups[m.CharacterId] = g
-		end
-		g.Count += 1
-		if (m.Stars or 0) > g.Stars then
-			g.Stars = m.Stars or 0
-			g.SampleUid = uid
-			g.Sample = m
-		end
-		if table.find(profile.Team, uid) then
-			g.InTeam += 1
-		end
-	end
-	local ids = {}
-	for id in pairs(groups) do
-		table.insert(ids, id)
-	end
-	table.sort(ids)
-	UI.keepScroll(dupList, function()
-		UI.clear(dupList)
-		for i, id in ipairs(ids) do
-			local g = groups[id]
-			local def = Characters.Get(id)
-			if def then
-				local rCol = rarityColor(def.Rarity)
-				local row, face = UI.panel(dupList, { Name = "Row_" .. id, Size = UDim2.fromScale(1, 0), Aspect = 8.4, RowMax = 74, Color = "panelAlt", Corner = 0.18, Shadow = false, StrokeColor = rCol, StrokeMult = 0.85, LayoutOrder = i })
-				local accent = Instance.new("Frame")
-				accent.Name = "Accent"
-				accent.Size = UDim2.new(0, 5, 0.68, 0)
-				accent.Position = UDim2.new(0, 8, 0.5, 0)
-				accent.AnchorPoint = Vector2.new(0, 0.5)
-				accent.BackgroundColor3 = rCol
-				accent.BorderSizePixel = 0
-				accent.Parent = face
-				UI.corner(accent, 0.5)
-
-				-- Retrato 3D do personagem na aba Repetidos
-				local thumb = TeamCards.new(face, {
-					Name = "Portrait",
-					CompactPortrait = true,
-					Size = UDim2.fromScale(0.088, 0.84),
-					Position = UDim2.fromScale(0.024, 0.08),
-					Aspect = 1,
-					AspectAxis = Enum.DominantAxis.Height,
-					ZIndex = 4,
-				})
-				thumb.Root.Active = false
-				thumb.Root.Selectable = false
-				thumb.Set(g.SampleUid or ("dupe_" .. id), g.Sample)
-				table.insert(dupeCards, thumb)
-
-				UI.text(face, string.format("%s  x%d", def.Name, g.Count), { Name = "Name", Size = UDim2.fromScale(0.24, 0.44), Position = UDim2.fromScale(0.125, 0.10), Role = "Body", AlignX = Enum.TextXAlignment.Left })
-				if g.Stars > 0 then
-					local starsRow = UI.frame(face, { Name = "StarsRow", Size = UDim2.fromScale(0.125, 0.36), Position = UDim2.fromScale(0.37, 0.14) })
-					for sIdx = 1, math.min(5, g.Stars) do
-						UI.icon(starsRow, "star", {
-							Name = "S" .. sIdx,
-							Size = UDim2.fromScale(0.18, 1),
-							Position = UDim2.fromScale((sIdx - 1) * 0.20, 0),
-							AspectAxis = Enum.DominantAxis.Height,
-						})
-					end
-				end
-				UI.text(face, string.format("%s \u{b7} %d no time", Summon.RarityName[def.Rarity], g.InTeam), { Name = "Info", Size = UDim2.fromScale(0.36, 0.30), Position = UDim2.fromScale(0.125, 0.58), Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, StrokeMult = 0.4 })
-				local canFuse = g.Count >= Summon.Stars.CopiesPerStar
-				local canSell = g.Count >= 2
-				UI.button(face, {
-					Name = "Fuse_" .. id,
-					Text = "FUNDIR +1",
-					Icon = "star",
-					Layout = "row",
-					Color = if canFuse then "purple" else "grey",
-					Size = UDim2.fromScale(0.225, 0.66),
-					Position = UDim2.fromScale(0.505, 0.5),
-					AnchorPoint = Vector2.new(0, 0.5),
-					Role = "Small",
-					Sound = false,
-					OnClick = function()
-						local ok, text = Remotes.Fuse:InvokeServer(id)
-						msg.TextColor3 = if ok then T.Palette.gold else T.Palette.hpLow
-						msg.Text = text or (if ok then "Pronto." else "N\u{e3}o foi poss\u{ed}vel.")
-						UI.play(if ok then "reward" else "error")
-					end,
-				})
-				local sell, sface = UI.button(face, {
-					Name = "Sell_" .. id,
-					Color = if canSell then "green" else "grey",
-					Size = UDim2.fromScale(0.225, 0.66),
-					Position = UDim2.fromScale(0.75, 0.5),
-					AnchorPoint = Vector2.new(0, 0.5),
-					Sound = false,
-					OnClick = function()
-						local ok, text = Remotes.SellDuplicate:InvokeServer(id)
-						msg.TextColor3 = if ok then T.Palette.gold else T.Palette.hpLow
-						msg.Text = text or (if ok then "Pronto." else "N\u{e3}o foi poss\u{ed}vel.")
-						UI.play(if ok then "purchase" else "error")
-					end,
-				})
-				UI.icon(sface, "coin", { Size = UDim2.fromScale(0.28, 0.78), Position = UDim2.fromScale(0.06, 0.5), AnchorPoint = Vector2.new(0, 0.5) })
-				UI.text(sface, "+" .. UI.fmt(Summon.SellPrice[def.Rarity]), { Name = "Price", Size = UDim2.fromScale(0.6, 0.72), Position = UDim2.fromScale(0.36, 0.14), Role = "Small", AlignX = Enum.TextXAlignment.Left })
-			end
-		end
-	end)
-end
-
---------------------------------------------------------------------
 -- Perfil, portal e chat
 --------------------------------------------------------------------
 local function apply(p)
@@ -2182,9 +2042,7 @@ local function apply(p)
 	profile = p
 	updateBannerSelection()
 	if win.IsOpen() then
-		if currentTab == "Dupes" then
-			refreshDupes()
-		elseif currentTab == "Album" then
+		if currentTab == "Album" then
 			refreshAlbum()
 		else
 			refreshMain()

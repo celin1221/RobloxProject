@@ -11,9 +11,9 @@
 * **Open Cloud Creator UserId (conta logada no MCP):** `12009032821` *(usar `userId: "12009032821"` ao fazer upload via `open_cloud_invoke` e inserir via `insert_asset`)*.
 * **Blender:** `D:\Blender\blender.exe` (versão **5.3.0**, usado em modo `--background --python ...`).
 * **Sincronizador Disk-First (`src/` <-> Studio):**
-  * `python scripts/sync_studio.py status` — valida se os 120 scripts em `src/` estão 100% em sync.
+  * `python scripts/sync_studio.py status` — valida se os 127 scripts em `src/` estão 100% em sync.
   * `python scripts/sync_studio.py push` — envia alterações de `src/` para o Studio.
-  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..25`).
+  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..28`).
 
 ---
 
@@ -127,6 +127,11 @@ Consulte o detalhamento completo em [`Blender/PROGRESSO.md`](./Blender/PROGRESSO
   * Tela de carregamento em `src/replicated_first/LoadingScreen.client.luau` (pré-carrega ícones, sons, músicas e texturas 3D dos 39 personagens com `ContentProvider:PreloadAsync`, botão `PULAR` após `2.5s` e timeout de `10s`).
   * Todos os códigos Dev/personagens/sandbox marcados `DevOnly = true` (restritos no servidor a `RunService:IsStudio()` e aos 2 devs em `Benefits.DevModeUserIds`); criado código público único **`BETATEST`** (`+350 Gold`, `+2x Poção`, `+2x Selo de Contrato`, `+1 Token de Passiva`).
   * Cast livre da tecla `R` (`HollowPurple`) restrito ao Modo Desenvolvedor; corrigido bug `showToast` no `StarterTrack` (`HudClient`), adicionados retratos 3D na tela `ESCOLHA SEU PARCEIRO`, `RewardsClient` não atropela o 1º minuto de novatos e botões Robux `0` na Loja exibem `EM BREVE`. **123 scripts** sincronizados (`Test 27` PASS).
+* **Lote 1 de Correções dos Feedbacks do Beta Test (08/12/2026 · Place v424):**
+  * **Torres & Ginásios & Combate:** Buffs/Debuffs ajustados para **`±25%`/estágio** (`DamageCalc`); Torre Fácil bloqueia `Lendário`/`Secreto`, Média reduz `Lendário` (`5%`) e bloqueia `Secreto`, `Secreto` exclusivo da Difícil (`2%`) e Infinito `15+`; Torres e Ginásios facilitados (Ginásio 1 Nv. `7/9/11`, `2/3/5` inimigos); inicial não libera mais banner de anime (apenas `Recrutas` aberto até vencer Ginásios).
+  * **Máquina 3D de Evolução de Estrelas (Portão Oeste) & Remoção de `REPETIDOS`:** Removida aba `Dupes` de `SummonClient` (venda exclusiva da `Equipe`); esculpida passagem Oeste em `ParedeO` até `Workspace.Map.StarEvolutionShrine` (`-220, 8.35, 0`, `0` overlap com Plots); `StarEvolutionService` + `StarEvolutionGui` com escolha a dedo via `Equipe 3D` (`UI.pickCharacter`), botão `AUTOPREENCHER` (só sacrifícios) e custo em Gold proporcional à estrela e raridade.
+  * **UX, Mapa & Mobilidade:** `TeamCards` com barra de HP destacada, fundo opaco amarelo (`<25%` `HP BAIXO`) e vermelho (`DERROTADO`); título flutuante `"CENTRO DE CURA"` em `HealingCenter`; aba de troca em batalha (`BattleClient`) com **modelos 3D de corpo inteiro** + overlay vermelho `DERROTADO`; plantas/carpas do `Lago` recolocadas na água; corrida natural (`WalkSpeed = 24`) + **`MovementClient`** (Dash animado `Q`/`LeftShift`/botão + Pulo Duplo livre).
+  * **Tutorial Completo (10 passos) + Guia 3D + Botão Piscando:** `StarterTrack` expandido para 10 etapas (incluindo `HealCenter`, `StarUp` premiando Token e `RollPassive`), `TutorialGuideClient` (feixe `Beam` 3D + beacon + bússola rotativa) e `TutorialPulse` piscando nos botões `BASE`/`EQUIPE` no `HudClient`. **127 scripts** sincronizados (`Test 1..28` PASS + Live Play Mode E2E `0` erros).
 
 ---
 

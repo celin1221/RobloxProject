@@ -19,24 +19,32 @@ Tower.Order = { "Facil", "Medio", "Dificil", "Infinito" }
 
 Tower.Modes = {
 	Facil = {
-		Name = "F\u{e1}cil", Battles = 3, TeamSize = 2, MinLevel = 5, MaxLevel = 10, AI = "Facil",
+		Name = "F\u{e1}cil", Battles = 3, TeamSize = 2, MinLevel = 4, MaxLevel = 8, AI = "Facil",
+		-- Facil: sem Lendario e sem Secreto!
+		RarityWeights = { Comum = 65, Raro = 28, Epico = 7, Lendario = 0, Secreto = 0 },
 		Reward = { Gold = 900, Items = { "DoceComum" } },
 	},
 	Medio = {
-		Name = "M\u{e9}dio", Battles = 5, TeamSize = 4, MinLevel = 15, MaxLevel = 25, AI = "Medio",
+		Name = "M\u{e9}dio", Battles = 5, TeamSize = 4, MinLevel = 12, MaxLevel = 20, AI = "Medio",
+		-- Medio: chance reduzida de Lendario (5%) e zero Secreto
+		RarityWeights = { Comum = 35, Raro = 40, Epico = 20, Lendario = 5, Secreto = 0 },
 		Reward = { Gold = 3200, Items = { "Superpocao", "DoceRaro" } },
 	},
 	Dificil = {
-		Name = "Dif\u{ed}cil", Battles = 7, TeamSize = 6, MinLevel = 30, MaxLevel = 45, AI = "Dificil",
+		Name = "Dif\u{ed}cil", Battles = 7, TeamSize = 6, MinLevel = 25, MaxLevel = 38, AI = "Dificil",
+		-- Dificil: Secreto liberado apenas aqui (e Infinito 15+) com chance baixa (2%)
+		RarityWeights = { Comum = 15, Raro = 35, Epico = 34, Lendario = 14, Secreto = 2 },
 		Reward = { Gold = 9000, Items = { "Hiperpocao", "Reviver", "DoceEpico" }, DailyGems = 8 },
 	},
 	Infinito = {
 		Name = "Infinito", Battles = nil, TeamSize = 6, AI = "Dificil",
-		BaseLevel = 10, LevelPerFloor = 2,
+		BaseLevel = 8, LevelPerFloor = 2,
+		RarityWeights = { Comum = 16, Raro = 34, Epico = 34, Lendario = 14, Secreto = 2 },
+		SecretMinFloor = 15,
 		GoldPerFloor = 650, BonusEvery = 5, BonusGold = 3000,
-		HealBetweenFloors = 0.30, -- recupera 30% do HP entre andares
-		BossEvery = 5, BossStatBonus = 0.20, -- chefe a cada 5 andares, atributos +20%
-		ScalingFromFloor = 20, ScalingPerFloor = 0.04, -- a partir do andar 20, +4% por andar
+		HealBetweenFloors = 0.35, -- recupera 35% do HP entre andares
+		BossEvery = 5, BossStatBonus = 0.16, -- chefe a cada 5 andares, atributos +16%
+		ScalingFromFloor = 20, ScalingPerFloor = 0.035, -- a partir do andar 20, +3,5% por andar
 		BossDrop = { First = 0.05, PerBoss = 0.01, Max = 0.15 }, -- 5% no andar 5, +1 ponto por chefe, ate 15%
 	},
 }

@@ -45,16 +45,17 @@ local function passiveEffect(battler)
 end
 
 --[[
-	Multiplicador de estagio. GDD: cada estagio positivo soma 50% do valor base
-	(+1 = x1,5; +2 = x2; ... +6 = x4). O GDD nao define os negativos; usamos o
-	espelho: -1 = x2/3, -2 = x1/2, ... -6 = x1/4.
+	Multiplicador de estagio: cada estagio positivo soma 25% do valor base
+	(+1 = x1,25; +2 = x1,50; +3 = x1,75; +4 = x2,00; +5 = x2,25; +6 = x2,50).
+	Negativos usam o espelho suave: 4 / (4 - stage)
+	(-1 = x0,80; -2 = x0,67; -3 = x0,57; -4 = x0,50; -5 = x0,44; -6 = x0,40).
 ]]
 function DamageCalc.StageMultiplier(stage: number): number
 	stage = math.clamp(stage or 0, DamageCalc.MIN_STAGE, DamageCalc.MAX_STAGE)
 	if stage >= 0 then
-		return 1 + 0.5 * stage
+		return 1 + 0.25 * stage
 	end
-	return 2 / (2 - stage)
+	return 4 / (4 - stage)
 end
 
 -- Atributo em uso agora: base x estagio x status x passiva

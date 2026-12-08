@@ -20,6 +20,8 @@ local AwakeningService = require(ServerScriptService.Economy:WaitForChild("Awake
 AwakeningService.Init()
 local PassiveRerollService = require(ServerScriptService.Economy:WaitForChild("PassiveRerollService"))
 PassiveRerollService.Init()
+local StarEvolutionService = require(ServerScriptService.Economy:WaitForChild("StarEvolutionService"))
+StarEvolutionService.Init()
 local MonetizationService = require(ServerScriptService.Economy:WaitForChild("MonetizationService"))
 MonetizationService.OnBenefitsChanged(BaseService.RefreshLook)
 MonetizationService.Init()
@@ -194,6 +196,8 @@ if RunService:IsStudio() then
 			return PassiveRerollService.SetActiveMode(player, ...)
 		elseif action == "buytokens" then
 			return PassiveRerollService.BuyWithGems(player, ...)
+		elseif action == "starevolve" then
+			return StarEvolutionService.Evolve(player, ...)
 		elseif action == "raid" then
 			return RaidService.Dev(player, ...)
 		elseif action == "pvp" then

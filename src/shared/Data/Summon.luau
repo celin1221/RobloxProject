@@ -208,7 +208,22 @@ end
 
 Summon.ShinyChance = 0.01
 Summon.SummonLevel = 5
-Summon.Stars = { Max = 5, CopiesPerStar = 3, BonusPerStar = 0.05 }
+Summon.Stars = { Max = 5, CopiesPerStar = 3, SacrificesPerStar = 2, BonusPerStar = 0.05 }
+Summon.StarEvolutionBaseGold = {
+	Comum = 250,
+	Raro = 600,
+	Epico = 1500,
+	Lendario = 4000,
+	Secreto = 10000,
+}
+Summon.StarEvolutionMult = { 1, 2, 3.5, 6, 10 } -- multiplicador por estrela alvo (1★..5★)
+
+function Summon.StarEvolutionCost(rarity: string?, currentStars: number?): number
+	local nextStar = math.clamp(math.floor(tonumber(currentStars) or 0) + 1, 1, Summon.Stars.Max)
+	local base = Summon.StarEvolutionBaseGold[rarity or "Comum"] or Summon.StarEvolutionBaseGold.Comum
+	local mult = Summon.StarEvolutionMult[nextStar] or 1
+	return math.floor(base * mult + 0.5)
+end
 Summon.SellPrice = { Comum = 50, Raro = 150, Epico = 600, Lendario = 4000, Secreto = 12000 }
 Summon.AlbumReward = { Gold = 1000, Gems = 10 }
 

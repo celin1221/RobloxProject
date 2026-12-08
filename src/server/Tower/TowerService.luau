@@ -205,28 +205,79 @@ end
 --------------------------------------------------------------------
 -- Times de NPC
 --------------------------------------------------------------------
-local function roster(): { string }
-	local list = {}
+local function rosterByRarity(): { [string]: { string } }
+	local byRar = {}
 	for id, def in pairs(Characters.List) do
 		if not def.Prototype then
-			table.insert(list, id)
+			local r = def.Rarity or "Comum"
+			byRar[r] = byRar[r] or {}
+			table.insert(byRar[r], id)
 		end
 	end
-	table.sort(list)
-	return list
+	for _, list in pairs(byRar) do
+		table.sort(list)
+	end
+	return byRar
 end
 
-local function npcTeam(size: number, levelFn, extra, modeId: string?)
-	local pool = roster()
-	local bag = {}
+local RARITY_ORDER_TOWER = { "Comum", "Raro", "Epico", "Lendario", "Secreto" }
+
+local function pickTowerCharacter(byRar: { [string]: { string } }, weights: { [string]: number }?, usedSet: { [string]: boolean }, allowSecret: boolean): string
+	local effWeights = {}
+	local totalW = 0
+	for _, r in ipairs(RARITY_ORDER_TOWER) do
+		local w = if weights then (weights[r] or 0) else 20
+		if r == "Secreto" and not allowSecret then
+			w = 0
+		end
+		if w > 0 and byRar[r] and #byRar[r] > 0 then
+			effWeights[r] = w
+			totalW += w
+		end
+	end
+	local chosenRar = "Comum"
+	if totalW > 0 then
+		local roll = rng:NextNumber() * totalW
+		local acc = 0
+		for _, r in ipairs(RARITY_ORDER_TOWER) do
+			local w = effWeights[r] or 0
+			if w > 0 then
+				acc += w
+				if roll <= acc then
+					chosenRar = r
+					break
+				end
+			end
+		end
+	end
+	local list = byRar[chosenRar] or byRar.Comum or {}
+	-- Tenta evitar repetido no mesmo time inimigo
+	local fresh = {}
+	for _, id in ipairs(list) do
+		if not usedSet[id] then
+			table.insert(fresh, id)
+		end
+	end
+	local pool = if #fresh > 0 then fresh else list
+	local picked = pool[rng:NextInteger(1, math.max(1, #pool))] or "Kaen"
+	usedSet[picked] = true
+	return picked
+end
+
+local function npcTeam(size: number, levelFn, extra, modeId: string?, floor: number?)
+	local byRar = rosterByRarity()
+	local modeCfg = modeId and Tower.Modes[modeId] or nil
+	local weights = modeCfg and modeCfg.RarityWeights or nil
+	local allowSecret = if modeId == "Dificil"
+		then true
+		elseif modeId == "Infinito" then (floor or 0) >= ((modeCfg and modeCfg.SecretMinFloor) or 15)
+		else false
+	local usedSet = {}
 	local team = {}
 	local towerGen, towerTrain = Genetics.TowerEnemyPreset(modeId)
 	local towerMults = Genetics.MultipliersFor(towerGen, towerTrain)
 	for i = 1, size do
-		if #bag == 0 then
-			bag = table.clone(pool)
-		end
-		local id = table.remove(bag, rng:NextInteger(1, #bag))
+		local id = pickTowerCharacter(byRar, weights, usedSet, allowSecret)
 		local entry = {
 			CharacterId = id,
 			Level = levelFn(i),
@@ -270,7 +321,7 @@ local function enemyTeamFor(run)
 		local isBoss = Tower.IsBossFloor(floor)
 		return npcTeam(mode.TeamSize, function()
 			return level
-		end, { StatMultiplier = Tower.FloorStatMultiplier(floor), NoPassive = not isBoss }, "Infinito")
+		end, { StatMultiplier = Tower.FloorStatMultiplier(floor), NoPassive = not isBoss }, "Infinito", floor)
 	end
 	local isFinalBoss = (run.Index + 1) >= (mode.Battles or 1)
 	return npcTeam(mode.TeamSize, function()

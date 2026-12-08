@@ -13,6 +13,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local GuiService = game:GetService("GuiService")
@@ -25,8 +26,10 @@ local StartBattle = Remotes:WaitForChild("StartBattle")
 local SubmitAction = Remotes:WaitForChild("SubmitAction")
 local BattleUpdate = Remotes:WaitForChild("BattleUpdate")
 local BattleEnd = Remotes:WaitForChild("BattleEnd")
-local TypeChart = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("TypeChart"))
-local Moves = require(ReplicatedStorage.Data:WaitForChild("Moves"))
+local DataFolder = ReplicatedStorage:WaitForChild("Data")
+local Characters = require(DataFolder:WaitForChild("Characters"))
+local TypeChart = require(DataFolder:WaitForChild("TypeChart"))
+local Moves = require(DataFolder:WaitForChild("Moves"))
 local DamageCalc = require(ReplicatedStorage:WaitForChild("Core"):WaitForChild("DamageCalc"))
 local VfxController = require(ReplicatedStorage:WaitForChild("VfxController"))
 local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
@@ -362,17 +365,163 @@ local sheetBack = UI.button(sheetFace, { Name = "Back", Text = "VOLTAR", Color =
 local teamPage = UI.frame(sheetFace, { Name = "Team", Size = UDim2.fromScale(0.92, 0.76), Position = UDim2.fromScale(0.04, 0.2), Visible = false })
 local bagPage = UI.scroll(sheetFace, { Name = "Bag", Size = UDim2.fromScale(0.94, 0.76), Position = UDim2.fromScale(0.03, 0.2), Columns = 3, CellAspect = 2.4, Visible = false })
 
--- Time: 6 cartoes 3x2
+-- Time: 6 cartoes 3x2 com modelo 3D de corpo inteiro e destaque vermelho DERROTADO
 local memberButtons = {}
+local memberPreviews = {} -- [i] = { Key, View, Model, Framing }
+
+local function frameFullBodyModel(view: ViewportFrame, model: Model)
+	local cf, size = model:GetBoundingBox()
+	local rootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+	local front = if rootPart and rootPart:IsA("BasePart") then rootPart.CFrame.LookVector else Vector3.new(0, 0, -1)
+	front = Vector3.new(front.X, 0, front.Z)
+	front = if front.Magnitude > 0.01 then front.Unit else Vector3.new(0, 0, -1)
+	local fov = 32
+	local span = math.max(size.Y, size.X * 1.12, 3.2)
+	local dist = (span * 0.62) / math.tan(math.rad(fov * 0.5))
+	local target = cf.Position + Vector3.new(0, size.Y * 0.02, 0)
+	local cam = view:FindFirstChildOfClass("Camera") or Instance.new("Camera")
+	cam.FieldOfView = fov
+	cam.Parent = view
+	view.CurrentCamera = cam
+	return { Cam = cam, Target = target, Front = front, Dist = dist, Lift = size.Y * 0.06 }
+end
+
+local function clearMemberPreview(index: number)
+	local entry = memberPreviews[index]
+	if not entry then
+		return
+	end
+	if entry.Model then
+		entry.Model:Destroy()
+	end
+	if entry.View then
+		entry.View:Destroy()
+	end
+	memberPreviews[index] = nil
+end
+
+local function clearAllMemberPreviews()
+	for i = 1, 6 do
+		clearMemberPreview(i)
+	end
+end
+
+local function setMemberPreview(index: number, box: Frame, charId: string?, awakened: boolean)
+	local def = if charId then Characters.Get(charId) else nil
+	if not def then
+		clearMemberPreview(index)
+		return
+	end
+	local key = def.ModelName .. "|" .. tostring(awakened)
+	local cur = memberPreviews[index]
+	if cur and cur.Key == key and cur.Model and cur.View then
+		return
+	end
+	clearMemberPreview(index)
+	local folder = ReplicatedStorage:FindFirstChild("CharacterPreviews")
+	local src = folder and (folder:FindFirstChild(def.ModelName) or folder:FindFirstChild("Kaen"))
+	if not src then
+		return
+	end
+	local view = Instance.new("ViewportFrame")
+	view.Name = "ModelView"
+	view.Size = UDim2.fromScale(1, 1)
+	view.BackgroundTransparency = 1
+	view.Ambient = Color3.fromRGB(178, 174, 202)
+	view.LightColor = Color3.fromRGB(255, 248, 236)
+	view.LightDirection = Vector3.new(-0.35, -1, -0.55)
+	view.ZIndex = box.ZIndex + 1
+	local vc = Instance.new("UICorner")
+	vc.CornerRadius = UDim.new(0.14, 0)
+	vc.Parent = view
+	view.Parent = box
+
+	local clone = src:Clone()
+	clone.Parent = view
+	if awakened then
+		AwakeningVfx.ApplyViewportPreview(clone, charId, true)
+	end
+	local framing = frameFullBodyModel(view, clone)
+	local pos = framing.Target + framing.Front * framing.Dist + Vector3.new(0, framing.Lift, 0)
+	framing.Cam.CFrame = CFrame.lookAt(pos, framing.Target)
+	memberPreviews[index] = { Key = key, View = view, Model = clone, Framing = framing }
+end
+
 for i = 1, 6 do
 	local col, row = (i - 1) % 3, (i - 1) // 3
-	local b, face = UI.button(teamPage, { Name = "Member" .. i, Color = "panelAlt", Size = UDim2.fromScale(0.315, 0.46), Position = UDim2.fromScale(col * 0.3425, row * 0.53), Corner = 0.16 })
-	UI.text(face, "", { Name = "MemberName", Size = UDim2.fromScale(0.62, 0.26), Position = UDim2.fromScale(0.06, 0.08), Role = "Body", AlignX = Enum.TextXAlignment.Left })
-	UI.text(face, "", { Name = "Level", Size = UDim2.fromScale(0.3, 0.22), Position = UDim2.fromScale(0.66, 0.1), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Right })
-	UI.bar(face, { Name = "Hp", Size = UDim2.fromScale(0.88, 0.14), Position = UDim2.fromScale(0.06, 0.44), FillColor = "hpHigh" })
-	UI.text(face, "", { Name = "Info", Size = UDim2.fromScale(0.88, 0.24), Position = UDim2.fromScale(0.06, 0.66), Role = "Small", AlignX = Enum.TextXAlignment.Left })
+	local b, face = UI.button(teamPage, { Name = "Member" .. i, Color = "panelAlt", Size = UDim2.fromScale(0.315, 0.46), Position = UDim2.fromScale(col * 0.3425, row * 0.53), Corner = 0.14 })
+
+	local modelBox = Instance.new("Frame")
+	modelBox.Name = "ModelBox"
+	modelBox.Size = UDim2.fromScale(0.35, 0.88)
+	modelBox.Position = UDim2.fromScale(0.03, 0.06)
+	modelBox.BackgroundColor3 = Color3.fromRGB(18, 23, 52)
+	modelBox.BorderSizePixel = 0
+	modelBox.ZIndex = face.ZIndex + 1
+	local mbc = Instance.new("UICorner")
+	mbc.CornerRadius = UDim.new(0.14, 0)
+	mbc.Parent = modelBox
+	UI.stroke(modelBox, nil, 0.7)
+	modelBox.Parent = face
+
+	UI.text(face, "", { Name = "MemberName", Size = UDim2.fromScale(0.56, 0.25), Position = UDim2.fromScale(0.41, 0.07), Role = "Body", AlignX = Enum.TextXAlignment.Left })
+	UI.text(face, "", { Name = "Level", Size = UDim2.fromScale(0.56, 0.18), Position = UDim2.fromScale(0.41, 0.31), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+	UI.bar(face, { Name = "Hp", Size = UDim2.fromScale(0.55, 0.14), Position = UDim2.fromScale(0.41, 0.54), FillColor = "hpHigh" })
+	UI.text(face, "", { Name = "Info", Size = UDim2.fromScale(0.56, 0.21), Position = UDim2.fromScale(0.41, 0.73), Role = "Small", AlignX = Enum.TextXAlignment.Left })
+
+	local deadOverlay = Instance.new("Frame")
+	deadOverlay.Name = "DeadOverlay"
+	deadOverlay.Size = UDim2.fromScale(1, 1)
+	deadOverlay.BackgroundColor3 = Color3.fromRGB(185, 22, 34)
+	deadOverlay.BackgroundTransparency = 0.22
+	deadOverlay.BorderSizePixel = 0
+	deadOverlay.ZIndex = face.ZIndex + 8
+	deadOverlay.Visible = false
+	local doc = Instance.new("UICorner")
+	doc.CornerRadius = UDim.new(0.14, 0)
+	doc.Parent = deadOverlay
+	local deadTag = Instance.new("Frame")
+	deadTag.Name = "Tag"
+	deadTag.Size = UDim2.fromScale(0.84, 0.3)
+	deadTag.Position = UDim2.fromScale(0.5, 0.5)
+	deadTag.AnchorPoint = Vector2.new(0.5, 0.5)
+	deadTag.BackgroundColor3 = Color3.fromRGB(145, 14, 24)
+	deadTag.BorderSizePixel = 0
+	deadTag.ZIndex = deadOverlay.ZIndex + 1
+	local dtc = Instance.new("UICorner")
+	dtc.CornerRadius = UDim.new(0.35, 0)
+	dtc.Parent = deadTag
+	UI.stroke(deadTag, nil, 0.85)
+	UI.text(deadTag, "DERROTADO", {
+		Name = "Text",
+		Size = UDim2.fromScale(0.92, 0.8),
+		Position = UDim2.fromScale(0.04, 0.1),
+		Role = "Body",
+		Color = "onDark",
+		ZIndex = deadTag.ZIndex + 1,
+		StrokeMult = 0.7,
+	})
+	deadTag.Parent = deadOverlay
+	deadOverlay.Parent = face
+
 	memberButtons[i] = b
 end
+
+RunService.RenderStepped:Connect(function()
+	if not sheet.Visible or not teamPage.Visible then
+		return
+	end
+	local angle = math.sin(os.clock() * 0.9) * 0.42
+	for i = 1, 6 do
+		local entry = memberPreviews[i]
+		if entry and entry.Framing then
+			local f = entry.Framing
+			local dir = (CFrame.fromAxisAngle(Vector3.yAxis, angle) * f.Front)
+			local pos = f.Target + dir * f.Dist + Vector3.new(0, f.Lift, 0)
+			f.Cam.CFrame = CFrame.lookAt(pos, f.Target)
+		end
+	end
+end)
 local bagItemButtons = {}
 
 -- PvP: tempo do turno (30 s)
@@ -1084,6 +1233,7 @@ function refreshTeam()
 	for i, button in ipairs(memberButtons) do
 		local m = sideState.Team[i]
 		button.Visible = m ~= nil
+		local face = button.Face
 		if m then
 			local badge = m.Status and STATUS_BADGE[m.Status]
 			local onField = isOnField(sideState, i)
@@ -1094,19 +1244,35 @@ function refreshTeam()
 			else
 				usable = m.Hp > 0 and not onField and not reserved
 			end
-			local color = if m.Hp <= 0 then "grey" elseif onField then "blue" elseif reserved then "orange" else "panelAlt"
+			local color = if m.Hp <= 0 then "red" elseif onField then "blue" elseif reserved then "orange" else "panelAlt"
 			UI.paint(button, color)
-			local face = button.Face
 			face.MemberName.Text = m.Name
 			face.Level.Text = "Nv. " .. m.Level
 			local ratio = math.clamp(m.Hp / math.max(1, m.MaxHp), 0, 1)
 			UI.setBar(face.Hp, ratio, hpColor(ratio), true)
-			local tag = if m.Hp <= 0 then "Desmaiado"
+			local tag = if m.Hp <= 0 then "DERROTADO"
 				elseif onField then "Em campo"
 				elseif reserved then "Escolhido"
 				else string.format("HP %d/%d", m.Hp, m.MaxHp)
 			face.Info.Text = tag .. (if badge then "  " .. badge[1] else "")
+			local modelBox = face:FindFirstChild("ModelBox")
+			if modelBox and modelBox:IsA("Frame") then
+				setMemberPreview(i, modelBox, m.Id, m.Awakened == true)
+			end
+			local deadOverlay = face:FindFirstChild("DeadOverlay")
+			if deadOverlay and deadOverlay:IsA("Frame") then
+				deadOverlay.Visible = m.Hp <= 0
+				local tagFrame = deadOverlay:FindFirstChild("Tag")
+				local txt = tagFrame and tagFrame:FindFirstChild("Text")
+				if txt and txt:IsA("TextLabel") then
+					txt.Text = if teamMode == "ItemTarget" and pendingItemKind == "Revive"
+						then "DERROTADO - REVIVER"
+						else "DERROTADO"
+				end
+			end
 			button:SetAttribute("Usable", usable or nil)
+		else
+			clearMemberPreview(i)
 		end
 	end
 	local canGoBack = teamMode ~= "Replace" or (replacePlan ~= nil and replacePlan.Step > 1)
@@ -1284,6 +1450,7 @@ local function closeBattle()
 	timerHolder.Visible = false
 	setFieldBadges("Player", nil)
 	setFieldBadges("Enemy", nil)
+	clearAllMemberPreviews()
 	VfxController.Cleanup()
 	setInBattle(false)
 	resultLabel.Visible = false

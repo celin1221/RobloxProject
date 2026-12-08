@@ -217,12 +217,9 @@ function ProgressionService.ChooseStarter(player: Player, characterId): (boolean
 			end
 		end
 	end
-	-- Desbloqueia automaticamente o banner do anime do personagem inicial escolhido (Luffy/Naruto/Ichigo)
-	local def = Characters.Get(characterId)
-	if def and def.Anime and def.Anime ~= "Generico" then
-		data.UnlockedBanners = data.UnlockedBanners or {}
-		data.UnlockedBanners[def.Anime] = true
-	end
+	-- Banners de anime comecam trancados (somente Recrutas/Generico aberto no inicio);
+	-- cada banner de anime e desbloqueado ao vencer o respectivo Ginasio na Torre!
+	data.UnlockedBanners = data.UnlockedBanners or {}
 	PlayerDataService.MarkChanged(player)
 	task.spawn(PlayerDataService.SaveNow, player) -- evento importante: salva ja
 	return true

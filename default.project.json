@@ -127,6 +127,11 @@
         "$className": "ScreenGui",
         "$ignoreUnknownInstances": true,
         "$path": "src/client/Gui/PassiveRerollGui"
+      },
+      "StarEvolutionGui": {
+        "$className": "ScreenGui",
+        "$ignoreUnknownInstances": true,
+        "$path": "src/client/Gui/StarEvolutionGui"
       }
     },
     "StarterPlayer": {

@@ -140,6 +140,9 @@ function PassiveRerollService.Roll(player: Player, uid: any)
 		member.ActivePassiveMode = "Secret"
 	end
 
+	data.Tutorial = data.Tutorial or { Heals = 0, StarUps = 0, PassiveRolls = 0 }
+	data.Tutorial.PassiveRolls = (tonumber(data.Tutorial.PassiveRolls) or 0) + 1
+
 	PlayerDataService.MarkChanged(player)
 	task.spawn(PlayerDataService.SaveNow, player)
 	busy[player] = nil

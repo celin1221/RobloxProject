@@ -88,7 +88,8 @@ local function defaultProfile()
 		UnlockedBanners = {}, -- [animeId] = true (desbloqueado pelo inicial ou vencendo o Ginasio respectivo)
 		GymsCleared = {}, -- [gymId] = true (Insignias conquistadas nos Ginasios da Torre)
 		Account = { Level = 1, Xp = 0, TotalXp = 0, Claimed = {} }, -- nivel da conta (cresce continuamente) e recompensas resgatadas
-		StarterTrack = { Claimed = {} }, -- trilha guiada inicial (7 passos)
+		StarterTrack = { Claimed = {} }, -- trilha guiada inicial (10 passos de tutorial)
+		Tutorial = { Heals = 0, StarUps = 0, PassiveRolls = 0 }, -- marcos das mecanicas no tutorial
 		PvP = PvPRank.DefaultState(), -- patente, ELO, vitorias 1x1/2x2 e bonus diario anti-farm
 		GemsSold = { Day = 0, Amount = 0 }, -- gemas vendidas no dia
 		-- retorno (secao 13): Daily = { {Id, Progress, Done} }, Weekly[id] = {Progress, Done}
@@ -386,6 +387,13 @@ local function sanitize(data)
 		data.StarterTrack = { Claimed = {} }
 	elseif typeof(data.StarterTrack.Claimed) ~= "table" then
 		data.StarterTrack.Claimed = {}
+	end
+	if typeof(data.Tutorial) ~= "table" then
+		data.Tutorial = { Heals = 0, StarUps = 0, PassiveRolls = 0 }
+	else
+		data.Tutorial.Heals = cleanNumber(data.Tutorial.Heals, 1e6)
+		data.Tutorial.StarUps = cleanNumber(data.Tutorial.StarUps, 1e6)
+		data.Tutorial.PassiveRolls = cleanNumber(data.Tutorial.PassiveRolls, 1e6)
 	end
 	if typeof(data.PvP) ~= "table" then
 		data.PvP = PvPRank.DefaultState()

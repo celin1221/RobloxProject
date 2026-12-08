@@ -42,18 +42,18 @@ Genetics.TowerPreset = {
 }
 
 Genetics.TowerPresets = {
-	Facil = { Genetics = 25, Training = 0 },     -- 1.10x: acessivel para novatos Nv. 5-10
-	Medio = { Genetics = 45, Training = 35 },    -- 1.285x: pede time organizado e treino inicial
-	Dificil = { Genetics = 60, Training = 75 },  -- 1.465x: desafio real mid/late game
-	Infinito = { Genetics = 70, Training = 100 }, -- 1.58x: teto endgame do GDD
+	Facil = { Genetics = 15, Training = 0 },     -- 1.06x: bem acessivel para novatos Nv. 4-8
+	Medio = { Genetics = 30, Training = 20 },    -- 1.18x: progressao suave no mid-early game
+	Dificil = { Genetics = 48, Training = 55 },  -- 1.357x: desafio justo no mid/late game
+	Infinito = { Genetics = 60, Training = 85 }, -- 1.495x: endgame competitivo
 }
 
 Genetics.GymPresets = {
-	[1] = { Genetics = 35, Training = 15 }, -- Konoha (1o Ginasio): 1.185x
-	[2] = { Genetics = 50, Training = 45 }, -- Grand Line (2o Ginasio): 1.335x
-	[3] = { Genetics = 65, Training = 75 }, -- Soul Society (3o Ginasio): 1.485x
-	[4] = { Genetics = 70, Training = 85 }, -- Toquio Jujutsu (4o Ginasio): 1.535x
-	[5] = { Genetics = 72, Training = 95 }, -- Guerreiros Z (5o Ginasio): 1.573x
+	[1] = { Genetics = 15, Training = 0 },  -- Vila da Folha (1o Ginasio): 1.06x (acessivel logo cedo!)
+	[2] = { Genetics = 30, Training = 20 }, -- Mares Livres (2o Ginasio): 1.18x
+	[3] = { Genetics = 45, Training = 45 }, -- Reino das Almas (3o Ginasio): 1.315x
+	[4] = { Genetics = 55, Training = 65 }, -- Ordem Maldita (4o Ginasio): 1.415x
+	[5] = { Genetics = 62, Training = 80 }, -- Esfera Suprema (5o Ginasio): 1.488x
 }
 
 -- Parametros por raridade:
