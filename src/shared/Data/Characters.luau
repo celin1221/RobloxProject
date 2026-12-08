@@ -1225,18 +1225,18 @@ Characters.List = {
 		Passive = "Regeneracao",
 		Concept = "Guerreiro estrategista de regenera\u{e7}\u{e3}o constante e feixes de energia",
 		BaseLevel = 10,
-		BaseStats = { HP = 66, Attack = 19, Defense = 29, Speed = 11 }, -- BST 125 (Parede Regenerativa)
+		BaseStats = { HP = 64, Attack = 23, Defense = 25, Speed = 13 }, -- BST 125 (Estrategista Regenerativo equilibrado)
 		Learnset = {
 			{ Level = 1, Move = "EsferaArcana" },
 			{ Level = 1, Move = "ChamaMistica" },
 			{ Level = 5, Move = "SeloParalisante" },
 			{ Level = 8, Move = "PulsoVeloz" },
-			{ Level = 12, Move = "OndaArcana" },
-			{ Level = 16, Move = "MenteCalma" },
-			{ Level = 20, Move = "BarreiraArcana" },
-			{ Level = 24, Move = "Recuperacao" },
-			{ Level = 28, Move = "SifaoArcano" },
-			{ Level = 34, Move = "ExplosaoAstral" },
+			{ Level = 12, Move = "BarreiraArcana" },
+			{ Level = 16, Move = "OndaArcana" },
+			{ Level = 20, Move = "MenteCalma" },
+			{ Level = 24, Move = "SifaoArcano" },
+			{ Level = 28, Move = "ExplosaoAstral" },
+			{ Level = 34, Move = "Recuperacao" },
 			{ Level = 40, Move = "MeteoroArcano" },
 		},
 		Animations = {
