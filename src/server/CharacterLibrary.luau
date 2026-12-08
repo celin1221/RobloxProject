@@ -205,12 +205,20 @@ function Characters.Play(model: Model, animName: string, fadeTime: number?): Ani
 	if HOLD_LAST_FRAME[animName] then
 		task.spawn(function()
 			local t0 = os.clock()
-			while track.Length == 0 and os.clock() - t0 < 3 do
+			while track.IsPlaying and track.Length == 0 and (os.clock() - t0) < 3 do
 				task.wait()
 			end
-			task.wait(math.max(0, track.Length - 0.05))
+			if not track.IsPlaying or track.Length <= 0 then
+				return
+			end
+			-- Congela com folga antes do ultimo frame para nao encerrar e levantar de volta por latencia de rede
+			local holdAt = math.max(0.04, track.Length - 0.14)
+			while track.IsPlaying and track.TimePosition < holdAt do
+				task.wait()
+			end
 			if track.IsPlaying then
 				track:AdjustSpeed(0)
+				track.TimePosition = holdAt
 			end
 		end)
 	end

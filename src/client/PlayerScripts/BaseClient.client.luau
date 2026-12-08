@@ -428,6 +428,44 @@ local function setJoint(joints, name: string, cf: CFrame)
 	end
 end
 
+local function measureFaintScore(joints): number
+	local lt = joints.LowerTorso
+	if not lt then
+		return 0
+	end
+	local tr = lt.Transform
+	local tilt = math.acos(math.clamp(tr.UpVector:Dot(Vector3.yAxis), -1, 1))
+	local drop = math.max(0, -tr.Position.Y) * 0.65
+	local ut = joints.UpperTorso
+	local utTilt = if ut then math.acos(math.clamp(ut.Transform.UpVector:Dot(Vector3.yAxis), -1, 1)) * 0.4 else 0
+	return tilt + drop + utTilt
+end
+
+local function snapshotJoints(joints): { [string]: CFrame }
+	local snap = {}
+	for name, j in pairs(joints) do
+		snap[name] = j.Transform
+	end
+	return snap
+end
+
+local function buildProceduralFaintPose(st): { [string]: CFrame }
+	local armOut = if st.isIPose then math.rad(-10) else math.rad(28)
+	return {
+		LowerTorso = CFrame.new(0, -2.15, 0.35) * CFrame.Angles(math.rad(-86), 0, math.rad(8)),
+		UpperTorso = CFrame.Angles(math.rad(-4), 0, math.rad(-5)),
+		Head = if st.model:GetAttribute("LockNeckHair") == true then CFrame.identity else CFrame.Angles(math.rad(14), math.rad(16), math.rad(8)),
+		LeftUpperArm = CFrame.Angles(math.rad(-12), 0, armOut + math.rad(22)),
+		LeftLowerArm = CFrame.Angles(math.rad(18), 0, 0),
+		RightUpperArm = CFrame.Angles(math.rad(-8), 0, -(armOut + math.rad(26))),
+		RightLowerArm = CFrame.Angles(math.rad(22), 0, 0),
+		LeftUpperLeg = CFrame.Angles(math.rad(8), 0, math.rad(-10)),
+		LeftLowerLeg = CFrame.Angles(math.rad(-12), 0, 0),
+		RightUpperLeg = CFrame.Angles(math.rad(4), 0, math.rad(12)),
+		RightLowerLeg = CFrame.Angles(math.rad(-8), 0, 0),
+	}
+end
+
 RunService.Stepped:Connect(function(now, dt)
 	-- Autorecuperacao para modelos que voltaram via StreamingEnabled (ex.: retornar do Refugio/Arena para a Base)
 	if now - lastRescan >= 0.35 then
@@ -467,8 +505,67 @@ RunService.Stepped:Connect(function(now, dt)
 		end
 
 		-- Em batalha: cede controle imediatamente para golpes, dano, desmaio ou vitoria
+		-- No desmaio (Fainted), trava o personagem caido no chao assim que atinge o ponto mais baixo
+		-- para nunca levantar de volta quando o AnimationTrack terminar ou replicar com atraso.
 		if st.isBattle then
-			if model:GetAttribute("Fainted") or model:GetAttribute("Victory") or model:GetAttribute("ProceduralAttack") or hasActiveCombatTrack(st.animator) then
+			if model:GetAttribute("Fainted") == true then
+				if st.dirtyRig or st.jointCount < 15 then
+					st.dirtyRig = false
+					refreshRig(st)
+				end
+				if not st.faintActive then
+					st.faintActive = true
+					st.faintStart = now
+					st.faintBestScore = 0
+					st.faintPose = nil
+					st.faintLocked = false
+				end
+				if not st.faintLocked then
+					local score = measureFaintScore(st.joints)
+					local playing = false
+					local nearEnd = false
+					if st.animator then
+						for _, tr in ipairs(st.animator:GetPlayingAnimationTracks()) do
+							if tr.IsPlaying and tr.WeightCurrent > 0.02 then
+								playing = true
+								if tr.Length > 0.15 and tr.TimePosition >= (tr.Length - 0.09) then
+									nearEnd = true
+								end
+							end
+						end
+					end
+					if score > 0.25 and score >= (st.faintBestScore or 0) - 0.02 then
+						st.faintBestScore = math.max(st.faintBestScore or 0, score)
+						st.faintPose = snapshotJoints(st.joints)
+					end
+					local tryingToStandUp = (st.faintBestScore or 0) >= 0.75 and score < (st.faintBestScore - 0.12)
+					local trackEnded = (st.faintBestScore or 0) >= 0.40 and not playing
+					local reachedEnd = (st.faintBestScore or 0) >= 0.45 and nearEnd
+					if tryingToStandUp or trackEnded or reachedEnd then
+						st.faintLocked = true
+						if st.animator then
+							for _, tr in ipairs(st.animator:GetPlayingAnimationTracks()) do
+								pcall(tr.Stop, tr, 0)
+							end
+						end
+					elseif (now - st.faintStart) >= 1.25 and (st.faintBestScore or 0) < 0.35 and not playing then
+						st.faintPose = buildProceduralFaintPose(st)
+						st.faintLocked = true
+					end
+				end
+				if st.faintLocked and st.faintPose then
+					for jName, cf in pairs(st.faintPose) do
+						setJoint(st.joints, jName, cf)
+					end
+				end
+				continue
+			elseif st.faintActive then
+				st.faintActive = false
+				st.faintLocked = false
+				st.faintPose = nil
+				st.faintBestScore = 0
+			end
+			if model:GetAttribute("Victory") or model:GetAttribute("ProceduralAttack") or hasActiveCombatTrack(st.animator) then
 				continue
 			end
 		end

@@ -466,11 +466,15 @@ local function openSacrificePicker(slotIdx: number)
 		Title = "ESCOLHER C\u{d3}PIA #" .. slotIdx .. " DE " .. UI.upper(tDef.Name),
 		HeaderColor = "purple",
 		Icon = "star",
-		Subtitle = "Escolha a c\u{f3}pia de " .. tDef.Name .. " que ser\u{e1} sacrificada (Favoritos e Time s\u{e3}o protegidos)",
+		Subtitle = "Mostrando apenas c\u{f3}pias de " .. tDef.Name .. " dispon\u{ed}veis para sacrif\u{ed}cio",
+		EmptyMessage = "Nenhuma c\u{f3}pia livre de " .. tDef.Name .. " dispon\u{ed}vel (Favoritos, Time e Despertos s\u{e3}o protegidos).",
 		ActionLabel = "SACRIFICAR ESTA",
 		ActionColor = "red",
 		ReturnTo = "StarEvolution",
 		SelectedUid = sacUids[slotIdx],
+		Filter = function(uid, m)
+			return sacrificeBlockReason(uid, m, tm.CharacterId, slotIdx) == nil
+		end,
 		GetBadge = function(uid, m, _def, _prof)
 			if uid == targetUid then
 				return "PRINCIPAL", "gold"

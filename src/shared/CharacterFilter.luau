@@ -248,6 +248,10 @@ function CharacterFilter.CreateState(config)
 	function state.SetSearch(text: string?)
 		search = text or ""
 	end
+	function state.ResetFilters()
+		animeIdx, rarityIdx, typeIdx = 1, 1, 1
+		search = ""
+	end
 	function state.NextAnime(): string
 		animeIdx = animeIdx % #CharacterFilter.Animes + 1
 		return state.Anime()

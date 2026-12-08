@@ -1413,6 +1413,10 @@ assert(not tutGuideSrc28:find('"Compass"', 1, true) and tutGuideSrc28:find("_Tut
 local starCliSrc28 = sg.StarEvolutionGui.StarEvolutionClient.Source
 assert(starCliSrc28:find("EvolutionShowcase", 1, true) and starCliSrc28:find("SunburstMain", 1, true) and starCliSrc28:find("playEvolutionShowcase", 1, true),
     "StarEvolutionClient must include classic sunburst EvolutionShowcase animation")
+assert(starCliSrc28:find("Filter = function(uid, m)", 1, true) and sg.EquipeGui.EquipeClient.Source:find("picker.Filter", 1, true),
+    "StarEvolution sacrifice picker must pre-filter to eligible copies only")
+assert(sps28.BaseClient.Source:find("measureFaintScore", 1, true) and sps28.BaseClient.Source:find("st.faintLocked", 1, true),
+    "BaseClient must lock Fainted battle characters fallen on the ground without standing back up")
 assert(not sss.Data.ProgressionService.Source:find("UnlockedBanners[def.Anime] = true", 1, true),
     "ChooseStarter must NOT auto-unlock anime banner")
 assert(not hudSrc27:find("Libera Banner ", 1, true) and hudSrc27:find("TutorialPulse", 1, true),

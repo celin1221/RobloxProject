@@ -540,7 +540,20 @@ local function buildList()
 		list = {}
 		return
 	end
-	list = filterState.Apply(profile.Collection)
+	local raw = filterState.Apply(profile.Collection)
+	if picker and typeof(picker.Filter) == "function" then
+		local filtered = {}
+		for _, uid in ipairs(raw) do
+			local m = profile.Collection[uid]
+			local def = m and Characters.Get(m.CharacterId)
+			if m and def and picker.Filter(uid, m, def, profile) == true then
+				table.insert(filtered, uid)
+			end
+		end
+		list = filtered
+	else
+		list = raw
+	end
 end
 
 local function release(uid)
@@ -680,6 +693,12 @@ local function refreshPickerBar()
 	end
 
 	local sub = if picker.SubtitleFn then picker.SubtitleFn(profile) else (picker.Subtitle or "Toque em um personagem abaixo.")
+	if #list == 0 and picker.EmptyMessage then
+		pickerInfo.Text = string.format("<font color='#FFD84A'>%s</font>", picker.EmptyMessage)
+		pickerInfo.TextColor3 = T.Palette.gold
+		UI.setDisabled(pickerActionBtn, true, actionColor)
+		return
+	end
 	if not pickerUid then
 		pickerInfo.Text = sub
 		pickerInfo.TextColor3 = T.Palette.inkSoft
@@ -1629,6 +1648,15 @@ UI.onPickCharacter(function(opts)
 	updateSellModeBtn()
 	if searchBox and searchBox.Get() ~= "" then
 		searchBox.Clear()
+	end
+	if typeof(opts.Filter) == "function" or opts.ResetFilters == true then
+		filterState.ResetFilters()
+		filterText()
+		local ti = UI.TypeIcon[filterState.Type()] or "classe_espadachim"
+		local ic = typeBtn and typeBtn:FindFirstChild("Face") and typeBtn.Face:FindFirstChild("Icon")
+		if ic and ic:IsA("ImageLabel") then
+			UI.setIcon(ic, ti)
+		end
 	end
 	applyHeader(opts.Title or "ESCOLHER PERSONAGEM", opts.HeaderColor or "teal", opts.Icon or "team", nil)
 	setMessage("")
