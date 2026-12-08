@@ -1698,7 +1698,37 @@ local selDeclIdx = eqCliSrc29:find("local selectedSlot", 1, true)
 local inspSlotIdx = eqCliSrc29:find('Name = "InspectSlot"', 1, true)
 assert(selDeclIdx and inspSlotIdx and selDeclIdx < inspSlotIdx, "EquipeClient must declare local selectedSlot before InspectSlot OnClick")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 33: Sarutobi 3D Serpentine Elemental Dragons (Doton, Katon, Suiton painted heads + 9-node Beam spine + 0 leaks)
+local dragHeads = rs.Vfx:FindFirstChild("DragonHeads")
+assert(dragHeads and dragHeads:IsA("Folder"), "Missing ReplicatedStorage.Vfx.DragonHeads folder")
+for _, elem in ipairs({ "Doton", "Katon", "Suiton" }) do
+    local mp = dragHeads:FindFirstChild(elem)
+    assert(mp and mp:IsA("MeshPart"), "Missing DragonHeads." .. elem .. " MeshPart")
+    assert(mp.MeshId ~= "" and mp.TextureID ~= "" and mp.DoubleSided == true,
+        "DragonHeads." .. elem .. " must have valid MeshId, native TextureID, and DoubleSided=true")
+    assert(mp:FindFirstChildOfClass("SurfaceAppearance") == nil,
+        "DragonHeads." .. elem .. " must NOT contain SurfaceAppearance (use native TextureID)")
+end
+local vfxSrc33 = rs.VfxController.Source
+assert(vfxSrc33:find("launchElementalDragon", 1, true) and vfxSrc33:find("BuildDragonPreview", 1, true),
+    "VfxController must include launchElementalDragon and BuildDragonPreview")
+local vfxClone33 = rs.VfxController:Clone()
+vfxClone33.Parent = sandbox
+local VfxCtrl33 = require(vfxClone33)
+for _, elem in ipairs({ "Doton", "Katon", "Suiton" }) do
+    local dRoot, dClean = VfxCtrl33.BuildDragonPreview(elem, Vector3.new(0, 300, 0), Vector3.new(28, 300, 0), 0.65, sandbox)
+    assert(dRoot and dRoot:FindFirstChild("DragonHead") and dRoot:FindFirstChild("DragonSpine"),
+        "BuildDragonPreview(" .. elem .. ") missing DragonHead or DragonSpine")
+    local beamCount = 0
+    for _, ch in ipairs(dRoot.DragonSpine:GetChildren()) do
+        if ch:IsA("Beam") then beamCount += 1 end
+    end
+    assert(beamCount == 16, "Expected 16 layered spine Beams for " .. elem .. ", got " .. tostring(beamCount))
+    dClean()
+    assert(dRoot.Parent == nil, "Expected 0 leaked dragon instances after cleanup for " .. elem)
+end
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

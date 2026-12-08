@@ -469,6 +469,20 @@ local function clearCutIn()
 end
 
 -- GDD Sec 5: Tecnica assinatura de Epico/Lendario tem aproximacao de camera e nome do golpe na tela
+local PT_UPPER = {
+	["\u{e1}"] = "\u{c1}", ["\u{e0}"] = "\u{c0}", ["\u{e2}"] = "\u{c2}", ["\u{e3}"] = "\u{c3}",
+	["\u{e9}"] = "\u{c9}", ["\u{ea}"] = "\u{ca}", ["\u{ed}"] = "\u{cd}",
+	["\u{f3}"] = "\u{d3}", ["\u{f4}"] = "\u{d4}", ["\u{f5}"] = "\u{d5}",
+	["\u{fa}"] = "\u{da}", ["\u{e7}"] = "\u{c7}",
+}
+local function upperPt(s: string): string
+	local out = string.upper(s)
+	for lo, hi in pairs(PT_UPPER) do
+		out = string.gsub(out, lo, hi)
+	end
+	return out
+end
+
 local function playCutIn(move, attacker: Model, timing)
 	clearCutIn()
 	local state = {}
@@ -510,7 +524,7 @@ local function playCutIn(move, attacker: Model, timing)
 		lbl.BackgroundTransparency = 1
 		lbl.Font = Enum.Font.FredokaOne
 		lbl.TextScaled = true
-		lbl.Text = string.upper(move.Name) .. "!"
+		lbl.Text = upperPt(move.Name) .. "!"
 		lbl.TextColor3 = pal.Text or Color3.fromRGB(255, 224, 110)
 		lbl.Parent = bar
 		local ts = Instance.new("UIStroke")
@@ -2569,7 +2583,554 @@ local function runVortexOrbiters(ctx, count: number, centerPos: Vector3, dur: nu
 	return conn
 end
 
--- 1. TERRA (Doton: Dragao de Terra): poeira e faiscas sismicas nas palmas -> enxame fluido rente ao chao -> erupcao espiral de terra!
+--------------------------------------------------------------------
+-- Dragoes Elementais 3D Serpenteantes do Sarutobi (Doton / Katon / Suiton)
+-- Cabeca 3D esculpida e pintada (ReplicatedStorage/Vfx/DragonHeads) + corpo
+-- serpenteante 100% fluido de 9 nos (Beams em 2 camadas + ParticleEmitters).
+--------------------------------------------------------------------
+local DRAGON_STYLES = {
+	Doton = {
+		bodyTex = "rbxassetid://82305102124278", -- poeira/terra densa
+		coreTex = "rbxassetid://115075243133786", -- nucleo de chakra ambar
+		particleTex = "rbxassetid://82305102124278",
+		sparkTex = "rbxassetid://111340920948521",
+		outerColor = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(168, 120, 68)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(118, 80, 46)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(64, 42, 26)),
+		}),
+		coreColor = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 224, 112)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(240, 168, 52)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(112, 74, 38)),
+		}),
+		particleColor = ColorSequence.new(Color3.fromRGB(178, 134, 86), Color3.fromRGB(82, 56, 36)),
+		sparkColor = ColorSequence.new(Color3.fromRGB(255, 232, 132), Color3.fromRGB(235, 148, 36)),
+		lightColor = Color3.fromRGB(255, 188, 62),
+		hlFill = Color3.fromRGB(255, 168, 42),
+		hlFillTrans = 0.88,
+		hlOut = Color3.fromRGB(255, 206, 92),
+		hlOutTrans = 0.34,
+		outerEmit = 0.38,
+		headScale = 1.06,
+		outerWidth = 4.2,
+		coreWidth = 2.0,
+		tailLen = 0.56,
+		sway = 2.5,
+		waveFreq = 2.2,
+		lift = 1.6,
+		liftFreq = 1.6,
+		texSpeed = 3.2,
+		emergeOffset = Vector3.new(0, 1.35, 0),
+	},
+	Katon = {
+		bodyTex = "rbxassetid://79477996185324", -- chamas vivas
+		coreTex = "rbxassetid://122479098668481", -- feixe solar interno
+		particleTex = "rbxassetid://79477996185324",
+		sparkTex = "rbxassetid://111340920948521",
+		outerColor = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 166, 36)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(255, 72, 12)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(148, 18, 8)),
+		}),
+		coreColor = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(255, 252, 208)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 212, 74)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(255, 86, 14)),
+		}),
+		particleColor = ColorSequence.new(Color3.fromRGB(255, 214, 78), Color3.fromRGB(220, 42, 10)),
+		sparkColor = ColorSequence.new(Color3.fromRGB(255, 250, 185), Color3.fromRGB(255, 118, 18)),
+		lightColor = Color3.fromRGB(255, 138, 28),
+		hlFill = Color3.fromRGB(255, 118, 16),
+		hlFillTrans = 0.72,
+		hlOut = Color3.fromRGB(255, 232, 110),
+		hlOutTrans = 0.18,
+		outerEmit = 0.92,
+		headScale = 1.12,
+		outerWidth = 4.6,
+		coreWidth = 2.4,
+		tailLen = 0.62,
+		sway = 3.1,
+		waveFreq = 2.4,
+		lift = 2.25,
+		liftFreq = 1.5,
+		texSpeed = 4.6,
+		emergeOffset = Vector3.new(0, 0.3, 0),
+	},
+	Suiton = {
+		bodyTex = "rbxassetid://115075243133786", -- correnteza fluida
+		coreTex = "rbxassetid://122479098668481", -- espuma/caustica branca
+		particleTex = "rbxassetid://82305102124278",
+		sparkTex = "rbxassetid://122479098668481",
+		outerColor = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(86, 224, 255)),
+			ColorSequenceKeypoint.new(0.45, Color3.fromRGB(20, 142, 255)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(10, 62, 184)),
+		}),
+		coreColor = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(238, 253, 255)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(128, 234, 255)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(28, 152, 255)),
+		}),
+		particleColor = ColorSequence.new(Color3.fromRGB(215, 248, 255), Color3.fromRGB(26, 146, 255)),
+		sparkColor = ColorSequence.new(Color3.fromRGB(242, 254, 255), Color3.fromRGB(72, 212, 255)),
+		lightColor = Color3.fromRGB(68, 218, 255),
+		hlFill = Color3.fromRGB(36, 186, 255),
+		hlFillTrans = 0.74,
+		hlOut = Color3.fromRGB(215, 250, 255),
+		hlOutTrans = 0.18,
+		outerEmit = 0.80,
+		headScale = 1.16,
+		outerWidth = 4.8,
+		coreWidth = 2.5,
+		tailLen = 0.68,
+		sway = 3.5,
+		waveFreq = 2.5,
+		lift = 3.3,
+		liftFreq = 1.35,
+		texSpeed = 4.2,
+		emergeOffset = Vector3.new(0, 1.85, 0),
+	},
+}
+
+local DRAGON_SPINE_COUNT = 9
+local DRAGON_TAPER = { 0.88, 1.04, 1.00, 0.90, 0.76, 0.60, 0.42, 0.24, 0.08 }
+
+local function createElementalDragon(elemKey: string, startPos: Vector3, endPos: Vector3, parentInst: Instance?)
+	local cfg = DRAGON_STYLES[elemKey] or DRAGON_STYLES.Katon
+	local headsFolder = VFX:FindFirstChild("DragonHeads")
+	local tpl = headsFolder and headsFolder:FindFirstChild(elemKey)
+
+	local root = Instance.new("Folder")
+	root.Name = "ElementalDragon_" .. elemKey
+	root.Parent = parentInst or container()
+
+	local head: BasePart? = nil
+	local baseHeadSize = Vector3.new(3.03, 4.20, 3.41)
+	if tpl and tpl:IsA("BasePart") then
+		local h = tpl:Clone()
+		h.Name = "DragonHead"
+		h.Anchored = true
+		h.CanCollide = false
+		h.CanTouch = false
+		h.CanQuery = false
+		h.CastShadow = false
+		h.Transparency = 0
+		h.Parent = root
+		head = h
+		baseHeadSize = h.Size * cfg.headScale
+		h.Size = baseHeadSize * 0.25
+	end
+
+	local headLight: PointLight? = nil
+	local hl: Highlight? = nil
+	local emitters: { ParticleEmitter } = {}
+	local beams: { { beam: Beam, baseT0: number, baseT1: number } } = {}
+
+	local low = lowQuality()
+	if head then
+		local pl = Instance.new("PointLight")
+		pl.Name = "DragonLight"
+		pl.Color = cfg.lightColor
+		pl.Brightness = 3.2
+		pl.Range = 18
+		pl.Shadows = false
+		pl.Parent = head
+		headLight = pl
+
+		local hLight = Instance.new("Highlight")
+		hLight.Name = "DragonRim"
+		hLight.Adornee = head
+		hLight.DepthMode = Enum.HighlightDepthMode.Occluded
+		hLight.FillColor = cfg.hlFill
+		hLight.FillTransparency = cfg.hlFillTrans
+		hLight.OutlineColor = cfg.hlOut
+		hLight.OutlineTransparency = cfg.hlOutTrans
+		hLight.Parent = root
+		hl = hLight
+
+		local neckAtt = Instance.new("Attachment")
+		neckAtt.Name = "NeckEmit"
+		neckAtt.Position = Vector3.new(0, 0, 1.1)
+		neckAtt.Parent = head
+
+		local peMain = Instance.new("ParticleEmitter")
+		peMain.Name = "HeadAura"
+		peMain.Texture = cfg.particleTex
+		peMain.Color = cfg.particleColor
+		peMain.LightEmission = cfg.outerEmit
+		peMain.LightInfluence = 0.2
+		peMain.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1.5),
+			NumberSequenceKeypoint.new(0.45, 2.6),
+			NumberSequenceKeypoint.new(1, 0.3),
+		})
+		peMain.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.2),
+			NumberSequenceKeypoint.new(0.65, 0.55),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		peMain.Lifetime = NumberRange.new(0.24, 0.44)
+		peMain.Speed = NumberRange.new(4, 10)
+		peMain.SpreadAngle = Vector2.new(38, 38)
+		peMain.RotSpeed = NumberRange.new(-160, 160)
+		peMain.Rate = if low then 22 else 46
+		peMain.Parent = neckAtt
+		table.insert(emitters, peMain)
+
+		local peSpark = Instance.new("ParticleEmitter")
+		peSpark.Name = "HeadSparks"
+		peSpark.Texture = cfg.sparkTex
+		peSpark.Color = cfg.sparkColor
+		peSpark.LightEmission = 1
+		peSpark.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.45),
+			NumberSequenceKeypoint.new(0.5, 0.85),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		peSpark.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 1) })
+		peSpark.Lifetime = NumberRange.new(0.20, 0.42)
+		peSpark.Speed = NumberRange.new(6, 14)
+		peSpark.SpreadAngle = Vector2.new(55, 55)
+		peSpark.Rate = if low then 16 else 36
+		peSpark.Parent = neckAtt
+		table.insert(emitters, peSpark)
+	end
+
+	-- 1 unica Part invisivel na origem carregando 9 Attachments de espinha (zero partes rigidas no corpo!)
+	local spineCarrier = Instance.new("Part")
+	spineCarrier.Name = "DragonSpine"
+	spineCarrier.Anchored = true
+	spineCarrier.CanCollide = false
+	spineCarrier.CanTouch = false
+	spineCarrier.CanQuery = false
+	spineCarrier.CastShadow = false
+	spineCarrier.Transparency = 1
+	spineCarrier.Size = Vector3.new(0.2, 0.2, 0.2)
+	spineCarrier.CFrame = CFrame.identity
+	spineCarrier.Parent = root
+
+	local spineAtts: { Attachment } = {}
+	for i = 1, DRAGON_SPINE_COUNT do
+		local att = Instance.new("Attachment")
+		att.Name = "Spine" .. i
+		att.WorldPosition = startPos
+		att.Parent = spineCarrier
+		spineAtts[i] = att
+
+		if i == 2 or i == 4 or i == 6 or i == 8 then
+			local bPe = Instance.new("ParticleEmitter")
+			bPe.Name = "BodyFlow" .. i
+			bPe.Texture = cfg.particleTex
+			bPe.Color = cfg.particleColor
+			bPe.LightEmission = cfg.outerEmit
+			bPe.LightInfluence = 0.2
+			local sFac = DRAGON_TAPER[i] or 0.6
+			bPe.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1.7 * sFac),
+				NumberSequenceKeypoint.new(0.5, 2.7 * sFac),
+				NumberSequenceKeypoint.new(1, 0.25),
+			})
+			bPe.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.22),
+				NumberSequenceKeypoint.new(0.65, 0.6),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			bPe.Lifetime = NumberRange.new(0.22, 0.40)
+			bPe.Speed = NumberRange.new(2, 6)
+			bPe.SpreadAngle = Vector2.new(180, 180)
+			bPe.RotSpeed = NumberRange.new(-140, 140)
+			bPe.Rate = if low then 10 else 24
+			bPe.Parent = att
+			table.insert(emitters, bPe)
+		end
+	end
+
+	-- 2 camadas de Beams fluidos conectando os 9 nos (corpo externo volumoso + nucleo luminoso)
+	for i = 1, DRAGON_SPINE_COUNT - 1 do
+		local t0 = DRAGON_TAPER[i]
+		local t1 = DRAGON_TAPER[i + 1]
+		local alphaTail0 = math.clamp((i - 1) / (DRAGON_SPINE_COUNT - 1), 0, 1)
+		local alphaTail1 = math.clamp(i / (DRAGON_SPINE_COUNT - 1), 0, 1)
+
+		local outerB = Instance.new("Beam")
+		outerB.Name = "OuterBody_" .. i
+		outerB.Attachment0 = spineAtts[i]
+		outerB.Attachment1 = spineAtts[i + 1]
+		outerB.FaceCamera = true
+		outerB.Texture = cfg.bodyTex
+		outerB.TextureMode = Enum.TextureMode.Stretch
+		outerB.TextureLength = 2.4
+		outerB.TextureSpeed = cfg.texSpeed
+		outerB.Color = cfg.outerColor
+		outerB.LightEmission = cfg.outerEmit
+		outerB.LightInfluence = 0.25
+		outerB.Width0 = cfg.outerWidth * t0
+		outerB.Width1 = cfg.outerWidth * t1
+		local ot0 = 0.08 + alphaTail0 * 0.42
+		local ot1 = 0.08 + alphaTail1 * 0.65
+		outerB.Transparency = NumberSequence.new(ot0, ot1)
+		outerB.Parent = spineCarrier
+		table.insert(beams, { beam = outerB, baseT0 = ot0, baseT1 = ot1 })
+
+		local coreB = Instance.new("Beam")
+		coreB.Name = "CoreBody_" .. i
+		coreB.Attachment0 = spineAtts[i]
+		coreB.Attachment1 = spineAtts[i + 1]
+		coreB.FaceCamera = true
+		coreB.Texture = cfg.coreTex
+		coreB.TextureMode = Enum.TextureMode.Stretch
+		coreB.TextureLength = 2.0
+		coreB.TextureSpeed = cfg.texSpeed * 1.35
+		coreB.Color = cfg.coreColor
+		coreB.LightEmission = 1
+		coreB.LightInfluence = 0
+		coreB.Width0 = cfg.coreWidth * t0
+		coreB.Width1 = cfg.coreWidth * t1
+		local ct0 = 0.04 + alphaTail0 * 0.35
+		local ct1 = 0.04 + alphaTail1 * 0.62
+		coreB.Transparency = NumberSequence.new(ct0, ct1)
+		coreB.Parent = spineCarrier
+		table.insert(beams, { beam = coreB, baseT0 = ct0, baseT1 = ct1 })
+	end
+
+	local dirVec = endPos - startPos
+	local lookCF = if dirVec.Magnitude > 0.1 then CFrame.lookAt(startPos, endPos, Vector3.yAxis) else CFrame.new(startPos)
+	local right = lookCF.RightVector
+	local fwd = lookCF.LookVector
+
+	local function samplePath(u: number): Vector3
+		local s = math.clamp(u, 0, 1)
+		local env = math.sin(s * math.pi)
+		local horiz = math.sin(s * math.pi * cfg.waveFreq) * cfg.sway * env
+		local vert = math.sin(s * math.pi * cfg.liftFreq) * cfg.lift * math.pow(env, 0.72)
+		return startPos:Lerp(endPos, s) + right * horiz + Vector3.new(0, vert, 0)
+	end
+
+	local dragon = {
+		root = root,
+		head = head,
+		cfg = cfg,
+		destroyed = false,
+		conn = nil :: RBXScriptConnection?,
+	}
+
+	function dragon:setEndpoints(newStart: Vector3, newEnd: Vector3)
+		startPos = newStart
+		endPos = newEnd
+		local dv = endPos - startPos
+		if dv.Magnitude > 0.1 then
+			lookCF = CFrame.lookAt(startPos, endPos, Vector3.yAxis)
+			right = lookCF.RightVector
+			fwd = lookCF.LookVector
+		end
+	end
+
+	function dragon:setChargePose(chargeAlpha: number)
+		if self.destroyed or not root.Parent then
+			return
+		end
+		local a = math.clamp(chargeAlpha, 0, 1)
+		local eased = 1 - (1 - a) * (1 - a) * (1 - a)
+		local risePos = startPos + Vector3.new(0, cfg.emergeOffset.Y * eased + math.sin(a * math.pi * 2) * 0.25, 0) - fwd * (1.2 * (1 - eased))
+		local lookAtPos = endPos + Vector3.new(0, 0.6, 0)
+		local scaleNow = 0.24 + 0.64 * eased
+		if head then
+			head.Size = baseHeadSize * scaleNow
+			head.CFrame = CFrame.lookAt(risePos, lookAtPos, Vector3.yAxis) * CFrame.Angles(math.rad(10 * (1 - eased)), 0, math.rad(math.sin(a * math.pi * 3) * 6))
+		end
+		-- Enrola a cauda suavemente atras da cabeca durante a invocacao
+		local neckBack = risePos - fwd * (1.4 * scaleNow)
+		for i = 1, DRAGON_SPINE_COUNT do
+			local frac = (i - 1) / (DRAGON_SPINE_COUNT - 1)
+			local ang = frac * math.pi * 1.45 + a * 3.5
+			local rad = (0.6 + frac * 1.8) * eased
+			local p = neckBack - fwd * (frac * 3.8 * eased) + right * (math.cos(ang) * rad) + Vector3.new(0, -frac * 1.1 * eased + math.sin(ang) * rad * 0.5, 0)
+			spineAtts[i].WorldPosition = p
+		end
+	end
+
+	function dragon:setFlightProgress(uHead: number)
+		if self.destroyed or not root.Parent then
+			return
+		end
+		local s = math.clamp(uHead, 0, 1)
+		local headPos = samplePath(s)
+		local nextPos = if s < 0.97 then samplePath(s + 0.03) else (endPos + fwd * 1.5)
+		local prevPos = samplePath(math.max(0, s - 0.03))
+		local tangent = nextPos - prevPos
+		local sideVel = tangent:Dot(right)
+		local bankRad = math.clamp(-sideVel * 0.22, -0.52, 0.52)
+
+		-- Cresce com impacto dramatico no arranque (0.88 -> 1.12 -> 1.05)
+		local scaleMult = if s < 0.18 then (0.88 + (s / 0.18) * 0.22) else (1.10 - 0.06 * ((s - 0.18) / 0.82))
+		local headCF = if (nextPos - headPos).Magnitude > 0.01
+			then CFrame.lookAt(headPos, nextPos, Vector3.yAxis) * CFrame.Angles(0, 0, bankRad)
+			else CFrame.lookAt(headPos, endPos + fwd, Vector3.yAxis)
+
+		if head then
+			head.Size = baseHeadSize * scaleMult
+			head.CFrame = headCF
+		end
+
+		-- Posiciona os 9 nos da espinha exatamente ao longo da curva serpenteante atras da nuca!
+		local neckWorld = headCF:PointToWorldSpace(Vector3.new(0, -0.1, 1.35 * scaleMult))
+		spineAtts[1].WorldPosition = neckWorld
+		for i = 2, DRAGON_SPINE_COUNT do
+			local frac = (i - 1) / (DRAGON_SPINE_COUNT - 1)
+			local uNode = s - frac * cfg.tailLen
+			if uNode >= 0 then
+				spineAtts[i].WorldPosition = samplePath(uNode)
+			else
+				-- Parte da cauda que ainda esta saindo da origem acompanha suavemente o ponto inicial
+				local backDist = (-uNode) * math.max(8, (endPos - startPos).Magnitude) * 0.32
+				spineAtts[i].WorldPosition = startPos - fwd * math.min(backDist, 3.2)
+			end
+		end
+	end
+
+	function dragon:playImpactDissolve()
+		if self.destroyed then
+			return
+		end
+		if self.conn then
+			self.conn:Disconnect()
+			self.conn = nil
+		end
+		for _, pe in ipairs(emitters) do
+			pe.Enabled = false
+		end
+		if head and head.Parent then
+			-- Mordida final explosiva (+24% escala) e dissipacao fluida em 0,26s
+			local biteCF = head.CFrame * CFrame.new(0, 0, -0.85)
+			tween(head, 0.07, { Size = baseHeadSize * 1.28, CFrame = biteCF }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+			if headLight then
+				tween(headLight, 0.24, { Brightness = 0 })
+			end
+			if hl then
+				tween(hl, 0.22, { FillTransparency = 1, OutlineTransparency = 1 })
+			end
+			task.delay(0.06, function()
+				if self.destroyed or not head or not head.Parent then
+					return
+				end
+				tween(head, 0.22, { Transparency = 1, Size = baseHeadSize * 1.48 })
+			end)
+		end
+		-- Desvanece suavemente o corpo serpenteante de Beams
+		local fadeT0 = os.clock()
+		local fadeDur = 0.24
+		local fadeConn: RBXScriptConnection? = nil
+		fadeConn = RunService.RenderStepped:Connect(function()
+			if self.destroyed or not root.Parent then
+				if fadeConn then fadeConn:Disconnect() end
+				return
+			end
+			local a = math.clamp((os.clock() - fadeT0) / fadeDur, 0, 1)
+			for _, entry in ipairs(beams) do
+				entry.beam.Transparency = NumberSequence.new(
+					entry.baseT0 + (1 - entry.baseT0) * a,
+					entry.baseT1 + (1 - entry.baseT1) * a
+				)
+			end
+			if a >= 1 then
+				if fadeConn then fadeConn:Disconnect() end
+				for _, entry in ipairs(beams) do
+					entry.beam.Enabled = false
+				end
+			end
+		end)
+	end
+
+	function dragon:destroy()
+		if self.destroyed then
+			return
+		end
+		self.destroyed = true
+		if self.conn then
+			self.conn:Disconnect()
+			self.conn = nil
+		end
+		if root.Parent then
+			root:Destroy()
+		end
+	end
+
+	return dragon
+end
+
+local function attachDragonCleanup(ctx, dragon)
+	local prevCleanup = ctx.onCleanup
+	ctx.dragon = dragon
+	ctx.onCleanup = function()
+		dragon:destroy()
+		if prevCleanup then
+			prevCleanup()
+		end
+	end
+end
+
+local function startDragonCharge(ctx, elemKey: string, startPos: Vector3, aimPos: Vector3, chargeDur: number)
+	if ctx.dragon then
+		ctx.dragon:destroy()
+		ctx.dragon = nil
+	end
+	local dragon = createElementalDragon(elemKey, startPos, aimPos)
+	attachDragonCleanup(ctx, dragon)
+	dragon:setChargePose(0)
+	local t0 = os.clock()
+	local dur = math.max(0.18, chargeDur)
+	dragon.conn = RunService.RenderStepped:Connect(function()
+		if not ctx.alive or dragon.destroyed then
+			if dragon.conn then dragon.conn:Disconnect(); dragon.conn = nil end
+			return
+		end
+		local a = math.clamp((os.clock() - t0) / dur, 0, 1)
+		dragon:setChargePose(a)
+	end)
+end
+
+local function launchElementalDragon(ctx, elemKey: string, startPos: Vector3, endPos: Vector3, travel: number)
+	local dragon = ctx.dragon
+	if not dragon or dragon.destroyed then
+		dragon = createElementalDragon(elemKey, startPos, endPos)
+		attachDragonCleanup(ctx, dragon)
+	else
+		if dragon.conn then
+			dragon.conn:Disconnect()
+			dragon.conn = nil
+		end
+		dragon:setEndpoints(startPos, endPos)
+	end
+	dragon:setFlightProgress(0.02)
+	local t0 = os.clock()
+	local dur = math.max(0.22, travel)
+	dragon.conn = RunService.RenderStepped:Connect(function()
+		if not ctx.alive or dragon.destroyed then
+			if dragon.conn then dragon.conn:Disconnect(); dragon.conn = nil end
+			return
+		end
+		local a = math.clamp((os.clock() - t0) / dur, 0, 1)
+		-- Aceleracao organica de bote de dragao (arranque firme, serpenteio fluido, mergulho veloz no impacto)
+		local eased = 0.22 * a + 0.78 * (a * a * (3 - 2 * a))
+		dragon:setFlightProgress(eased)
+		if a >= 1 and dragon.conn then
+			dragon.conn:Disconnect()
+			dragon.conn = nil
+		end
+	end)
+end
+
+-- Helper de inspecao/teste (Edit Mode): congela qualquer um dos 3 dragoes em pleno voo e retorna (root, cleanup)
+function VfxController.BuildDragonPreview(elemKey: string, startPos: Vector3, endPos: Vector3, progress: number?, parentInst: Instance?)
+	local dragon = createElementalDragon(elemKey, startPos, endPos, parentInst)
+	dragon:setFlightProgress(progress or 0.62)
+	return dragon.root, function()
+		dragon:destroy()
+	end
+end
+
+-- 1. TERRA (Doton: Dragao de Pedra): dragao de rocha com veios ambar irrompe do chao -> serpenteia com corpo fluido -> erupcao sismica!
 HANDLERS.DotonMuralhaTerrestre = {
 	Charge = function(ctx)
 		local fx = ctx.fx
@@ -2579,16 +3140,26 @@ HANDLERS.DotonMuralhaTerrestre = {
 		emit(fx.Origin, "ChargeDust", 18)
 		emit(fx.Origin, "ChargeSparks", 28)
 		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.0, 14)
+
+		local aRoot, tRoot = rootOf(ctx.attacker), rootOf(ctx.target)
+		if aRoot and tRoot then
+			local sFloor = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.8, aRoot.Position.Z)
+			local eFloor = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 1.4, tRoot.Position.Z)
+			local dir = flat(eFloor - sFloor)
+			dir = if dir.Magnitude > 0.1 then dir.Unit else aRoot.CFrame.LookVector
+			local chargeDur = math.max(0.24, (ctx.timing.Release or 0.68) - (ctx.timing.Charge or 0.22))
+			startDragonCharge(ctx, "Doton", sFloor + dir * 1.8, eFloor, chargeDur)
+		end
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
 		playSfx(fx.Origin, "ReleaseSfx")
 		local aRoot, tRoot = rootOf(ctx.attacker), rootOf(ctx.target)
-		local sFloor = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.5, aRoot.Position.Z)
-		local eFloor = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.6, tRoot.Position.Z)
+		local sFloor = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 1.1, aRoot.Position.Z)
+		local eFloor = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 1.4, tRoot.Position.Z)
 		local dir = flat(eFloor - sFloor)
 		dir = if dir.Magnitude > 0.1 then dir.Unit else aRoot.CFrame.LookVector
-		local slamPos = sFloor + dir * 1.4
+		local slamPos = sFloor + dir * 1.6
 
 		fx.Origin.CFrame = CFrame.new(slamPos)
 		emit(fx.Origin, "SlamPlume", 28)
@@ -2596,11 +3167,13 @@ HANDLERS.DotonMuralhaTerrestre = {
 		springShake(0.28, 0.28, 38, 11, 0.7)
 
 		local travel = math.max(0.24, (ctx.timing.Impact or 1.12) - (ctx.timing.Release or 0.68))
-		runHelixSwarm(ctx, 3, slamPos, eFloor, travel, { radius = 1.4, twist = 11, sway = 1.5, lift = 0.7, smooth = false })
+		launchElementalDragon(ctx, "Doton", slamPos, eFloor, travel)
+		runHelixSwarm(ctx, 3, slamPos, eFloor, travel, { radius = 1.6, twist = 11, sway = 2.0, lift = 1.1, smooth = false })
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
+		if ctx.dragon then ctx.dragon:playImpactDissolve() end
 		setSwarmEnabled(fx, 3, false)
 
 		local tRoot = rootOf(ctx.target)
@@ -2630,7 +3203,7 @@ HANDLERS.DotonMuralhaTerrestre = {
 	Duration = 1.75,
 }
 
--- 2. FOGO (Katon: Dragao de Fogo): brasas na boca -> 3 espirais de fogo vivo -> turbilhao de chamas envolvendo o alvo!
+-- 2. FOGO (Katon: Dragao Flamejante): dragao de fogo 3D surge da boca -> serpenteia em chamas vivas -> turbilhao de fogo no alvo!
 HANDLERS.KatonDragaoDeFogo = {
 	Charge = function(ctx)
 		local fx = ctx.fx
@@ -2641,6 +3214,10 @@ HANDLERS.KatonDragaoDeFogo = {
 		emit(fx.Origin, "BreathFire", 18)
 		emit(fx.Origin, "BreathSparks", 30)
 		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.4, 15)
+
+		local endPos = targetCenter(ctx.target)
+		local chargeDur = math.max(0.24, (ctx.timing.Release or 0.72) - (ctx.timing.Charge or 0.24))
+		startDragonCharge(ctx, "Katon", aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.7, -2.0)), endPos, chargeDur)
 
 		ctx.follow = RunService.RenderStepped:Connect(function()
 			if not ctx.alive or not alive(ctx.attacker) then return end
@@ -2653,16 +3230,18 @@ HANDLERS.KatonDragaoDeFogo = {
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
 		playSfx(fx.Origin, "ReleaseSfx")
 		local aRoot = rootOf(ctx.attacker)
-		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.45, -1.5))
+		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.65, -1.8))
 		local endPos = targetCenter(ctx.target)
 		local travel = math.max(0.24, (ctx.timing.Impact or 1.18) - (ctx.timing.Release or 0.72))
 
 		springShake(0.28, 0.30, 42, 11, 0.8)
-		runHelixSwarm(ctx, 3, startPos, endPos, travel, { radius = 1.6, twist = 13, sway = 1.8, lift = 1.1, smooth = false })
+		launchElementalDragon(ctx, "Katon", startPos, endPos, travel)
+		runHelixSwarm(ctx, 3, startPos, endPos, travel, { radius = 1.8, twist = 13, sway = 2.4, lift = 1.6, smooth = false })
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
+		if ctx.dragon then ctx.dragon:playImpactDissolve() end
 		setSwarmEnabled(fx, 3, false)
 
 		local hitPos = targetCenter(ctx.target)
@@ -2692,7 +3271,7 @@ HANDLERS.KatonDragaoDeFogo = {
 	Duration = 1.85,
 }
 
--- 3. AGUA (Suiton: Dragao de Agua): agua gira ao redor do Sarutobi -> 3 correntes fluidas serpenteiam -> turbilhao de mare e espuma!
+-- 3. AGUA (Suiton: Dragao das Mares): dragao de agua 3D ergue-se em espiral -> mergulha como onda gigante -> turbilhao de mare e espuma!
 HANDLERS.SuitonDragaoDeAgua = {
 	Charge = function(ctx)
 		local fx = ctx.fx
@@ -2702,8 +3281,11 @@ HANDLERS.SuitonDragaoDeAgua = {
 		emit(fx.Origin, "WaterMistCharge", 22)
 		emit(fx.Origin, "DropletCharge", 30)
 		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.0, 15)
-		-- Orbiters giram ao redor do Sarutobi acumulando agua durante os selos!
+		-- Orbiters giram ao redor do Sarutobi enquanto o Dragao das Mares ergue-se acima dele!
 		ctx.chargeOrb = runVortexOrbiters(ctx, 2, aRoot.Position, 0.44, { startR = 3.2, endR = 1.8, spin = 10, riseH = 1.8, startY = -0.6, staggerY = 0.6 })
+		local endPos = targetCenter(ctx.target)
+		local chargeDur = math.max(0.24, (ctx.timing.Release or 0.74) - (ctx.timing.Charge or 0.24))
+		startDragonCharge(ctx, "Suiton", aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.4, -1.6)), endPos, chargeDur)
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
@@ -2712,16 +3294,18 @@ HANDLERS.SuitonDragaoDeAgua = {
 		playSfx(fx.Origin, "ReleaseSfx")
 
 		local aRoot = rootOf(ctx.attacker)
-		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.1, -1.8))
+		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.6, -1.8))
 		local endPos = targetCenter(ctx.target)
 		local travel = math.max(0.26, (ctx.timing.Impact or 1.22) - (ctx.timing.Release or 0.74))
 
 		springShake(0.24, 0.30, 36, 10, 0.8)
-		runHelixSwarm(ctx, 3, startPos, endPos, travel, { radius = 1.8, twist = 11, sway = 2.4, lift = 2.0, smooth = true })
+		launchElementalDragon(ctx, "Suiton", startPos, endPos, travel)
+		runHelixSwarm(ctx, 3, startPos, endPos, travel, { radius = 2.0, twist = 11, sway = 2.8, lift = 2.6, smooth = true })
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
+		if ctx.dragon then ctx.dragon:playImpactDissolve() end
 		setSwarmEnabled(fx, 3, false)
 
 		local targets = if typeof(ctx.targets) == "table" and #ctx.targets > 0 then ctx.targets else { ctx.target }
