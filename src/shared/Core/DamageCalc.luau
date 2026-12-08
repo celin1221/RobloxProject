@@ -29,11 +29,12 @@ DamageCalc.MAX_STAGE = 6
 
 -- Regras de status (GDD secao 5). 1 status por personagem de cada vez.
 DamageCalc.STATUS = {
-	Burn = { Name = "Queimadura", TickFraction = 1 / 16, AttackMultiplier = 0.5 },
+	Burn = { Name = "Queimadura", TickFraction = 1 / 16, AttackMultiplier = 0.9 },
 	Poison = { Name = "Veneno", TickFraction = 1 / 8 },
+	Toxic = { Name = "Veneno Grave", TickFraction = 1 / 16, Escalating = true, MaxCounter = 15 },
 	Paralysis = { Name = "Paralisia", SkipChance = 0.25, SpeedMultiplier = 0.5 },
 	Sleep = { Name = "Sono", MinTurns = 1, MaxTurns = 3 },
-	Freeze = { Name = "Congelamento", ThawChance = 0.2 },
+	Freeze = { Name = "Congelamento", ThawChance = 0.35 },
 }
 
 local function passiveEffect(battler)

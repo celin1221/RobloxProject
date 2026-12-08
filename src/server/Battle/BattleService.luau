@@ -301,7 +301,11 @@ local function present(session, events)
 			end
 		elseif ev.Kind == "StatusDamage" and model then
 			CharacterLibrary.Play(model, "Hit")
-			ArenaManager.ImpactBurst(model, if ev.Status == "Burn" then Color3.fromRGB(255, 110, 40) else Color3.fromRGB(160, 70, 200))
+			local stCol = if ev.Status == "Burn"
+				then Color3.fromRGB(255, 110, 40)
+				elseif ev.Status == "Toxic" then Color3.fromRGB(142, 32, 224)
+				else Color3.fromRGB(168, 85, 247)
+			ArenaManager.ImpactBurst(model, stCol)
 		elseif ev.Kind == "DomainSlash" and model then
 			CharacterLibrary.Play(model, "Hit")
 		elseif ev.Kind == "Protected" and model then

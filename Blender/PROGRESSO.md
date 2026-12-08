@@ -2029,3 +2029,23 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - `python scripts/sync_studio.py test`: **`PASS` (`Test 1..30`, incluindo `RaidBehindCam&SpecialDirector`)**.
   - `python scripts/update_characters_sheet.py`: planilhas sincronizadas (`39` ativos + `2` protótipos, `102` ataques).
   - Capturas 3D reais (`screen_capture`) validadas em `RaidArena01` (`Ally1`, `Ally2`, `Ally4`, `BossSukuna 2,05×` e `BossBarbaBranca 1,95×`). Place salvo na **versão 438**.
+
+### Revisão Completa dos Status Especiais, Veneno Grave Escalável, `CuraStatus` Fora de Batalha, Correções na Raid e `StatusVfx` 3D (08/12/2026 · Place v441)
+- **1. Balanceamento & Novo Status `Veneno Grave` (`DamageCalc.luau`, `BattleEngine.luau`, `Moves.luau`, `BattleService.luau`):**
+  - **Queimadura (`Burn`):** redução de Ataque reajustada de `-50%` para **`-10%` (`AttackMultiplier = 0.9`)**, mantendo `1/16` HP máximo por turno.
+  - **Congelamento (`Freeze`):** chance de descongelar por turno aumentada de `20%` para **`35%` (`ThawChance = 0.35`)**.
+  - **Veneno Grave (`Toxic`) em `RunasToxicas` (2 camadas):** 1 camada continua aplicando `Veneno` normal (`1/8` HP/turno); **2 camadas** passam a aplicar **`Toxic` (Veneno Grave)** com dano crescente **`1/16 → 2/16 → 3/16 → ... → 15/16`** do HP máximo por turno, contador zerado ao sair/voltar ao campo (`_DoSwitch`), aviso destacado em banner na tela (`VENENO GRAVE!`) + badge `TOX` + callout `-X (TOX xN)` em `BattleClient` e `RaidClient`.
+- **2. `CuraStatus` Liberado Fora de Batalha (`Items.luau`, `InventoryService.luau`, `BagClient.client.luau`, `HudClient.client.luau`):**
+  - `CuraStatus` marcado com `OutsideBattle = true`; `InventoryService.Use` valida `hp > 0` e status ativo, limpando `Status`/`StatusTurns` com feedback em português; `BagClient` permite escolher qualquer personagem da coleção ou do time exibindo o status atual com cor e bloqueando quem está saudável/desmaiado.
+- **3. Correção Completa dos Bugs de Status e Passivas na Raid (`RaidEngine.luau`, `RaidService.luau`, `RaidClient.client.luau`):**
+  - Corrigidas as 3 chaves de passiva quebradas em `RaidEngine`: `ImmuneStatus` → **`StatusImmune`**, `DotDamageMult` → **`HazardAndDotMult`**, e `EndTurnHealFrac` → **`EndTurnHealFraction`** (em bloco independente para não conflitar com DoT/Sono).
+  - Adicionados suporte real a **`Cleanse` (`Purificacao`)** (cura status dos aliados e emite `StatusCured`), aplicação de status secundários nos golpes **AoE do Boss**, decremento/cura de **Sono** no fim do turno e textos narrativos legíveis em todos os eventos de status.
+  - `RaidClient` agora exibe **chips de status (`QUE`/`VEN`/`TOX`/`PAR`/`SON`/`CON`)** na barra do Boss e nos 4 cards dos aliados (layout recalculado sem sobreposição), trata `Status`, `StatusTick`, `StatusCured`, `StatusBlock` + banner `VENENO GRAVE!` e sincroniza o `StatusVfx` 3D; `RaidService` adiciona `0.52s` de ritmo nos eventos de status.
+- **4. Efeitos Visuais 3D Contínuos em Partículas Puras (`src/shared/StatusVfx.luau` → `ReplicatedStorage/StatusVfx`):**
+  - Módulo `--!strict` (`Set`, `Clear`, `Get`, `PlayTick`, `Cleanup`) 100% em partículas fluidas + `PointLight` suave + `Highlight` translúcido apenas em `Freeze`/`Toxic`/`Paralysis` (zero `BillboardGui`/`SurfaceGui`/decals/primitivas sólidas), com auto-escala por `GetBoundingBox()` (`0.85..2.35`) e modo baixa qualidade, integrado tanto em `BattleClient` quanto em `RaidClient`.
+  - **6 efeitos validados visualmente lado a lado via `screen_capture` no Studio** (Burn, Poison, Toxic, Paralysis, Sleep, Freeze) após polimento de luminosidade/visibilidade, com limpeza total da cena temporária antes do save.
+- **5. Validação (`Test 1..31` + Planilhas + Save):**
+  - `python scripts/sync_studio.py status`: **`129/129 scripts 100% in sync`**.
+  - `python scripts/sync_studio.py test`: **`PASS` (`Test 1..31`, incluindo `StatusesVfxToxicRaidFixes`)**.
+  - `python scripts/update_characters_sheet.py`: planilhas atualizadas (`39` ativos + `2` protótipos, `102` ataques, `21` passivas).
+  - Place salvo no Roblox Studio na **versão 441** (`TeamCreate`).

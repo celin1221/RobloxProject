@@ -117,6 +117,25 @@ function InventoryService.Use(player: Player, itemId, uid)
 		local new = math.min(max, hp + item.Amount)
 		m.Hp = if new >= max then nil else new
 		text = name .. " recuperou " .. (new - hp) .. " de HP (" .. new .. "/" .. max .. ")."
+	elseif item.Kind == "CureStatus" then
+		if hp <= 0 then
+			return false, name .. " est\u{e1} desmaiado. Use um Reviver."
+		end
+		if not m.Status then
+			return false, name .. " n\u{e3}o est\u{e1} com nenhum status negativo."
+		end
+		local statusNames = {
+			Burn = "Queimadura",
+			Poison = "Veneno",
+			Toxic = "Veneno Grave",
+			Paralysis = "Paralisia",
+			Sleep = "Sono",
+			Freeze = "Congelamento",
+		}
+		local oldName = statusNames[m.Status] or tostring(m.Status)
+		m.Status = nil
+		m.StatusTurns = nil
+		text = name .. " foi curado de " .. oldName .. "!"
 	elseif item.Kind == "Revive" then
 		if hp > 0 then
 			return false, name .. " n\u{e3}o est\u{e1} desmaiado."

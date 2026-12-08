@@ -1502,7 +1502,175 @@ local bossHpBeforeDom = raidDomEng.Boss.Hp
 raidDomEng:ResolveTurn({ [1] = { MoveIndex = 1 } })
 assert(raidDomEng.Boss.Hp < bossHpBeforeDom, "Sukuna SantuarioMalevolente (DomainExpansion) must deal its Raid burst damage")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 31: Special Statuses Balance, Escalating Toxic (ToxicSpikes 2x), CuraStatus Outside Battle, Raid Status Fixes & Pure-Particle StatusVfx
+local Items31 = require(dataClone:WaitForChild("Items"))
+assert(math.abs(DamageCalc.STATUS.Burn.AttackMultiplier - 0.9) < 1e-6, "Burn AttackMultiplier must be 0.9 (-10% ATK)")
+assert(math.abs(DamageCalc.STATUS.Freeze.ThawChance - 0.35) < 1e-6, "Freeze ThawChance must be 0.35 (35%)")
+assert(DamageCalc.STATUS.Toxic and DamageCalc.STATUS.Toxic.Escalating == true and math.abs(DamageCalc.STATUS.Toxic.TickFraction - (1 / 16)) < 1e-6,
+    "DamageCalc.STATUS.Toxic must define escalating 1/16 tick")
+
+-- Burn reduces damage by ~10% (not 50%)
+local burnTest = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Kaen", Level = 50, Moves = { "CorteBasico" } } } },
+    Enemy = { Team = { { CharacterId = "Raiko", Level = 50, Moves = { "Fortificacao" } } }, AI = "Facil" },
+    Mode = "PvP", EnemyHuman = true, Seed = 3101,
+})
+local atk31 = burnTest:Active("Player")
+local def31 = burnTest:Active("Enemy")
+local mv31 = Moves.Get("CorteBasico")
+local dmgHealthy = DamageCalc.Compute(atk31, def31, mv31, Random.new(42)).Damage
+atk31.Status = "Burn"
+local dmgBurned = DamageCalc.Compute(atk31, def31, mv31, Random.new(42)).Damage
+local burnRatio = dmgBurned / math.max(1, dmgHealthy)
+assert(burnRatio >= 0.85 and burnRatio <= 0.95, string.format("Burn damage ratio expected ~0.90, got %.3f (%d vs %d)", burnRatio, dmgBurned, dmgHealthy))
+
+-- ToxicSpikes: 1 layer -> Poison; 2 layers -> Toxic (escalating 1/16, 2/16, 3/16, resets on switch)
+local toxBattle = BattleEngine.New({
+    Player = { Team = {
+        { CharacterId = "Kaen", Level = 50, Moves = { "RunasToxicas", "Fortificacao" } },
+    } },
+    Enemy = { Team = {
+        { CharacterId = "Raiko", Level = 50, Moves = { "Fortificacao" } },
+        { CharacterId = "BarbaBranca", Level = 50, Moves = { "Fortificacao" } },
+        { CharacterId = "San", Level = 50, Moves = { "Fortificacao" } },
+    }, AI = "Facil" },
+    Mode = "PvP", EnemyHuman = true, Seed = 3102,
+})
+-- Turn 1: 1 layer ToxicSpikes -> Enemy switches to slot 3 (San) -> normal Poison
+toxBattle:ResolveTurn({ Kind = "Move", Index = 1 }, { Kind = "Move", Index = 1 })
+assert(toxBattle.Sides.Enemy.Hazards.ToxicSpikes == 1, "Expected 1 layer of ToxicSpikes")
+toxBattle:ResolveTurn({ Kind = "Move", Index = 2 }, { Kind = "Switch", Index = 3 })
+assert(toxBattle:Active("Enemy").Status == "Poison", "1x ToxicSpikes must apply normal Poison, got " .. tostring(toxBattle:Active("Enemy").Status))
+-- Turn 3: 2nd layer ToxicSpikes -> Enemy switches to slot 2 (BarbaBranca) -> Toxic (Severe!)
+toxBattle:ResolveTurn({ Kind = "Move", Index = 1 }, { Kind = "Move", Index = 1 })
+assert(toxBattle.Sides.Enemy.Hazards.ToxicSpikes == 2, "Expected 2 layers of ToxicSpikes")
+local evTox1 = toxBattle:ResolveTurn({ Kind = "Move", Index = 2 }, { Kind = "Switch", Index = 2 })
+local bb31 = toxBattle:Active("Enemy")
+assert(bb31.Status == "Toxic", "2x ToxicSpikes must apply Toxic, got " .. tostring(bb31.Status))
+local sawSevereEv, tick1Dmg = false, 0
+for _, e in ipairs(evTox1) do
+    if e.Kind == "Status" and e.Status == "Toxic" and e.Severe == true then
+        sawSevereEv = true
+    elseif e.Kind == "StatusDamage" and e.Status == "Toxic" and e.Side == "Enemy" then
+        tick1Dmg = e.Amount
+    end
+end
+assert(sawSevereEv, "2x ToxicSpikes must emit Status event with Severe = true")
+assert(tick1Dmg == math.max(1, math.floor(bb31.MaxHp / 16)), "Toxic turn 1 tick expected 1/16 MaxHp, got " .. tostring(tick1Dmg))
+local evTox2 = toxBattle:ResolveTurn({ Kind = "Move", Index = 2 }, { Kind = "Move", Index = 1 })
+local tick2Dmg = 0
+for _, e in ipairs(evTox2) do
+    if e.Kind == "StatusDamage" and e.Status == "Toxic" and e.Side == "Enemy" then
+        tick2Dmg = e.Amount
+    end
+end
+assert(tick2Dmg == math.max(1, math.floor(bb31.MaxHp * 2 / 16)) and tick2Dmg > tick1Dmg,
+    string.format("Toxic turn 2 tick must escalate to 2/16 (%d > %d)", tick2Dmg, tick1Dmg))
+-- Switch out and back in: Toxic counter must reset back to 1/16!
+toxBattle:ResolveTurn({ Kind = "Move", Index = 2 }, { Kind = "Switch", Index = 1 })
+local evToxReset = toxBattle:ResolveTurn({ Kind = "Move", Index = 2 }, { Kind = "Switch", Index = 2 })
+local tickResetDmg = 0
+for _, e in ipairs(evToxReset) do
+    if e.Kind == "StatusDamage" and e.Status == "Toxic" and e.Side == "Enemy" then
+        tickResetDmg = e.Amount
+    end
+end
+assert(tickResetDmg == tick1Dmg, string.format("Toxic counter must reset on switch (expected %d, got %d)", tick1Dmg, tickResetDmg))
+
+-- CuraStatus usable outside battle
+local curaSt = Items31.Get("CuraStatus")
+assert(curaSt and curaSt.OutsideBattle == true, "CuraStatus must have OutsideBattle = true")
+assert(sss.Economy.InventoryService.Source:find('item.Kind == "CureStatus"', 1, true),
+    "InventoryService.Use must support CureStatus outside battle")
+assert(sg.BagGui.BagClient.Source:find("isCureStatus", 1, true),
+    "BagClient must support selecting status-afflicted characters for CuraStatus")
+
+-- RaidEngine fixes: StatusImmune, EndTurnHealFraction, HazardAndDotMult, Cleanse, Sleep countdown
+local raidFix = RaidEngine.New({
+    Stars = 3, BossId = "Freeza", Seed = 3103,
+    Slots = {
+        [1] = { CharacterId = "Kaen", Level = 50, PassiveId = "MantoDaRaposa", Moves = { "Fortificacao", "Purificacao" }, IsNpc = false },
+        [2] = { CharacterId = "Raiko", Level = 50, PassiveId = "EscudoNatural", Moves = { "Fortificacao" }, IsNpc = true },
+        [3] = { CharacterId = "San", Level = 50, PassiveId = "VontadeDeD", Moves = { "Fortificacao" }, IsNpc = true },
+    },
+})
+local s1, s2, s3 = raidFix.Slots[1], raidFix.Slots[2], raidFix.Slots[3]
+-- Verify passive immunities (VontadeDeD blocks Paralysis, MantoDaRaposa blocks Sleep/Freeze)
+raidFix.Boss.Stunned = true -- prevent boss from messing with HP during passive verification
+s1.Hp = math.floor(s1.MaxHp * 0.5)
+local hpBeforeHeal = s1.Hp
+s2.Status = "Burn"
+local s2HpBefore = s2.Hp
+s3.Status = "Sleep"
+s3.StatusTurns = 1
+local evRaidFix = raidFix:ResolveTurn({ [1] = { MoveIndex = 1 }, [2] = { MoveIndex = 1 }, [3] = { MoveIndex = 1 } })
+assert(s1.Hp > hpBeforeHeal, "MantoDaRaposa EndTurnHealFraction must heal ally in Raid")
+local s2DotDmg = s2HpBefore - s2.Hp
+local expectedHalfBurn = math.max(1, math.floor(s2.MaxHp * (1 / 16) * 0.5 + 0.5))
+assert(s2DotDmg == expectedHalfBurn, string.format("EscudoNatural HazardAndDotMult must halve Burn DoT in Raid (expected %d, got %d)", expectedHalfBurn, s2DotDmg))
+assert(s3.Status == nil, "Sleep must decrement at end of turn and cure in Raid")
+-- Purificacao (Cleanse) cures status in Raid
+raidFix.Boss.Stunned = true
+s1.Status = "Poison"
+s2.Status = "Burn"
+raidFix:ResolveTurn({ [1] = { MoveIndex = 2 }, [2] = { MoveIndex = 1 }, [3] = { MoveIndex = 1 } })
+assert(s1.Status == nil and s2.Status == nil, "Purificacao (Cleanse) must cure ally statuses in Raid")
+-- Source check for RaidEngine passive keys & Boss AoE status
+local raidEngSrc31 = rs.Core.RaidEngine.Source
+assert(raidEngSrc31:find("eff.StatusImmune", 1, true) and raidEngSrc31:find("eff.HazardAndDotMult", 1, true) and raidEngSrc31:find("eff.EndTurnHealFraction", 1, true),
+    "RaidEngine must use real Passives keys (StatusImmune, HazardAndDotMult, EndTurnHealFraction)")
+assert(not raidEngSrc31:find("ImmuneStatus", 1, true) and not raidEngSrc31:find("DotDamageMult", 1, true) and not raidEngSrc31:find("EndTurnHealFrac[^t]", 1, false),
+    "RaidEngine must not contain legacy typo passive keys")
+
+-- StatusVfx pure-particle validation across all 6 statuses + zero leak cleanup
+local svfxMod = rs:FindFirstChild("StatusVfx")
+assert(svfxMod and svfxMod:IsA("ModuleScript"), "Missing ReplicatedStorage.StatusVfx")
+local StatusVfx = require(svfxMod)
+local testRig31 = Instance.new("Model")
+testRig31.Name = "_Test31StatusRig"
+local torso31 = Instance.new("Part")
+torso31.Name = "UpperTorso"
+torso31.Size = Vector3.new(2, 2, 1)
+torso31.Anchored = true
+torso31.Parent = testRig31
+local head31 = Instance.new("Part")
+head31.Name = "Head"
+head31.Size = Vector3.new(1.5, 1.5, 1.5)
+head31.CFrame = CFrame.new(0, 2, 0)
+head31.Anchored = true
+head31.Parent = testRig31
+testRig31.PrimaryPart = torso31
+testRig31.Parent = workspace
+for _, stName in ipairs({ "Burn", "Poison", "Toxic", "Paralysis", "Sleep", "Freeze" }) do
+    StatusVfx.Set(testRig31, stName)
+    assert(StatusVfx.Get(testRig31) == stName, "StatusVfx.Get mismatch for " .. stName)
+    local emitterCount = 0
+    for _, d in ipairs(testRig31:GetDescendants()) do
+        assert(not d:IsA("BillboardGui") and not d:IsA("SurfaceGui") and not d:IsA("Decal") and not d:IsA("Texture"),
+            "StatusVfx must NOT use BillboardGui/SurfaceGui/Decal/Texture (" .. stName .. ")")
+        if d:IsA("ParticleEmitter") then
+            emitterCount += 1
+        elseif d:IsA("BasePart") and d.Name == "_StatusVfxVolume" then
+            assert(d.Transparency == 1, "StatusVfx volume carrier must be 100% transparent")
+        end
+    end
+    assert(emitterCount >= 2, "StatusVfx " .. stName .. " must have at least 2 ParticleEmitters")
+    StatusVfx.PlayTick(testRig31, stName)
+end
+StatusVfx.Cleanup()
+assert(StatusVfx.Get(testRig31) == nil, "StatusVfx.Cleanup must clear active status")
+assert(testRig31:FindFirstChild("_StatusVfxVolume") == nil and testRig31:FindFirstChild("_StatusVfxHighlight") == nil,
+    "StatusVfx.Cleanup must destroy all status VFX instances")
+testRig31:Destroy()
+
+-- Client HUD + VFX wiring checks
+local battleCliSrc31 = sg.BattleGui.BattleClient.Source
+assert(battleCliSrc31:find("StatusVfx", 1, true) and battleCliSrc31:find("StatusAlertBanner", 1, true) and battleCliSrc31:find("VENENO GRAVE!", 1, true),
+    "BattleClient must integrate StatusVfx and VENENO GRAVE! alert banner")
+assert(raidCliSrc29:find("StatusVfx", 1, true) and raidCliSrc29:find("StatusChip", 1, true) and raidCliSrc29:find('"StatusTick"', 1, true) and raidCliSrc29:find('"StatusCured"', 1, true),
+    "RaidClient must integrate StatusVfx, StatusChip badges, and StatusTick/StatusCured handlers")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

@@ -151,11 +151,14 @@ Qualquer combinação fora da tabela causa dano normal (x1).
 
 | Status | Efeito |
 | --- | --- |
-| Queimadura | Perde 1/16 do HP máximo por turno; Ataque pela metade |
-| Veneno | Perde 1/8 do HP máximo por turno |
+| Queimadura | Perde 1/16 do HP máximo por turno; reduz o Ataque em 10% (`0,9×`) |
+| Veneno | Perde 1/8 do HP máximo por turno (1 camada de Runas Tóxicas ou golpes de veneno) |
+| Veneno Grave (`Toxic`) | Dano crescente a cada turno: `1/16 → 2/16 → 3/16 → ... → 15/16` do HP máximo (aplicado por 2 camadas de Runas Tóxicas com aviso destacado `VENENO GRAVE!` na tela; o contador reinicia ao sair/voltar ao campo) |
 | Paralisia | 25% de chance de não agir; Velocidade pela metade |
 | Sono | Não age por 1 a 3 turnos |
-| Congelamento | Não age; 20% de chance de descongelar por turno |
+| Congelamento | Não age; 35% de chance de descongelar por turno |
+
+Todos os 6 status possuem efeitos visuais 3D contínuos em partículas puras (`StatusVfx`), badges no HUD (`QUE`, `VEN`, `TOX`, `PAR`, `SON`, `CON`) em batalhas `1x1`/`2x2` e Raids `4x1`.
 
 **Estágios:** golpes de suporte mudam Ataque, Defesa, Velocidade ou Precisão de -6 a +6. Cada estágio positivo soma 50% do valor base; trocar de personagem zera.
 
@@ -221,7 +224,7 @@ Chance = Taxa × (1 − 0,7 × HP_atual / HP_max) × Selo × Status
 | Selo de Contrato | Tenta capturar | 100 |
 | Selo Superior | Captura com bônus 1,5 | 300 |
 
-Usar item em batalha gasta o turno. Mochila de 30 espaços, pilhas de 99. Poções e Reviver também fora de batalha. Itens não são trocáveis.
+Usar item em batalha gasta o turno. Mochila de 30 espaços, pilhas de 99. Poções, Cura-Status e Reviver também podem ser usados fora de batalha. Itens não são trocáveis.
 
 ## 8. Base, mineração e economia
 

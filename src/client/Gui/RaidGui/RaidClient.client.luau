@@ -34,6 +34,7 @@ local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local VfxController = require(ReplicatedStorage:WaitForChild("VfxController"))
 local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
+local StatusVfx = require(ReplicatedStorage:WaitForChild("StatusVfx"))
 local T = UI.Theme
 
 local profile = nil
@@ -62,6 +63,45 @@ end
 
 local function typeColor(t: string?)
 	return (t and (T.Types[t] or TypeChart.Color[t])) or T.Palette.grey
+end
+
+local STATUS_BADGE = {
+	Burn = { "QUE", Color3.fromRGB(245, 110, 45) },
+	Poison = { "VEN", Color3.fromRGB(180, 75, 225) },
+	Toxic = { "TOX", Color3.fromRGB(142, 36, 224) },
+	Paralysis = { "PAR", Color3.fromRGB(245, 210, 45) },
+	Sleep = { "SON", Color3.fromRGB(120, 150, 210) },
+	Freeze = { "CON", Color3.fromRGB(115, 225, 255) },
+}
+
+local function applyStatusChip(chip, status: string?)
+	local info = status and STATUS_BADGE[status]
+	if info then
+		chip.Visible = true
+		chip.Face.Label.Text = info[1]
+		UI.paint(chip, info[2])
+	else
+		chip.Visible = false
+	end
+end
+
+local function syncRaidStatusVfx()
+	if not activeRaid or not activeRaid.State then
+		return
+	end
+	local st = activeRaid.State
+	if activeRaid.BossModel and st.Boss then
+		pcall(StatusVfx.Set, activeRaid.BossModel, if (st.Boss.Hp or 0) > 0 then st.Boss.Status else nil)
+	end
+	if activeRaid.AllyModels and st.Slots then
+		for i = 1, 4 do
+			local m = activeRaid.AllyModels[i]
+			local s = st.Slots[i]
+			if m and s then
+				pcall(StatusVfx.Set, m, if (s.Hp or 0) > 0 and not s.Out then s.Status else nil)
+			end
+		end
+	end
 end
 
 local function tierColor(stars: number): Color3
@@ -867,11 +907,17 @@ local bTopTier = UI.chip(bossBarFace, "6 ESTRELAS", "dark", {
 })
 local bTopName = UI.text(bossBarFace, "BOSS", {
 	Name = "Name",
-	Size = UDim2.fromScale(0.44, 0.28),
+	Size = UDim2.fromScale(0.32, 0.28),
 	Position = UDim2.fromScale(0.28, 0.06),
 	Role = "Heading",
 	Color = "onDark",
 	AlignX = Enum.TextXAlignment.Left,
+})
+local bTopStatusChip = UI.chip(bossBarFace, "QUE", "dark", {
+	Name = "StatusChip",
+	Size = UDim2.fromScale(0.11, 0.24),
+	Position = UDim2.fromScale(0.61, 0.075),
+	Visible = false,
 })
 local bTopTurn = UI.text(bossBarFace, "TURNO 1/10", {
 	Name = "Turn",
@@ -931,6 +977,54 @@ for i = 1, 7 do
 	})
 	UI.stroke(seg, Color3.fromRGB(215, 245, 255), 1.1)
 	shieldSegments[i] = seg
+end
+
+-- Aviso temporario em destaque para status severos (ex.: VENENO GRAVE)
+local raidAlertHolder, raidAlertFace = UI.panel(battleRoot, {
+	Name = "StatusAlertBanner",
+	Size = UDim2.fromScale(0.42, 0.088),
+	Position = UDim2.fromScale(0.5, 0.245),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Color = Color3.fromRGB(142, 36, 224),
+	Corner = T.Corner.Card,
+	Visible = false,
+	ZIndex = 20,
+	MaxSize = Vector2.new(470, 62),
+})
+local raidAlertTitle = UI.text(raidAlertFace, "VENENO GRAVE!", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.94, 0.50),
+	Position = UDim2.fromScale(0.03, 0.06),
+	Role = "Heading",
+	Color = "gold",
+	ZIndex = 22,
+})
+local raidAlertSub = UI.text(raidAlertFace, "", {
+	Name = "Sub",
+	Size = UDim2.fromScale(0.94, 0.40),
+	Position = UDim2.fromScale(0.03, 0.54),
+	Role = "Small",
+	Color = "onDark",
+	ZIndex = 22,
+})
+local raidAlertSerial = 0
+local function showRaidStatusAlert(title: string, subtitle: string, bgColor: Color3?)
+	raidAlertSerial += 1
+	local serial = raidAlertSerial
+	UI.paint(raidAlertHolder, bgColor or Color3.fromRGB(142, 36, 224))
+	raidAlertTitle.Text = title
+	raidAlertSub.Text = subtitle
+	raidAlertHolder.Position = UDim2.fromScale(0.5, 0.22)
+	raidAlertHolder.Visible = true
+	TweenService:Create(raidAlertHolder, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = UDim2.fromScale(0.5, 0.245),
+	}):Play()
+	task.delay(2.2, function()
+		if raidAlertSerial ~= serial then
+			return
+		end
+		raidAlertHolder.Visible = false
+	end)
 end
 
 -- Log narrativo alinhado acima dos 4 Aliados (coluna esquerda)
@@ -1004,15 +1098,21 @@ for i = 1, 4 do
 	local stroke = face:FindFirstChildOfClass("UIStroke")
 	local nameLbl = UI.text(face, "Aliado", {
 		Name = "Name",
-		Size = UDim2.fromScale(0.48, 0.34),
+		Size = UDim2.fromScale(0.40, 0.34),
 		Position = UDim2.fromScale(0.04, 0.06),
 		Role = "Small",
 		Color = "onDark",
 		AlignX = Enum.TextXAlignment.Left,
 	})
+	local statusChip = UI.chip(face, "QUE", "dark", {
+		Name = "StatusChip",
+		Size = UDim2.fromScale(0.15, 0.28),
+		Position = UDim2.fromScale(0.45, 0.07),
+		Visible = false,
+	})
 	local livesLbl = UI.text(face, "VIDAS 2/2", {
 		Name = "Lives",
-		Size = UDim2.fromScale(0.32, 0.30),
+		Size = UDim2.fromScale(0.26, 0.30),
 		Position = UDim2.fromScale(0.96, 0.08),
 		AnchorPoint = Vector2.new(1, 0),
 		Role = "Small",
@@ -1044,14 +1144,14 @@ for i = 1, 4 do
 	})
 	local readyIcon = UI.icon(face, "tick", {
 		Name = "Ready",
-		Size = UDim2.fromScale(0.09, 0.30),
-		Position = UDim2.fromScale(0.535, 0.07),
+		Size = UDim2.fromScale(0.08, 0.28),
+		Position = UDim2.fromScale(0.61, 0.07),
 		AspectAxis = Enum.DominantAxis.Height,
 		Visible = false,
 	})
 	allyCards[i] = {
 		Holder = holder, Face = face, Stroke = stroke,
-		Name = nameLbl, Lives = livesLbl, HpBar = hpBar,
+		Name = nameLbl, StatusChip = statusChip, Lives = livesLbl, HpBar = hpBar,
 		Owner = ownerLbl, Dmg = dmgLbl, Ready = readyIcon,
 	}
 end
@@ -1637,6 +1737,7 @@ local function refreshBattleHud()
 	bTopTier.Face.Label.Text = string.format("%d ESTRELAS", stars)
 	UI.paint(bTopTier, if stars == 6 then "dark" elseif stars == 5 then "gold" elseif stars == 4 then "purple" else "blue")
 	bTopName.Text = string.format("%s (Nv. %d)", boss.Name or "Boss", boss.Level or 25)
+	applyStatusChip(bTopStatusChip, if (boss.Hp or 0) > 0 then boss.Status else nil)
 	bTopTurn.Text = string.format("TURNO %d/%d", math.max(1, st.Turn or 0), st.MaxTurns or Raids.MaxTurns)
 
 	local hpFrac = (boss.Hp or 0) / math.max(1, boss.MaxHp or 1)
@@ -1706,6 +1807,7 @@ local function refreshBattleHud()
 
 			local aFrac = (s.Hp or 0) / math.max(1, s.MaxHp or 1)
 			UI.setBar(c.HpBar, aFrac, if aFrac > 0.5 then "hpHigh" elseif aFrac > 0.25 then "hpMid" else "hpLow", false)
+			applyStatusChip(c.StatusChip, if (s.Hp or 0) > 0 and not s.Out then s.Status else nil)
 			c.Ready.Visible = activeRaid.ReadySlots and activeRaid.ReadySlots[i] == true
 		end
 	end
@@ -2024,6 +2126,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		hudBannerBtn.Visible = false
 		logText.Text = string.format("RAID %d ESTRELAS INICIADA! Derrote %s em at\u{e9} 10 turnos!", payload.Stars or 3, payload.State.Boss.Name)
 		refreshBattleHud()
+		syncRaidStatusVfx()
 		UI.play("open")
 	elseif kind == "TurnPrompt" then
 		if not activeRaid or activeRaid.RaidId ~= payload.RaidId then
@@ -2044,6 +2147,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			logText.Text = "Sua vez! Escolha 1 dos 4 golpes antes dos 30s (se zerar, vai um golpe aleat\u{f3}rio)."
 		end
 		refreshBattleHud()
+		syncRaidStatusVfx()
 	elseif kind == "TurnResolving" then
 		if not activeRaid or activeRaid.RaidId ~= payload.RaidId then
 			return
@@ -2160,12 +2264,80 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			activeRaid.State.Boss.Stunned = false
 			logText.Text = ev.Text or "Boss atordoado!"
 			refreshBattleHud()
+		elseif ev.Kind == "Status" then
+			if ev.TargetKind == "Boss" then
+				activeRaid.State.Boss.Status = ev.Status
+				if activeRaid.BossModel then
+					pcall(StatusVfx.Set, activeRaid.BossModel, ev.Status)
+				end
+			elseif ev.Slot and activeRaid.State.Slots[ev.Slot] then
+				activeRaid.State.Slots[ev.Slot].Status = ev.Status
+				local allyModel = activeRaid.AllyModels and activeRaid.AllyModels[ev.Slot]
+				if allyModel then
+					pcall(StatusVfx.Set, allyModel, ev.Status)
+				end
+			end
+			if ev.Status == "Toxic" or ev.Severe then
+				showRaidStatusAlert("VENENO GRAVE!", ev.Text or "Dano crescente a cada turno!", Color3.fromRGB(142, 36, 224))
+			end
+			logText.Text = ev.Text or "Status aplicado!"
+			UI.play(if ev.TargetKind == "Boss" then "open" else "error")
+			refreshBattleHud()
+		elseif ev.Kind == "StatusTick" then
+			if ev.TargetKind == "Boss" then
+				if ev.Hp ~= nil then
+					activeRaid.State.Boss.Hp = ev.Hp
+				end
+				if activeRaid.BossModel then
+					pcall(StatusVfx.PlayTick, activeRaid.BossModel, ev.Status)
+				end
+			elseif ev.Slot and activeRaid.State.Slots[ev.Slot] then
+				if ev.Hp ~= nil then
+					activeRaid.State.Slots[ev.Slot].Hp = ev.Hp
+				end
+				local allyModel = activeRaid.AllyModels and activeRaid.AllyModels[ev.Slot]
+				if allyModel then
+					pcall(StatusVfx.PlayTick, allyModel, ev.Status)
+				end
+			end
+			camKick = math.max(camKick, 0.24)
+			logText.Text = ev.Text or "Dano de status!"
+			refreshBattleHud()
+		elseif ev.Kind == "StatusCured" then
+			if ev.TargetKind == "Boss" then
+				activeRaid.State.Boss.Status = nil
+				if activeRaid.BossModel then
+					pcall(StatusVfx.Clear, activeRaid.BossModel)
+				end
+			elseif ev.Slot and activeRaid.State.Slots[ev.Slot] then
+				activeRaid.State.Slots[ev.Slot].Status = nil
+				local allyModel = activeRaid.AllyModels and activeRaid.AllyModels[ev.Slot]
+				if allyModel then
+					pcall(StatusVfx.Clear, allyModel)
+				end
+			end
+			logText.Text = ev.Text or "Status curado!"
+			UI.play("reward")
+			refreshBattleHud()
+		elseif ev.Kind == "StatusBlock" then
+			if ev.TargetKind == "Boss" then
+				if activeRaid.BossModel then
+					pcall(StatusVfx.PlayTick, activeRaid.BossModel, ev.Status)
+				end
+			elseif ev.Slot and activeRaid.AllyModels and activeRaid.AllyModels[ev.Slot] then
+				pcall(StatusVfx.PlayTick, activeRaid.AllyModels[ev.Slot], ev.Status)
+			end
+			logText.Text = ev.Text or "Impedido de agir!"
 		elseif ev.Kind == "AllyFaint" and ev.Slot and activeRaid.State.Slots[ev.Slot] then
 			local s = activeRaid.State.Slots[ev.Slot]
 			s.Hp = 0
+			s.Status = nil
 			s.Lives = ev.Lives
 			s.RespawnIn = ev.RespawnIn
 			s.Out = ev.Out
+			if activeRaid.AllyModels and activeRaid.AllyModels[ev.Slot] then
+				pcall(StatusVfx.Clear, activeRaid.AllyModels[ev.Slot])
+			end
 			logText.Text = if ev.Out
 				then (ev.Name .. " esgotou suas 2 vidas!")
 				else string.format("%s desmaiou! Volta em %d turnos.", ev.Name, ev.RespawnIn or 2)
@@ -2173,7 +2345,11 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		elseif ev.Kind == "AllyRevive" and ev.Slot and activeRaid.State.Slots[ev.Slot] then
 			local s = activeRaid.State.Slots[ev.Slot]
 			s.Hp = ev.Hp
+			s.Status = nil
 			s.RespawnIn = 0
+			if activeRaid.AllyModels and activeRaid.AllyModels[ev.Slot] then
+				pcall(StatusVfx.Clear, activeRaid.AllyModels[ev.Slot])
+			end
 			logText.Text = ev.Name .. " reviveu e voltou ao combate!"
 			UI.play("reward")
 			refreshBattleHud()
@@ -2184,9 +2360,12 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		if activeRaid and activeRaid.RaidId == payload.RaidId then
 			activeRaid.State = payload.State
 			refreshBattleHud()
+			syncRaidStatusVfx()
 		end
 	elseif kind == "BattleVictory" then
 		pcall(VfxController.CloseDomain)
+		pcall(StatusVfx.Cleanup)
+		raidAlertHolder.Visible = false
 		setCameraOverview(false)
 		battleRoot.Visible = false
 		lastVictoryPayload = payload
@@ -2221,6 +2400,8 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		UI.play("reward")
 	elseif kind == "BattleDefeat" then
 		pcall(VfxController.CloseDomain)
+		pcall(StatusVfx.Cleanup)
+		raidAlertHolder.Visible = false
 		setCameraOverview(false)
 		battleRoot.Visible = false
 		lastVictoryPayload = nil
@@ -2234,10 +2415,12 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		UI.play("error")
 	elseif kind == "RaidClosed" then
 		battleRoot.Visible = false
+		raidAlertHolder.Visible = false
 		resultWin.Close()
 		activeRaid = nil
 		lastVictoryPayload = nil
 		pcall(VfxController.Cleanup)
+		pcall(StatusVfx.Cleanup)
 		setBattleCamera(nil)
 		setInRaidBattle(false)
 		refreshHudBanner()

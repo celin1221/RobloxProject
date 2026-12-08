@@ -31,6 +31,8 @@ local sellBusy = false
 local ITEM_ICON = { Pocao = "potion", Superpocao = "potion", Hiperpocao = "potion", CuraStatus = "heal", Eter = "potion", Reviver = "heal", SeloContrato = "seal", SeloSuperior = "seal", DoceComum = "doce_comum", DoceRaro = "doce_raro", DoceEpico = "doce_epico" }
 local RARITY_COLOR = { Comum = "comum", Raro = "raro", Epico = "epico", Lendario = "lendario", Secreto = "secreto" }
 local RARITY_TEXT = { Comum = "COMUM", Raro = "RARO", Epico = "\u{c9}PICO", Lendario = "LEND\u{c1}RIO", Secreto = "SECRETO" }
+local STATUS_NAME = { Burn = "Queimado", Poison = "Envenenado", Toxic = "Veneno Grave", Paralysis = "Paralisado", Sleep = "Dormindo", Freeze = "Congelado" }
+local STATUS_COLOR = { Burn = "orange", Poison = "purple", Toxic = "purple", Paralysis = "gold", Sleep = "grey", Freeze = "blue" }
 
 local canvas = UI.screen(gui)
 gui.DisplayOrder = 9
@@ -748,6 +750,7 @@ local function openBagItemPicker(itemId: string)
 	end
 	local isCandy = item.Kind == "XpCandy"
 	local isRevive = item.Kind == "Revive"
+	local isCureStatus = item.Kind == "CureStatus"
 	UI.pickCharacter({
 		Title = "USAR " .. UI.upper(item.Name),
 		HeaderColor = if isCandy then "purple" else "green",
@@ -767,6 +770,10 @@ local function openBagItemPicker(itemId: string)
 				local xpTxt = if need > 0 then string.format("XP %d/%d", m.Xp or 0, need) else "N\u{ed}vel m\u{e1}ximo"
 				return string.format("<b>%s</b> Nv.%d · %s", def.Name, m.Level or 1, xpTxt)
 			end
+			if isCureStatus then
+				local stTxt = if m.Status then (STATUS_NAME[m.Status] or tostring(m.Status)) else "Sem status"
+				return string.format("<b>%s</b> Nv.%d · %s", def.Name, m.Level or 1, stTxt)
+			end
 			local hp, max = Progression.CurrentHp(m)
 			local hpTxt = if hp <= 0 then "Desmaiado" else string.format("HP %d/%d", hp, max)
 			return string.format("<b>%s</b> Nv.%d · %s", def.Name, m.Level or 1, hpTxt)
@@ -779,6 +786,14 @@ local function openBagItemPicker(itemId: string)
 				return "NV. " .. tostring(m.Level or 1), "purple"
 			end
 			local hp, max = Progression.CurrentHp(m)
+			if isCureStatus then
+				if hp <= 0 then
+					return "DESMAIADO", "red"
+				elseif m.Status then
+					return UI.upper(STATUS_NAME[m.Status] or tostring(m.Status)), STATUS_COLOR[m.Status] or "orange"
+				end
+				return "SAUD\u{c1}VEL", "slot"
+			end
 			if isRevive then
 				if hp <= 0 then
 					return "DESMAIADO", "green"
@@ -804,6 +819,14 @@ local function openBagItemPicker(itemId: string)
 				return true, nil
 			end
 			local hp, max = Progression.CurrentHp(m)
+			if isCureStatus then
+				if hp <= 0 then
+					return false, "Desmaiado. Use um Reviver."
+				elseif not m.Status then
+					return false, "N\u{e3}o est\u{e1} com nenhum status negativo."
+				end
+				return true, nil
+			end
 			if isRevive then
 				if hp > 0 then
 					return false, "N\u{e3}o est\u{e1} desmaiado."
@@ -872,6 +895,8 @@ local function refreshTargets()
 					ok = (m.Level or 1) < Progression.MaxLevel
 				elseif item.Kind == "Revive" then
 					ok = hp <= 0
+				elseif item.Kind == "CureStatus" then
+					ok = hp > 0 and m.Status ~= nil
 				else
 					ok = hp > 0 and hp < max
 				end
@@ -887,7 +912,11 @@ local function refreshTargets()
 				local bar = UI.bar(face, { Name = "Hp", Size = UDim2.fromScale(0.6, 0.2), Position = UDim2.fromScale(0.05, 0.62) })
 				local ratio = if max > 0 then hp / max else 0
 				UI.setBar(bar, ratio, if ratio > 0.5 then "hpHigh" elseif ratio > 0.2 then "hpMid" else "hpLow", true)
-				UI.text(face, if hp <= 0 then "Desmaiado" else (hp .. "/" .. max), { Name = "Hp", Size = UDim2.fromScale(0.28, 0.5), Position = UDim2.fromScale(0.95, 0.25), AnchorPoint = Vector2.new(1, 0), Role = "Small", AlignX = Enum.TextXAlignment.Right })
+				local rightTxt = if item.Kind == "CureStatus"
+					then (if hp <= 0 then "Desmaiado" elseif m.Status then (STATUS_NAME[m.Status] or tostring(m.Status)) else "Sem status")
+					elseif hp <= 0 then "Desmaiado"
+					else (hp .. "/" .. max)
+				UI.text(face, rightTxt, { Name = "Hp", Size = UDim2.fromScale(0.30, 0.5), Position = UDim2.fromScale(0.95, 0.25), AnchorPoint = Vector2.new(1, 0), Role = "Small", AlignX = Enum.TextXAlignment.Right })
 			end
 		end
 	end)

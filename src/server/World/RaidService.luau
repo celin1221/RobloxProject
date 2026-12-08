@@ -524,6 +524,8 @@ local function eventPaceDelay(ev, lastMoveDef, holdAlreadyUsed: boolean): (numbe
 		return 1.20, holdAlreadyUsed
 	elseif k == "AllyFaint" or k == "AllyRevive" or k == "BossStunned" then
 		return 0.90, holdAlreadyUsed
+	elseif k == "Status" or k == "StatusTick" or k == "StatusBlock" or k == "StatusCured" then
+		return 0.52, holdAlreadyUsed
 	elseif k == "TurnStart" then
 		return 0.50, holdAlreadyUsed
 	end

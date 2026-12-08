@@ -32,6 +32,24 @@ local STAT_NAMES = {
 	Accuracy = "Precis\u{e3}o",
 }
 
+local STATUS_DISPLAY = {
+	Burn = "Queimadura",
+	Poison = "Veneno",
+	Toxic = "Veneno Grave",
+	Paralysis = "Paralisia",
+	Sleep = "Sono",
+	Freeze = "Congelamento",
+}
+
+local STATUS_APPLY_TEXT = {
+	Burn = " foi queimado!",
+	Poison = " foi envenenado!",
+	Toxic = " foi gravemente envenenado! (Veneno Grave: dano crescente!)",
+	Paralysis = " ficou paralisado!",
+	Sleep = " caiu no sono!",
+	Freeze = " ficou congelado!",
+}
+
 local function freshStages()
 	return { Attack = 0, Defense = 0, Speed = 0, Accuracy = 0 }
 end
@@ -331,6 +349,9 @@ local function tryApplyStatus(target, status: string, rng: Random, events, targe
 	if not target or target.Hp <= 0 or target.Status ~= nil then
 		return
 	end
+	if not DamageCalc.STATUS[status] then
+		return
+	end
 	-- Bosses de Raid resistem a Sono e Congelamento para nao perderem a luta por stun-lock
 	if targetKind == "Boss" and (status == "Sleep" or status == "Freeze") then
 		table.insert(events, {
@@ -339,8 +360,16 @@ local function tryApplyStatus(target, status: string, rng: Random, events, targe
 		})
 		return
 	end
-	local eff = passiveEffect(target)
-	if eff and (eff.ImmuneAllStatus or (eff.ImmuneStatus and eff.ImmuneStatus[status])) then
+	local eff, pDef = passiveEffect(target)
+	local immune = eff ~= nil and (
+		eff.ImmuneAllStatus
+		or (eff.StatusImmune and (eff.StatusImmune[status] or (status == "Toxic" and eff.StatusImmune.Poison)))
+	)
+	if immune then
+		table.insert(events, {
+			Kind = "Text",
+			Text = (pDef and pDef.Name or "Passiva") .. " protegeu " .. target.Name .. " contra " .. (STATUS_DISPLAY[status] or status) .. "!",
+		})
 		return
 	end
 	target.Status = status
@@ -351,30 +380,51 @@ local function tryApplyStatus(target, status: string, rng: Random, events, targe
 		Slot = slotIdx,
 		TargetName = target.Name,
 		Status = status,
+		Severe = status == "Toxic",
+		Text = target.Name .. (STATUS_APPLY_TEXT[status] or (" sofreu " .. status .. "!")),
 	})
 end
 
 function RaidEngine:_CheckActionStatus(actor, actorKind: string, slotIdx: number?, events): boolean
 	if actor.Status == "Sleep" then
-		if actor.StatusTurns <= 0 then
-			actor.Status = nil
-			table.insert(events, { Kind = "Text", Text = actor.Name .. " acordou!" })
-		else
-			actor.StatusTurns -= 1
-			table.insert(events, { Kind = "StatusBlock", ActorKind = actorKind, Slot = slotIdx, Status = "Sleep", Text = actor.Name .. " est\u{e1} dormindo!" })
-			return false
-		end
+		table.insert(events, {
+			Kind = "StatusBlock",
+			ActorKind = actorKind,
+			Slot = slotIdx,
+			Status = "Sleep",
+			Text = actor.Name .. " est\u{e1} dormindo!",
+		})
+		return false
 	elseif actor.Status == "Freeze" then
 		if self.Rng:NextNumber() < DamageCalc.STATUS.Freeze.ThawChance then
 			actor.Status = nil
-			table.insert(events, { Kind = "Text", Text = actor.Name .. " descongelou!" })
+			actor.StatusTurns = 0
+			table.insert(events, {
+				Kind = "StatusCured",
+				TargetKind = actorKind,
+				Slot = slotIdx,
+				Status = "Freeze",
+				Text = actor.Name .. " descongelou!",
+			})
 		else
-			table.insert(events, { Kind = "StatusBlock", ActorKind = actorKind, Slot = slotIdx, Status = "Freeze", Text = actor.Name .. " est\u{e1} congelado!" })
+			table.insert(events, {
+				Kind = "StatusBlock",
+				ActorKind = actorKind,
+				Slot = slotIdx,
+				Status = "Freeze",
+				Text = actor.Name .. " est\u{e1} congelado!",
+			})
 			return false
 		end
 	elseif actor.Status == "Paralysis" then
 		if self.Rng:NextNumber() < DamageCalc.STATUS.Paralysis.SkipChance then
-			table.insert(events, { Kind = "StatusBlock", ActorKind = actorKind, Slot = slotIdx, Status = "Paralysis", Text = actor.Name .. " est\u{e1} paralisado e n\u{e3}o conseguiu agir!" })
+			table.insert(events, {
+				Kind = "StatusBlock",
+				ActorKind = actorKind,
+				Slot = slotIdx,
+				Status = "Paralysis",
+				Text = actor.Name .. " est\u{e1} paralisado e n\u{e3}o conseguiu agir!",
+			})
 			return false
 		end
 	end
@@ -529,6 +579,28 @@ function RaidEngine:_ExecuteAllyMove(slot, moveIndex: number, events)
 				end
 			elseif eff.Kind == "Status" and eff.Status then
 				tryApplyStatus(boss, eff.Status, self.Rng, events, "Boss", nil)
+			elseif eff.Kind == "Cleanse" then
+				local targets = if move.Target == "AllAllies" then self:LivingAllySlots() else { slot.Slot }
+				local anyCured = false
+				for _, tIdx in ipairs(targets) do
+					local ts = self.Slots[tIdx]
+					if ts and ts.Status then
+						local oldSt = ts.Status
+						ts.Status = nil
+						ts.StatusTurns = 0
+						anyCured = true
+						table.insert(events, {
+							Kind = "StatusCured",
+							TargetKind = "Ally",
+							Slot = tIdx,
+							Status = oldSt,
+							Text = ts.Name .. " se purificou de " .. (STATUS_DISPLAY[oldSt] or oldSt) .. "!",
+						})
+					end
+				end
+				if not anyCured then
+					table.insert(events, { Kind = "Text", Text = slot.Name .. " usou " .. move.Name .. ", mas nenhum aliado tinha status." })
+				end
 			elseif eff.Kind == "MalevolentShrine" or (eff.Kind == "DomainExpansion" and eff.Domain == "MalevolentShrine") then
 				-- Na Raid, Santuario Malevolente aplica dano imediato de 10% do HP do Boss (cap justo) + quebra 2 barras de escudo
 				local burst = math.max(1, math.floor(boss.MaxHp * 0.10 + 0.5))
@@ -782,6 +854,12 @@ function RaidEngine:_ExecuteBossTurn(events)
 					})
 					if target.Hp <= 0 then
 						self:_HandleAllyFaint(target, events)
+					elseif aoeMove.Effect and aoeMove.Effect.Kind == "Status" and aoeMove.Effect.Status then
+						local bEff = passiveEffect(boss)
+						local chance = (aoeMove.Effect.Chance or 100) * (if bEff and bEff.SecondaryChanceMult then bEff.SecondaryChanceMult else 1)
+						if self.Rng:NextNumber(0, 100) <= chance then
+							tryApplyStatus(target, aoeMove.Effect.Status, self.Rng, events, "Ally", sIdx)
+						end
 					end
 				end
 			end
@@ -921,19 +999,32 @@ function RaidEngine:ResolveTurn(actionsBySlot: { [number]: { MoveIndex: number? 
 		end
 	end
 
-	-- 4. Dano de status de fim de turno (Burn / Poison) + cura de Regeneracao
-	if self.Boss.Hp > 0 and (self.Boss.Status == "Burn" or self.Boss.Status == "Poison") then
-		local rawFrac = if self.Boss.Status == "Burn" then DamageCalc.STATUS.Burn.TickFraction else DamageCalc.STATUS.Poison.TickFraction
+	-- 4. Dano de status de fim de turno (Burn / Poison / Toxic), contagem de Sono + cura de passivas (Regeneracao / MantoDaRaposa)
+	if self.Boss.Hp > 0 and (self.Boss.Status == "Burn" or self.Boss.Status == "Poison" or self.Boss.Status == "Toxic") then
+		local rule = DamageCalc.STATUS[self.Boss.Status]
+		local toxicCounter = nil
+		local rawFrac = rule.TickFraction
+		if self.Boss.Status == "Toxic" then
+			toxicCounter = math.min(rule.MaxCounter or 15, (self.Boss.StatusTurns or 0) + 1)
+			self.Boss.StatusTurns = toxicCounter
+			rawFrac = rule.TickFraction * toxicCounter
+		end
 		local capFrac = math.min(rawFrac, Raids.BossDotCapFrac)
 		local dot = math.max(1, math.floor(self.Boss.MaxHp * capFrac + 0.5))
 		self.Boss.Hp = math.max(0, self.Boss.Hp - dot)
+		local cause = if self.Boss.Status == "Burn"
+			then "da queimadura"
+			elseif self.Boss.Status == "Toxic" then ("do veneno grave (x" .. tostring(toxicCounter) .. ")")
+			else "do veneno"
 		table.insert(events, {
 			Kind = "StatusTick",
 			TargetKind = "Boss",
 			Status = self.Boss.Status,
+			ToxicCounter = toxicCounter,
 			Amount = dot,
 			Hp = self.Boss.Hp,
 			MaxHp = self.Boss.MaxHp,
+			Text = self.Boss.Name .. " sofreu " .. dot .. " de dano " .. cause .. "!",
 		})
 		if self.Boss.Hp <= 0 then
 			self:_Finish("Players", "BossDefeated", events)
@@ -945,29 +1036,67 @@ function RaidEngine:ResolveTurn(actionsBySlot: { [number]: { MoveIndex: number? 
 	for _, s in ipairs(self.Slots) do
 		if s.Hp > 0 and not s.Out then
 			local eff = passiveEffect(s)
-			if s.Status == "Burn" or s.Status == "Poison" then
-				local frac = if s.Status == "Burn" then DamageCalc.STATUS.Burn.TickFraction else DamageCalc.STATUS.Poison.TickFraction
-				if eff and eff.DotDamageMult then
-					frac *= eff.DotDamageMult
+			if s.Status == "Burn" or s.Status == "Poison" or s.Status == "Toxic" then
+				local rule = DamageCalc.STATUS[s.Status]
+				local toxicCounter = nil
+				local frac = rule.TickFraction
+				if s.Status == "Toxic" then
+					toxicCounter = math.min(rule.MaxCounter or 15, (s.StatusTurns or 0) + 1)
+					s.StatusTurns = toxicCounter
+					frac = rule.TickFraction * toxicCounter
+				end
+				if eff and eff.HazardAndDotMult then
+					frac *= eff.HazardAndDotMult
 				end
 				local dot = math.max(1, math.floor(s.MaxHp * frac + 0.5))
 				s.Hp = math.max(0, s.Hp - dot)
+				local cause = if s.Status == "Burn"
+					then "da queimadura"
+					elseif s.Status == "Toxic" then ("do veneno grave (x" .. tostring(toxicCounter) .. ")")
+					else "do veneno"
 				table.insert(events, {
 					Kind = "StatusTick",
 					TargetKind = "Ally",
 					Slot = s.Slot,
 					Status = s.Status,
+					ToxicCounter = toxicCounter,
 					Amount = dot,
 					Hp = s.Hp,
 					MaxHp = s.MaxHp,
+					Text = s.Name .. " sofreu " .. dot .. " de dano " .. cause .. "!",
 				})
 				if s.Hp <= 0 then
 					self:_HandleAllyFaint(s, events)
 				end
-			elseif eff and eff.EndTurnHealFrac and s.Hp < s.MaxHp then
-				local heal = math.max(1, math.floor(s.MaxHp * eff.EndTurnHealFrac + 0.5))
-				s.Hp = math.min(s.MaxHp, s.Hp + heal)
-				table.insert(events, { Kind = "Heal", TargetKind = "Ally", Slot = s.Slot, Amount = heal, Hp = s.Hp, MaxHp = s.MaxHp })
+			elseif s.Status == "Sleep" then
+				s.StatusTurns = (s.StatusTurns or 1) - 1
+				if s.StatusTurns <= 0 then
+					s.Status = nil
+					s.StatusTurns = 0
+					table.insert(events, {
+						Kind = "StatusCured",
+						TargetKind = "Ally",
+						Slot = s.Slot,
+						Status = "Sleep",
+						Text = s.Name .. " acordou!",
+					})
+				end
+			end
+
+			-- Cura por turno de passiva (Regeneracao 6%, MantoDaRaposa 8%) — roda independentemente de status!
+			if s.Hp > 0 and s.Hp < s.MaxHp and eff and eff.EndTurnHealFraction then
+				local heal = math.max(1, math.floor(s.MaxHp * eff.EndTurnHealFraction + 0.5))
+				if heal > 0 then
+					s.Hp = math.min(s.MaxHp, s.Hp + heal)
+					table.insert(events, {
+						Kind = "Heal",
+						TargetKind = "Ally",
+						Slot = s.Slot,
+						Amount = heal,
+						Hp = s.Hp,
+						MaxHp = s.MaxHp,
+					})
+				end
 			end
 		end
 	end

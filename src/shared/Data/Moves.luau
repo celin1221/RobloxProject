@@ -1068,6 +1068,7 @@ local STAT_LABELS = {
 local STATUS_LABELS = {
 	Burn = "Queimadura",
 	Poison = "Veneno",
+	Toxic = "Veneno Grave",
 	Paralysis = "Paralisia",
 	Sleep = "Sono",
 	Freeze = "Congelamento",
@@ -1132,7 +1133,7 @@ function Moves.Describe(move): string
 			if eff.Hazard == "Spikes" then
 				return "Espalha estrepes no campo inimigo (at\u{e9} 3x). Quem entrar perde 1/8, 1/6 ou 1/4 do HP."
 			elseif eff.Hazard == "ToxicSpikes" then
-				return "Espalha estrepes t\u{f3}xicos no campo inimigo (at\u{e9} 2x). Envenena quem entra (2x causa dano extra)."
+				return "Espalha runas t\u{f3}xicas no campo inimigo (at\u{e9} 2x). 1x aplica Veneno; 2x aplica Veneno Grave (dano crescente a cada turno)."
 			elseif eff.Hazard == "StickyWeb" then
 				return "Cobre o campo inimigo com rede aderente que reduz a Velocidade (-1) de quem entrar."
 			end

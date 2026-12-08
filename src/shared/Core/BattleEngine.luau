@@ -42,6 +42,7 @@ local STAT_NAMES = { Attack = "Ataque", Defense = "Defesa", Speed = "Velocidade"
 local STATUS_DISPLAY = {
 	Burn = "Queimadura",
 	Poison = "Veneno",
+	Toxic = "Veneno Grave",
 	Paralysis = "Paralisia",
 	Sleep = "Sono",
 	Freeze = "Congelamento",
@@ -59,6 +60,7 @@ end
 local STATUS_TEXT = {
 	Burn = " foi queimado!",
 	Poison = " foi envenenado!",
+	Toxic = " foi gravemente envenenado! (Veneno Grave: dano crescente a cada turno!)",
 	Paralysis = " ficou paralisado! Pode n\u{e3}o conseguir se mover.",
 	Sleep = " caiu no sono!",
 	Freeze = " ficou congelado!",
@@ -1076,7 +1078,7 @@ end
 -- Paralisia, sono e congelamento podem impedir o golpe. Retorna true se pode agir.
 function BattleEngine:_CanAct(side: string, fieldSlot: number, actor, push): boolean
 	if actor.Status == "Sleep" then
-		push({ Kind = "Message", Side = side, FieldSlot = fieldSlot, Text = actor.Name .. " est\u{e1} dormindo." })
+		push({ Kind = "Message", Side = side, FieldSlot = fieldSlot, BlockedStatus = "Sleep", Text = actor.Name .. " est\u{e1} dormindo." })
 		return false
 	end
 	if actor.Status == "Freeze" then
@@ -1084,12 +1086,12 @@ function BattleEngine:_CanAct(side: string, fieldSlot: number, actor, push): boo
 			actor.Status = nil
 			push({ Kind = "StatusCured", Side = side, FieldSlot = fieldSlot, Status = "Freeze", Text = actor.Name .. " descongelou!" })
 		else
-			push({ Kind = "Message", Side = side, FieldSlot = fieldSlot, Text = actor.Name .. " est\u{e1} congelado e n\u{e3}o consegue se mover." })
+			push({ Kind = "Message", Side = side, FieldSlot = fieldSlot, BlockedStatus = "Freeze", Text = actor.Name .. " est\u{e1} congelado e n\u{e3}o consegue se mover." })
 			return false
 		end
 	end
 	if actor.Status == "Paralysis" and self.Rng:NextNumber() < DamageCalc.STATUS.Paralysis.SkipChance then
-		push({ Kind = "Message", Side = side, FieldSlot = fieldSlot, Text = actor.Name .. " est\u{e1} paralisado! N\u{e3}o consegue se mover." })
+		push({ Kind = "Message", Side = side, FieldSlot = fieldSlot, BlockedStatus = "Paralysis", Text = actor.Name .. " est\u{e1} paralisado! N\u{e3}o consegue se mover." })
 		return false
 	end
 	return true
@@ -1454,14 +1456,15 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 end
 
 -- Aplica um status em um lutador ativo. Retorna true se aplicou.
-function BattleEngine:_SetStatus(side: string, fieldSlot: number, status: string, push, isPrimary: boolean?): boolean
+function BattleEngine:_SetStatus(side: string, fieldSlot: number, status: string, push, isPrimary: boolean?, sourceTag: string?): boolean
 	assert(DamageCalc.STATUS[status], "Status desconhecido: " .. tostring(status))
 	local target = self:ActiveAt(side, fieldSlot)
 	if not target or target.Hp <= 0 then
 		return false
 	end
 	local tPassive, tEff = passiveOf(target)
-	if tEff and tEff.StatusImmune and tEff.StatusImmune[status] then
+	local immune = tEff and tEff.StatusImmune and (tEff.StatusImmune[status] or (status == "Toxic" and tEff.StatusImmune.Poison))
+	if immune then
 		self:_PushPassive(side, fieldSlot, target, push, (tPassive and tPassive.Name or "Passiva") .. " protegeu " .. target.Name .. " contra " .. (STATUS_DISPLAY[status] or status) .. "!")
 		return false
 	end
@@ -1475,8 +1478,23 @@ function BattleEngine:_SetStatus(side: string, fieldSlot: number, status: string
 	if status == "Sleep" then
 		local rule = DamageCalc.STATUS.Sleep
 		target.StatusTurns = self.Rng:NextInteger(rule.MinTurns, rule.MaxTurns)
+	else
+		-- Para Toxic (Veneno Grave), comeca em 0 e incrementa 1 -> 2 -> 3... a cada fim de turno em campo
+		target.StatusTurns = 0
 	end
-	push({ Kind = "Status", Side = side, FieldSlot = fieldSlot, Status = status, Text = target.Name .. STATUS_TEXT[status] })
+	local text = target.Name .. STATUS_TEXT[status]
+	if status == "Toxic" and sourceTag == "ToxicSpikes" then
+		text = target.Name .. " pisou nas runas t\u{f3}xicas (x2) e sofreu VENENO GRAVE! O dano aumenta a cada turno!"
+	end
+	push({
+		Kind = "Status",
+		Side = side,
+		FieldSlot = fieldSlot,
+		Status = status,
+		Severe = status == "Toxic",
+		Source = sourceTag,
+		Text = text,
+	})
 	return true
 end
 
@@ -1896,27 +1914,9 @@ function BattleEngine:_ApplyEntryHazards(side: string, fieldSlot: number, incomi
 		end
 	end
 	if h.ToxicSpikes > 0 and incoming.Hp > 0 then
-		self:_SetStatus(side, fieldSlot, "Poison", push, false)
-		if h.ToxicSpikes >= 2 then
-			local chip = math.max(1, math.floor((incoming.MaxHp / 16) * hazardMult))
-			incoming.Hp = math.max(0, incoming.Hp - chip)
-			push({
-				Kind = "StatusDamage",
-				Side = side,
-				FieldSlot = fieldSlot,
-				Status = "Poison",
-				Amount = chip,
-				Hp = incoming.Hp,
-				MaxHp = incoming.MaxHp,
-				Text = incoming.Name .. " sofreu " .. chip .. " de dano dos estrepes t\u{f3}xicos!",
-			})
-			if incoming.Hp <= 0 then
-				self:_Faint(side, fieldSlot, push)
-				return
-			else
-				self:_CheckThresholdPassive(side, fieldSlot, incoming, push)
-			end
-		end
+		-- 1 camada: Veneno comum (1/8 HP/turno). 2 camadas: Veneno Grave escalavel (1/16 -> 2/16 -> 3/16... por turno!)
+		local appliedStatus = if h.ToxicSpikes >= 2 then "Toxic" else "Poison"
+		self:_SetStatus(side, fieldSlot, appliedStatus, push, false, "ToxicSpikes")
 	end
 	if h.StickyWeb and incoming.Hp > 0 then
 		self:_ApplyStatStage(side, fieldSlot, incoming, "Speed", -1, false, push, otherSide(side))
@@ -1934,10 +1934,17 @@ function BattleEngine:_DoSwitch(side: string, fieldSlot: number, index: number, 
 		outgoing.Stages = freshStages()
 		outgoing.Protected = false
 		outgoing.ProtectStreak = 0
+		-- Veneno Grave reinicia o contador ao sair de campo (volta para 1/16 na proxima entrada)
+		if outgoing.Status == "Toxic" then
+			outgoing.StatusTurns = 0
+		end
 	end
 	incoming.Protected = false
 	incoming.ProtectStreak = 0
 	incoming.SturdyUsed = false
+	if incoming.Status == "Toxic" then
+		incoming.StatusTurns = 0
+	end
 	sideState.ActiveSlots[fieldSlot] = index
 	self:SyncLegacyActive(side)
 	incoming.Participated = true
@@ -2087,14 +2094,25 @@ function BattleEngine:_EndOfTurn(push)
 				local rule = b.Status and DamageCalc.STATUS[b.Status]
 				if rule and rule.TickFraction then
 					local dotMult = if bEff and bEff.HazardAndDotMult then bEff.HazardAndDotMult else 1
-					local dmg = math.max(1, math.floor(b.MaxHp * rule.TickFraction * dotMult))
+					local toxicCounter = nil
+					local effFrac = rule.TickFraction
+					if b.Status == "Toxic" then
+						toxicCounter = math.min(rule.MaxCounter or 15, (b.StatusTurns or 0) + 1)
+						b.StatusTurns = toxicCounter
+						effFrac = rule.TickFraction * toxicCounter
+					end
+					local dmg = math.max(1, math.floor(b.MaxHp * effFrac * dotMult))
 					b.Hp = math.max(0, b.Hp - dmg)
-					local cause = if b.Status == "Burn" then "da queimadura" else "do veneno"
+					local cause = if b.Status == "Burn"
+						then "da queimadura"
+						elseif b.Status == "Toxic" then ("do veneno grave (x" .. tostring(toxicCounter) .. ")")
+						else "do veneno"
 					push({
 						Kind = "StatusDamage",
 						Side = side,
 						FieldSlot = fs,
 						Status = b.Status,
+						ToxicCounter = toxicCounter,
 						Amount = dmg,
 						Hp = b.Hp,
 						MaxHp = b.MaxHp,

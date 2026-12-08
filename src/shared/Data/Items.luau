@@ -16,7 +16,7 @@ Items.List = {
 	Pocao = { Name = "Poção", Kind = "HealHP", Amount = 20, Price = 50, UsableInBattle = true, OutsideBattle = true, Order = 1, Description = "Cura 20 de HP" },
 	Superpocao = { Name = "Superpoção", Kind = "HealHP", Amount = 50, Price = 150, UsableInBattle = true, OutsideBattle = true, Order = 2, Description = "Cura 50 de HP" },
 	Hiperpocao = { Name = "Hiperpoção", Kind = "HealHP", Amount = 120, Price = 400, UsableInBattle = true, OutsideBattle = true, Order = 3, Description = "Cura 120 de HP" },
-	CuraStatus = { Name = "Cura-Status", Kind = "CureStatus", Price = 100, UsableInBattle = true, Order = 4, Description = "Remove qualquer status" },
+	CuraStatus = { Name = "Cura-Status", Kind = "CureStatus", Price = 100, UsableInBattle = true, OutsideBattle = true, Order = 4, Description = "Remove qualquer status" },
 	Eter = { Name = "Éter", Kind = "RestorePP", Amount = 10, Price = 200, UsableInBattle = true, Order = 5, Description = "Restaura 10 PP de um golpe" },
 	Reviver = { Name = "Reviver", Kind = "Revive", Percent = 0.5, Price = 500, UsableInBattle = true, OutsideBattle = true, Order = 6, Description = "Levanta desmaiado com 50% do HP", Short = "Revive: 50% HP" },
 	SeloContrato = { Name = "Selo de Contrato", Kind = "Capture", SealMultiplier = 1, Price = 100, UsableInBattle = true, Order = 7, Description = "Tenta capturar um selvagem" },

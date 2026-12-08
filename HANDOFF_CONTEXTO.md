@@ -11,9 +11,9 @@
 * **Open Cloud Creator UserId (conta logada no MCP):** `12009032821` *(usar `userId: "12009032821"` ao fazer upload via `open_cloud_invoke` e inserir via `insert_asset`)*.
 * **Blender:** `D:\Blender\blender.exe` (versão **5.3.0**, usado em modo `--background --python ...`).
 * **Sincronizador Disk-First (`src/` <-> Studio):**
-  * `python scripts/sync_studio.py status` — valida se os 127 scripts em `src/` estão 100% em sync.
+  * `python scripts/sync_studio.py status` — valida se os 129 scripts em `src/` estão 100% em sync.
   * `python scripts/sync_studio.py push` — envia alterações de `src/` para o Studio.
-  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..29`).
+  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..31`).
 
 ---
 
@@ -140,6 +140,11 @@ Consulte o detalhamento completo em [`Blender/PROGRESSO.md`](./Blender/PROGRESSO
   * **Novo `src/shared/BattleCameraDirector.luau` (`ReplicatedStorage/BattleCameraDirector`):** Diretor central de câmera com lease exclusivo (`BeginOverride`/`EndOverride`/`OnRelease`), 4 presets cinematográficos prontos (`DomainExpansion`, `DramaticFrontReveal`, `SkyUltimate`, `ImpactOrbit`) e `Register(key, fn)` para que futuros personagens Secretos adicionem golpes especiais na Raid via campo `SpecialCamera` em `Moves.luau` (já configurado em `SantuarioMalevolente` e `Fuga`), mantendo 100% das câmeras de `1x1`/`2x2` intactas.
   * **Câmera da Raid por Trás + Deslize Suave (`RaidClient.client.luau`):** Câmera mantida atrás dos aliados em ângulo lateral consistente (`+right`, `FOV 58`), atacante centralizado + Boss e avanço de golpes sempre em quadro, deslize por mola criticamente amortecida (`dampVec3`) ao trocar de atacante, sem corte abrupto para o Boss em `Damage`, e `setCameraBossShot` aberto/mais distante (`FOV 60`, distância dinâmica `33..40+` studs pela altura real do Boss via `GetBoundingBox`, validado em `Sukuna 2,05×` e `BarbaBranca 1,95×`).
   * **Pacing & Domínio na Raid (`RaidService.luau`, `RaidEngine.luau`):** `RaidService` respeita duração/`PostImpactHold` de golpes com `SpecialCamera` em `1.0×` (normais seguem `0.78×` aliados / `0.85×` Boss) e `RaidEngine` reconhece `DomainExpansion`/`MalevolentShrine`. **128 scripts** sincronizados (`Test 1..30` PASS + 5 capturas 3D em `RaidArena01`).
+* **Revisão Completa dos Status Especiais, `Toxic` Escalável, `CuraStatus` Fora de Batalha, Fixes na Raid e `StatusVfx` 3D (08/12/2026 · Place v441):**
+  * **Balanceamento (`DamageCalc.luau`, `BattleEngine.luau`, `Moves.luau`):** Queimadura reduz apenas **`10%` do Ataque (`0.9×`)**, Congelamento tem **`35%` de chance de descongelar**, e **2 camadas de `RunasToxicas`** aplicam **`Toxic` (Veneno Grave)** escalável (`1/16 → 2/16 → ... → 15/16` HP/turno, zerando ao trocar) com banner destacado `VENENO GRAVE!` + badge `TOX` + `-X (TOX xN)`.
+  * **`CuraStatus` Fora de Batalha (`Items.luau`, `InventoryService.luau`, `BagClient.client.luau`):** liberado na mochila com seletor completo de coleção/time exibindo o status ativo.
+  * **Correções de Status & Passivas na Raid (`RaidEngine.luau`, `RaidService.luau`, `RaidClient.client.luau`):** corrigidas as 3 chaves de passiva (`StatusImmune`, `HazardAndDotMult`, `EndTurnHealFraction`), implementado `Cleanse` (`Purificacao`), status nos golpes AoE do Boss, decremento de Sono no fim do turno, chips `QUE`/`VEN`/`TOX`/`PAR`/`SON`/`CON` no Boss e nos 4 aliados e tratamento completo de `Status`/`StatusTick`/`StatusCured`/`StatusBlock`.
+  * **Novo `src/shared/StatusVfx.luau` (`ReplicatedStorage/StatusVfx`):** 6 efeitos 3D contínuos em partículas puras + pulsos `PlayTick` (`Burn`, `Poison`, `Toxic`, `Paralysis`, `Sleep`, `Freeze`) integrados em `BattleClient` e `RaidClient`, validados visualmente via `screen_capture`. **129 scripts** sincronizados (`Test 1..31` PASS, Place v441).
 
 ---
 

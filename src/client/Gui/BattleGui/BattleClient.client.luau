@@ -32,6 +32,7 @@ local TypeChart = require(DataFolder:WaitForChild("TypeChart"))
 local Moves = require(DataFolder:WaitForChild("Moves"))
 local DamageCalc = require(ReplicatedStorage:WaitForChild("Core"):WaitForChild("DamageCalc"))
 local VfxController = require(ReplicatedStorage:WaitForChild("VfxController"))
+local StatusVfx = require(ReplicatedStorage:WaitForChild("StatusVfx"))
 local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
 local CombatAnimator = require(ReplicatedStorage:WaitForChild("CombatAnimator"))
 local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
@@ -62,6 +63,7 @@ end
 local STATUS_BADGE = {
 	Burn = { "QUE", Color3.fromRGB(255, 110, 40) },
 	Poison = { "VEN", Color3.fromRGB(168, 85, 247) },
+	Toxic = { "TOX", Color3.fromRGB(142, 36, 224) },
 	Paralysis = { "PAR", Color3.fromRGB(230, 190, 30) },
 	Sleep = { "SON", Color3.fromRGB(125, 130, 160) },
 	Freeze = { "CON", Color3.fromRGB(80, 190, 240) },
@@ -285,6 +287,71 @@ local function showPassiveBanner(side: string?, actorName: string?, passiveName:
 			outTw.Completed:Connect(function()
 				if passiveBannerToken == tok then
 					passiveBanner.Visible = false
+				end
+			end)
+		end
+	end)
+end
+
+-- Banner de aviso destacado na tela para Veneno Grave (2x Estrepes Toxicos) e alertas criticos de status
+local statusAlertBanner, statusAlertFace = UI.panel(root, {
+	Name = "StatusAlertBanner",
+	Size = UDim2.fromScale(0.42, 0.088),
+	Position = UDim2.fromScale(0.5, 0.22),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Color = "purple",
+	Corner = 0.30,
+	Shadow = true,
+	Visible = false,
+	MaxSize = Vector2.new(520, 62),
+	ZIndex = 14,
+})
+UI.stroke(statusAlertFace, Color3.fromRGB(224, 108, 255), 2.2)
+UI.icon(statusAlertFace, "sparkle", {
+	Name = "Icon",
+	Size = UDim2.fromScale(0.11, 0.68),
+	Position = UDim2.fromScale(0.03, 0.16),
+	AspectAxis = Enum.DominantAxis.Height,
+	ZIndex = 15,
+})
+local statusAlertTitle = UI.text(statusAlertFace, "VENENO GRAVE!", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.82, 0.48),
+	Position = UDim2.fromScale(0.14, 0.06),
+	Role = "Body",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.55,
+	ZIndex = 15,
+})
+local statusAlertSub = UI.text(statusAlertFace, "", {
+	Name = "Sub",
+	Size = UDim2.fromScale(0.82, 0.40),
+	Position = UDim2.fromScale(0.14, 0.54),
+	Role = "Small",
+	Color = "onDark",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.45,
+	ZIndex = 15,
+})
+local statusAlertScale = Instance.new("UIScale")
+statusAlertScale.Parent = statusAlertBanner
+local statusAlertToken = 0
+local function showStatusAlert(title: string, sub: string)
+	statusAlertToken += 1
+	local tok = statusAlertToken
+	statusAlertTitle.Text = title
+	statusAlertSub.Text = sub
+	statusAlertBanner.Visible = true
+	statusAlertScale.Scale = 0.65
+	TweenService:Create(statusAlertScale, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	task.delay(2.3, function()
+		if statusAlertToken == tok then
+			local outTw = TweenService:Create(statusAlertScale, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.75 })
+			outTw:Play()
+			outTw.Completed:Connect(function()
+				if statusAlertToken == tok then
+					statusAlertBanner.Visible = false
 				end
 			end)
 		end
@@ -903,7 +970,8 @@ local function setFieldBadges(side: string, sideState)
 			table.insert(items, { Text = "ESPINHOS x" .. h.Spikes, Color = "orange" })
 		end
 		if (h.ToxicSpikes or 0) > 0 then
-			table.insert(items, { Text = "T\u{d3}XICO x" .. h.ToxicSpikes, Color = "purple" })
+			local toxLbl = if h.ToxicSpikes >= 2 then "T\u{d3}XICO x2 (GRAVE)" else "T\u{d3}XICO x1"
+			table.insert(items, { Text = toxLbl, Color = "purple" })
 		end
 		if h.StickyWeb then
 			table.insert(items, { Text = "REDE", Color = "red" })
@@ -1452,7 +1520,9 @@ local function closeBattle()
 	timerHolder.Visible = false
 	setFieldBadges("Player", nil)
 	setFieldBadges("Enemy", nil)
+	statusAlertBanner.Visible = false
 	clearAllMemberPreviews()
+	StatusVfx.Cleanup()
 	VfxController.Cleanup()
 	setInBattle(false)
 	resultLabel.Visible = false
@@ -1754,9 +1824,13 @@ StartBattle.OnClientEvent:Connect(function(battleId, payload)
 	showPage(nil)
 	setControls(false)
 	setBattleCamera(payload.Camera)
-	for _, slots in pairs(current.SlotModels) do
-		for _, m in pairs(slots) do
+	for sideName, slots in pairs(current.SlotModels) do
+		for fsIdx, m in pairs(slots) do
 			preloadModel(m)
+			local mem = current.State and current.State[sideName] and memberAt(current.State[sideName], fsIdx)
+			if mem and mem.Status then
+				StatusVfx.Set(m, mem.Status)
+			end
 		end
 	end
 end)
@@ -1839,7 +1913,21 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 			end
 			patchActive(side, fs, { Hp = ev.Hp })
 			setHp(cardFor(side, fs), ev.Hp, ev.MaxHp)
-			popNumber(model, "-" .. ev.Amount, if ev.Kind == "StatusDamage" then Color3.fromRGB(255, 120, 60) elseif ev.Crit then Color3.fromRGB(255, 176, 32) else Color3.new(1, 1, 1))
+			if ev.Kind == "StatusDamage" then
+				StatusVfx.PlayTick(model, ev.Status)
+				local popCol = if ev.Status == "Burn"
+					then Color3.fromRGB(255, 120, 60)
+					elseif ev.Status == "Toxic" then Color3.fromRGB(214, 78, 255)
+					else Color3.fromRGB(186, 102, 255)
+				local popTxt = if ev.Status == "Toxic" and ev.ToxicCounter
+					then string.format("-%d (TOX x%d)", ev.Amount, ev.ToxicCounter)
+					else ("-" .. ev.Amount)
+				popNumber(model, popTxt, popCol)
+			else
+				popNumber(model, "-" .. ev.Amount, if ev.Crit then Color3.fromRGB(255, 176, 32) else Color3.new(1, 1, 1))
+			end
+		elseif ev.Kind == "Message" and ev.BlockedStatus then
+			StatusVfx.PlayTick(model, ev.BlockedStatus)
 		elseif ev.Kind == "DomainStart" then
 			local sideState = side and current.State[side]
 			if sideState then
@@ -1904,9 +1992,19 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 		elseif ev.Kind == "Status" then
 			patchActive(side, fs, { Status = ev.Status })
 			setStatus(cardFor(side, fs), ev.Status)
+			StatusVfx.Set(model, ev.Status)
+			StatusVfx.PlayTick(model, ev.Status)
+			if ev.Status == "Toxic" or ev.Severe == true then
+				local mActor = side and memberAt(current.State[side], fs)
+				local actorName = if mActor then mActor.Name else "Lutador"
+				showStatusAlert("VENENO GRAVE!", actorName .. " sofre dano crescente a cada turno (1/16, 2/16, 3/16...)")
+				popNumber(model, "VENENO GRAVE!", Color3.fromRGB(214, 78, 255))
+				UI.play("error")
+			end
 		elseif ev.Kind == "StatusCured" then
 			patchActive(side, fs, { Status = nil })
 			setStatus(cardFor(side, fs), nil)
+			StatusVfx.Clear(model)
 		elseif ev.Kind == "StatStage" then
 			local m = memberAt(current.State[side], fs)
 			local prev = 0
@@ -1922,12 +2020,14 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 			patchActive(side, fs, { Hp = 0, Status = nil, Stages = {}, Fainted = true })
 			setStatus(cardFor(side, fs), nil)
 			setStages(cardFor(side, fs), nil, nil, true)
+			StatusVfx.Clear(model)
 			refreshSide(side, true)
 		elseif ev.Kind == "ClearSlot" then
 			local sideState = current.State[side]
 			if sideState.ActiveSlots then
 				sideState.ActiveSlots[fs] = 0
 			end
+			StatusVfx.Clear(model)
 			setSlotModel(side, fs, nil)
 			refreshSide(side, true)
 		elseif ev.Kind == "Switch" then
@@ -1946,8 +2046,12 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 				sideState.Team[ev.ToIndex] = ev.Member
 			end
 			if ev.Model then
+				if model and model ~= ev.Model then
+					StatusVfx.Clear(model)
+				end
 				setSlotModel(side, fs, ev.Model)
 				preloadModel(ev.Model)
+				StatusVfx.Set(ev.Model, ev.Member and ev.Member.Status)
 			end
 			refreshSide(side, true)
 		end

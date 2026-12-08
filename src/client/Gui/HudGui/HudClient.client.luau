@@ -1072,7 +1072,7 @@ local inspectedUnlockLv: number? = nil
 local listPortraits = {} -- TeamCards ativos na barra lateral (limpos antes de reconstruir ou fechar)
 local lastListKey: string? = nil
 local refreshDetail
-local STATUS_NAME = { Burn = "Queimado", Poison = "Envenenado", Paralysis = "Paralisado", Sleep = "Dormindo", Freeze = "Congelado" }
+local STATUS_NAME = { Burn = "Queimado", Poison = "Envenenado", Toxic = "Veneno Grave", Paralysis = "Paralisado", Sleep = "Dormindo", Freeze = "Congelado" }
 
 local function clearListPortraits()
 	for _, card in ipairs(listPortraits) do
