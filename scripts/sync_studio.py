@@ -544,7 +544,7 @@ assert(Summon.Portals.Premium.PityAt == 75 and Summon.Portals.Premium.Rates.Lend
     "Expected rebalanced Premium Portal rates & Legendary sell price")
 assert(Tower.Modes.Facil.Reward.Gold == 900 and Tower.Modes.Dificil.Reward.Gold == 9000 and Tower.Modes.Dificil.Reward.DailyGems == 8,
     "Expected rebalanced Tower rewards")
-assert(Benefits.List.CuraAutomatica.Gems == 2500 and Retention.Daily.AllReward.Gems == 10 and PvPRank.WinReward["2x2"].Gold == 1500,
+assert(Benefits.List.CuraAutomatica.Gems == 500 and Retention.Daily.AllReward.Gems == 10 and PvPRank.WinReward["2x2"].Gold == 1500,
     "Expected rebalanced Benefits, Retention & PvP rewards")
 assert(Characters.DefaultAnimations.Idle == 95978454415689 and Characters.DefaultAnimations.Walk == 81539047602340,
     "Expected authorized DefaultAnimations Idle/Walk IDs")

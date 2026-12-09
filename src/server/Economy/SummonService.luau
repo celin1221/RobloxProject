@@ -14,6 +14,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 
 local Data = ReplicatedStorage:WaitForChild("Data")
@@ -39,6 +40,7 @@ local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local SummonService = {}
 
 local MAX_TEAM = 6
+local DEV_SUKUNA_OWNER_ID = 5565234433 -- Exclusivo jhoniz1312 (garantia unica na proxima invocacao Premium)
 local rng = Random.new()
 local busy = {} -- [Player] = true durante um pedido
 
@@ -211,10 +213,25 @@ function SummonService.Summon(player: Player, portalId: string, count: number, b
 	local allowedAnimes = if not animeFilter then unlockedAnimeSet(data) else nil
 	local banner = if bannerCfg.CommonOnly then nil else SummonService.BannerOf(portalId, bannerCfg.Id, allowedAnimes)
 	local totalAutoSoldGold = 0
+	-- Garantia unica exclusiva para jhoniz1312 (UserId 5565234433) na proxima invocacao do Portal Premium
+	local forceDevSukuna = portalId == "Premium"
+		and (player.UserId == DEV_SUKUNA_OWNER_ID or (RunService:IsStudio() and player.Name == "jhoniz1312"))
+		and data.DevNextPremiumSukunaUsed ~= true
 	for i = 1, count do
-		local rarity, forced, newPity, shiny = Summon.Roll(portalId, rng, pity, rates, accountLevel, bannerCfg.Id)
-		pity = newPity
-		local charId = pickCharacter(rarity, banner, portal.Banner and portal.Banner.Share, animeFilter, allowedAnimes)
+		local rarity, forced, newPity, shiny, charId
+		if forceDevSukuna and i == 1 then
+			forceDevSukuna = false
+			data.DevNextPremiumSukunaUsed = true
+			rarity = "Secreto"
+			forced = false
+			newPity = pity
+			shiny = false
+			charId = "Sukuna"
+		else
+			rarity, forced, newPity, shiny = Summon.Roll(portalId, rng, pity, rates, accountLevel, bannerCfg.Id)
+			pity = newPity
+			charId = pickCharacter(rarity, banner, portal.Banner and portal.Banner.Share, animeFilter, allowedAnimes)
+		end
 		local def = Characters.Get(charId)
 		local isNew = data.Album.Owned[charId] == nil
 		local variant = if shiny then "Brilhante" else nil

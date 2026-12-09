@@ -4,15 +4,15 @@
 	Depois de criar cada passe ou produto, cole o ID aqui. Nada mais precisa mudar.
 
 	Game Passes (Passes)                      Preco
-	  MochilaAmpliada   "Mochila Ampliada"     99 Robux
-	  GoldEmDobro       "Gold em Dobro"       249 Robux
-	  CuraAutomatica    "Cura Automatica"     399 Robux
-	  XpEmDobro         "XP em Dobro"         299 Robux
-	  VIP               "VIP"                 349 Robux
-	  MineradorExtra    "Minerador Extra"     499 Robux
-	  InvocacaoRapida   "Invocacao Rapida"    199 Robux
-	  SorteEmDobro      "Sorte em Dobro"      399 Robux
-	  DepositoAmpliado  "Deposito Ampliado"   149 Robux
+	  MochilaAmpliada   "Mochila Ampliada"     49 Robux  (ID: 2113779874)
+	  DepositoAmpliado  "Deposito Ampliado"    99 Robux  (ID: 2114411866)
+	  CuraAutomatica    "Cura Automatica"      99 Robux  (ID: 2115037753)
+	  InvocacaoRapida   "Invocacao Rapida"    149 Robux  (ID: 2113403697)
+	  VIP               "VIP"                 149 Robux  (ID: 2113797769)
+	  GoldEmDobro       "Gold em Dobro"       249 Robux  (ID: 2114791780)
+	  XpEmDobro         "XP em Dobro"         249 Robux  (ID: 2113223766)
+	  MineradorExtra    "Minerador Extra"     449 Robux  (ID: 2114755604)
+	  SorteEmDobro      "Sorte em Dobro"      549 Robux  (ID: 2114923676)
 
 	Developer Products (Produtos de desenvolvedor)
 	  Gems500           "500 Gemas"            49 Robux
@@ -25,15 +25,15 @@
 
 return {
 	GamePasses = {
-		MochilaAmpliada = 0,
-		GoldEmDobro = 0,
-		CuraAutomatica = 0,
-		XpEmDobro = 0,
-		VIP = 0,
-		MineradorExtra = 0,
-		InvocacaoRapida = 0,
-		SorteEmDobro = 0,
-		DepositoAmpliado = 0,
+		MochilaAmpliada = 2113779874,
+		GoldEmDobro = 2114791780,
+		CuraAutomatica = 2115037753,
+		XpEmDobro = 2113223766,
+		VIP = 2113797769,
+		MineradorExtra = 2114755604,
+		InvocacaoRapida = 2113403697,
+		SorteEmDobro = 2114923676,
+		DepositoAmpliado = 2114411866,
 	},
 	DevProducts = {
 		Gems500 = 0,
