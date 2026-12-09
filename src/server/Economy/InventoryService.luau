@@ -97,7 +97,7 @@ function InventoryService.Use(player: Player, itemId, uid)
 	if not item.OutsideBattle then
 		return false, item.Name .. " s\u{f3} pode ser usado em batalha."
 	end
-	if (data.Bag[itemId] or 0) <= 0 then
+	if data.DevInfinite ~= true and (data.Bag[itemId] or 0) <= 0 then
 		return false, "Voc\u{ea} n\u{e3}o tem " .. item.Name .. "."
 	end
 	local m = typeof(uid) == "string" and data.Collection[uid]
@@ -148,18 +148,20 @@ function InventoryService.Use(player: Player, itemId, uid)
 	else
 		return false, item.Name .. " s\u{f3} pode ser usado em batalha."
 	end
-	data.Bag[itemId] -= 1
-	if data.Bag[itemId] <= 0 then
-		data.Bag[itemId] = nil
+	if data.DevInfinite ~= true then
+		data.Bag[itemId] -= 1
+		if data.Bag[itemId] <= 0 then
+			data.Bag[itemId] = nil
+		end
 	end
 	changed(player)
 	return true, "Usou " .. item.Name .. ". " .. text
 end
 
 -- Doce de XP (secao 14): fora de batalha, num personagem abaixo do nivel 50.
--- Comum: 25% do XP do nivel atual. Raro/Epico: sobe 1/3 niveis inteiros (o XP que ja tinha no nivel fica).
+-- XP fixo balanceado por raridade (Comum +150, Raro +600, Epico +2.000).
 function InventoryService.UseCandy(player: Player, data, item, uid)
-	if (data.Bag[item.Id] or 0) <= 0 then
+	if data.DevInfinite ~= true and (data.Bag[item.Id] or 0) <= 0 then
 		return false, "Voc\u{ea} n\u{e3}o tem " .. item.Name .. "."
 	end
 	local m = typeof(uid) == "string" and data.Collection[uid]
@@ -171,22 +173,28 @@ function InventoryService.UseCandy(player: Player, data, item, uid)
 		return false, name .. " j\u{e1} est\u{e1} no n\u{ed}vel m\u{e1}ximo."
 	end
 	local amount = 0
-	if item.XpPercent then
+	if typeof(item.XpAmount) == "number" and item.XpAmount > 0 then
+		amount = math.floor(item.XpAmount)
+	elseif item.XpPercent then
 		amount = math.max(1, math.floor(Progression.XpToNext(m.Level) * item.XpPercent))
-	else
+	elseif item.Levels then
 		local target = math.min(Progression.MaxLevel, m.Level + item.Levels)
 		for lv = m.Level, target - 1 do
 			amount += Progression.XpToNext(lv)
 		end
-		-- quem chega ao 50 perde a sobra; quem nao chega mantem o XP do nivel (sem pular nivel extra)
 		if target < Progression.MaxLevel then
 			m.Xp = math.min(m.Xp, Progression.XpToNext(target) - 1)
 		end
 	end
+	if amount <= 0 then
+		return false, "Item inv\u{e1}lido."
+	end
 	local before = m.Level
-	data.Bag[item.Id] -= 1
-	if data.Bag[item.Id] <= 0 then
-		data.Bag[item.Id] = nil
+	if data.DevInfinite ~= true then
+		data.Bag[item.Id] -= 1
+		if data.Bag[item.Id] <= 0 then
+			data.Bag[item.Id] = nil
+		end
 	end
 	local lines = ProgressionService.AddXp(player, uid, amount)
 	changed(player)

@@ -1084,18 +1084,19 @@ local SPECIAL_DESCRIPTIONS = {
 	Atracao = "Cria um ponto de atra\u{e7}\u{e3}o gravitacional intensa que esmaga o alvo (Ataque Especial).",
 	TudoRoxo = "Funde atra\u{e7}\u{e3}o e repuls\u{e3}o em massa p\u{fa}rpura que varre todos os inimigos (Assinatura).",
 	GaiolaDeEspinhos = "Invoca uma pris\u{e3}o de ra\u{ed}zes e espinhos que atinge todos os inimigos (Assinatura).",
-	CorteMurakumo = "Golpe largo e poderoso desferido com a alabarda gigante.",
+	CorteMurakumo = "Golpe largo e poderoso com a alabarda contra o alvo (b\u{f4}nus de 1,5x na mesma classe).",
 	HakiDoConquistador = "Libera press\u{e3}o espiritual avassaladora, aumentando o Ataque (+25%) do usu\u{e1}rio.",
 	CargaDeKi = "Eleva a aura interior ao m\u{e1}ximo, aumentando o Ataque (+25%) do usu\u{e1}rio.",
-	DotonMuralhaTerrestre = "Canaliza energia de Terra com as palmas no ch\u{e3}o e libera uma onda s\u{ed}smica com 30% de chance de reduzir a Defesa do alvo (Especial Elemental com Cut-In).",
+	DotonMuralhaTerrestre = "Canaliza energia de Terra com as palmas no ch\u{e3}o e golpeia o alvo com 30% de chance de reduzir a Defesa (-20%) (Especial Elemental com Cut-In).",
 	KatonDragaoDeFogo = "Exala um drag\u{e3}o de chamas intensas com 35% de chance de causar Queimadura no alvo (Especial Elemental com Cut-In).",
 	SuitonDragaoDeAgua = "Invoca uma torrente espiral de \u{e1}gua que varre todos os inimigos em campo (Especial Elemental com Cut-In).",
 	FutonTempestadeCeleste = "Libera um ciclone cortante de ventos celestes que devasta todos os inimigos (Assinatura Elemental).",
-	Fortificacao = "Condensa energia maldita ao redor do corpo, aumentando Ataque (+25%) e Defesa (+25%) do Soberano Maldito.",
-	Desmantelar = "Dispara cortes invis\u{ed}veis de energia maldita em alta velocidade com 18% de chance cr\u{ed}tica (Especial com Cut-In).",
-	Clivar = "Retalha o alvo de perto rompendo Proteger/Guarda Ampla com 45% de chance de reduzir a Defesa (-1) (Especial com Cut-In).",
-	SantuarioMalevolente = "Dom\u{ed}nio absoluto supremo: chuva implac\u{e1}vel de cortes por 2 rodadas que rompe prote\u{e7}\u{f5}es e libera Chama do Altar (Assinatura Secreta).",
-	Fuga = "Forja um arco termob\u{e1}rico colossal durante o Templo Carmesim, disparando uma flecha solar que devasta todos os inimigos.",
+	Fortificacao = "Condensa energia maldita ao redor do corpo, aumentando Ataque (+25%) e Defesa (+25%) do usu\u{e1}rio.",
+	Desmantelar = "Dispara cortes invis\u{ed}veis de energia maldita em alta velocidade no alvo com 18% de chance cr\u{ed}tica (Especial com Cut-In).",
+	Clivar = "Retalha o alvo de perto rompendo Proteger/Guarda Ampla com 45% de chance de reduzir a Defesa (-20%) (Especial com Cut-In).",
+	SantuarioMalevolente = "Dom\u{ed}nio supremo (1 uso por batalha): rompe prote\u{e7}\u{f5}es, corta todos os inimigos em 15% do HP m\u{e1}x. ao invocar e por 2 rodadas, e libera Chama do Altar (Assinatura Secreta).",
+	Fuga = "Forja um arco termob\u{e1}rico durante o Templo Carmesim, disparando uma flecha solar que rompe Proteger/Guarda Ampla, tem 22% de chance cr\u{ed}tica e devasta todos os inimigos.",
+	Esforco = "Golpe reserva usado automaticamente quando todos os golpes ficam sem PP (dano neutro universal).",
 }
 
 function Moves.TargetDisplay(move): string
@@ -1104,7 +1105,7 @@ end
 
 local function stagePctLabel(stages: number): string
 	local mult = if stages >= 0 then (1 + 0.25 * stages) else (4 / (4 - stages))
-	local pct = math.floor((mult - 1) * 100 + (if mult >= 1 then 0.5 else -0.5))
+	local pct = math.floor((mult - 1) * 100 + 0.5)
 	return if pct >= 0 then ("+" .. pct .. "%") else (pct .. "%")
 end
 
@@ -1126,16 +1127,16 @@ function Moves.Describe(move): string
 	if move.Category == "Status" and eff then
 		local kind = eff.Kind
 		if kind == "Protect" then
-			return "Protege o usu\u{e1}rio de ataques inimigos neste turno. A chance cai se usado seguido."
+			return "Prioridade +4: protege o usu\u{e1}rio de ataques inimigos neste turno. A chance cai se usado seguido."
 		elseif kind == "WideProtect" then
-			return "Protege todo o seu time contra golpes em \u{e1}rea neste turno (2x2). Chance cai se repetido."
+			return "Prioridade +3: protege todo o seu time contra golpes em \u{e1}rea neste turno (2x2). Chance cai se repetido."
 		elseif kind == "Hazard" then
 			if eff.Hazard == "Spikes" then
 				return "Espalha estrepes no campo inimigo (at\u{e9} 3x). Quem entrar perde 1/8, 1/6 ou 1/4 do HP."
 			elseif eff.Hazard == "ToxicSpikes" then
 				return "Espalha runas t\u{f3}xicas no campo inimigo (at\u{e9} 2x). 1x aplica Veneno; 2x aplica Veneno Grave (dano crescente a cada turno)."
 			elseif eff.Hazard == "StickyWeb" then
-				return "Cobre o campo inimigo com rede aderente que reduz a Velocidade (-1) de quem entrar."
+				return "Cobre o campo inimigo com rede aderente que reduz a Velocidade (-20%) de quem entrar."
 			end
 		elseif kind == "ClearHazards" then
 			local scope = if eff.Scope == "All" then "de ambos os campos" else "do seu campo"
@@ -1143,7 +1144,7 @@ function Moves.Describe(move): string
 		elseif kind == "SideEffect" then
 			local turns = eff.Turns or (if eff.SideEffect == "Tailwind" then 4 else 5)
 			if eff.SideEffect == "Barrier" then
-				return "Ergue uma barreira por " .. turns .. " turnos que reduz o dano recebido pelo time (cr\u{ed}ticos ignoram)."
+				return "Ergue uma barreira por " .. turns .. " turnos que reduz o dano recebido pelo time (-33% em 1x1 / -25% em 2x2; cr\u{ed}ticos ignoram)."
 			elseif eff.SideEffect == "Tailwind" then
 				return "Vento a favor por " .. turns .. " turnos que dobra a Velocidade de todo o time."
 			end
@@ -1160,8 +1161,10 @@ function Moves.Describe(move): string
 			return "Remove qualquer status negativo do usu\u{e1}rio."
 		elseif kind == "Status" then
 			local stName = STATUS_LABELS[eff.Status] or tostring(eff.Status)
-			local who = if mode == "AllEnemies" then "todos os inimigos" else "o alvo"
-			return "Aplica " .. stName .. " em " .. who .. "."
+			if mode == "AllEnemies" then
+				return "Aplica " .. stName .. " em todos os inimigos."
+			end
+			return "Aplica " .. stName .. " no alvo."
 		elseif kind == "StatStage" then
 			local statName = STAT_LABELS[eff.Stat] or tostring(eff.Stat)
 			local stages = eff.Stages or 1
@@ -1204,9 +1207,10 @@ function Moves.Describe(move): string
 	elseif (move.CritChance or 0) >= 0.12 then
 		table.insert(parts, "Ataque preciso com " .. math.floor(move.CritChance * 100 + 0.5) .. "% de chance cr\u{ed}tica.")
 		usedCrit = true
+	elseif move.Type == "Universal" then
+		table.insert(parts, "Ataque direto universal (dano neutro contra todas as classes).")
 	else
-		local clsLabel = if move.Type == "Universal" then "universal" else ("de " .. tostring(move.Type))
-		table.insert(parts, "Ataque direto " .. clsLabel .. " (b\u{f4}nus de 1,5x na mesma classe).")
+		table.insert(parts, "Ataque direto de " .. tostring(move.Type) .. " (b\u{f4}nus de 1,5x na mesma classe).")
 	end
 
 	if (move.Priority or 0) > 0 and not usedPrio then
@@ -1241,7 +1245,7 @@ function Moves.Describe(move): string
 			local sn = STAT_LABELS[eff.Stat] or tostring(eff.Stat)
 			local stg = eff.Stages or 1
 			local verb = if stg > 0 then "aumentar" else "reduzir"
-			local who = if eff.Target == "Self" then "do usu\u{e1}rio" else "do alvo"
+			local who = if eff.Target == "Self" then "do usu\u{e1}rio" elseif mode == "AllEnemies" then "dos alvos atingidos" else "do alvo"
 			if chance >= 100 then
 				table.insert(parts, string.format("%s %s (%s) %s.", if stg > 0 then "Aumenta" else "Reduz", sn, stagePctLabel(stg), who))
 			else

@@ -4798,6 +4798,13 @@ end
 -- Limpa tudo no fim da batalha
 function VfxController.Cleanup()
 	SukunaVFX.Cleanup()
+	pcall(function()
+		local hpFolder = ReplicatedStorage:FindFirstChild("HollowPurple")
+		local hpMod = hpFolder and hpFolder:FindFirstChild("HollowPurpleVFX")
+		if hpMod and hpMod:IsA("ModuleScript") then
+			require(hpMod).CleanupAll()
+		end
+	end)
 	BattleCameraDirector.EndOverride()
 	CombatAnimator.Cleanup()
 	clearCutIn()

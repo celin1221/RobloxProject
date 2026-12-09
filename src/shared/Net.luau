@@ -44,6 +44,7 @@ export type RemoteFunctionName =
 	| "BuyItem"       -- Client -> Server: compra item na loja com gold
 	| "BuyBenefit"    -- Client -> Server: compra beneficio com gemas ou Robux
 	| "BaseSetState"  -- Client -> Server: alterna personagem na base (Passeando / Minerando)
+	| "BaseEquipBest" -- Client -> Server: equipa automaticamente os melhores personagens disponiveis na base
 	| "BaseCollect"   -- Client -> Server: coleta gold e minerio acumulados na base
 	| "BaseUpgrade"   -- Client -> Server: melhora vagas de mineracao da base com gold
 	| "BaseUpgradeMining" -- Client -> Server: sobe nivel da Mineracao (libera minerios de treino)

@@ -2,10 +2,10 @@
 	Summon (GDD secao 13 - Invocacao). So dados e o sorteio puro; quem sorteia de verdade e o servidor
 	(ServerScriptService/Economy/SummonService).
 
-	|           | Portal Comum                          |
-	| Custo     | 300 gold (10 por 2.700)               |
-	| Chances   | Comum 70%, Raro 23%, Epico 6%, Lendario 1% |
-	| Garantia  | Lendario na 200a seguida sem Lendario |
+	|           | Portal Comum                            |
+	| Custo     | 300 gold (10 por 2.700)                 |
+	| Chances   | Comum 74,5%, Raro 21,5%, Epico 3,5%, Lendario 0,5% |
+	| Garantia  | Lendario na 1.000a seguida sem Lendario |
 	Variante Brilhante: 1% em toda invocacao.
 	Repetidos: 3 iguais viram +1 estrela (ate 5, +5% de atributos cada);
 	sobras vendidas por gold (Comum 50, Raro 150, Epico 500, Lendario 3.000).
@@ -28,8 +28,9 @@ Summon.RarityColor = {
 	Secreto = Color3.fromRGB(16, 16, 22),
 }
 
--- Regra da raridade Secreto: 1 em 15.000 (~0,00667%) em qualquer banner padrao a partir do Nivel da Conta 15
+-- Regra da raridade Secreto: 1 em 15.000 (~0,00667%) no Portal Comum e 2x (1 em 7.500 = ~0,01333%) no Portal Premium a partir do Nivel da Conta 15
 Summon.SecretChance = 1 / 15000
+Summon.PremiumSecretMultiplier = 2
 Summon.SecretMinAccountLevel = 15
 
 Summon.Portals = {
@@ -39,8 +40,9 @@ Summon.Portals = {
 		Cost = 300,
 		Cost10 = 2700,
 		Rates = { Comum = 0.745, Raro = 0.215, Epico = 0.035, Lendario = 0.005 },
-		PityAt = 300, -- Lendario garantido na 300a seguida sem Lendario (prepara terreno para futuro Mitico/Secreto)
+		PityAt = 1000, -- Lendario garantido na 1.000a seguida sem Lendario (chance base 0,5%)
 		PityKey = "Comum", -- campo em SummonPity no perfil
+		SecretChanceMultiplier = 1,
 	},
 	-- Item aleatorio pago: bloqueado por PolicyService (ArePaidRandomItemsRestricted) onde for restrito
 	Premium = {
@@ -51,6 +53,7 @@ Summon.Portals = {
 		Rates = { Comum = 0, Raro = 0.78, Epico = 0.20, Lendario = 0.02 },
 		PityAt = 75, -- Lendario garantido na 75a seguida sem Lendario (4x mais chance que o Comum)
 		PityKey = "Premium",
+		SecretChanceMultiplier = 2, -- 2x chance de Secreto no Portal Premium!
 		PaidRandom = true,
 		-- Banner da semana: 1 Lendario em destaque fica com metade da chance de Lendario.
 		-- Rodizio na ordem da lista (troca segunda 00:00 UTC). Lista vazia = todos os Lendarios do elenco em ordem alfabetica.
@@ -183,8 +186,15 @@ function Summon.BannerOf(portalId: string, t: number, legendaries: { string }): 
 	return list[Summon.Week(t) % #list + 1]
 end
 
+-- Chance de Secreto ajustada por portal (2x no Portal Premium)
+function Summon.SecretChanceFor(portalId: string?): number
+	local portal = portalId and Summon.Portals[portalId]
+	local mult = (portal and portal.SecretChanceMultiplier) or 1
+	return Summon.SecretChance * mult
+end
+
 -- Chances do portal para o jogador. Sorte em Dobro (Portal Comum): Epico e Lendario em dobro, o extra sai do Comum.
--- Secreto: 1 em 15.000 (~0,00667%) em qualquer banner padrao quando o jogador esta no Nivel da Conta >= 15 (bloqueado em banners CommonOnly/NoSecret).
+-- Secreto: 1 em 15.000 no Portal Comum e 2x (1 em 7.500) no Portal Premium quando o jogador esta no Nivel da Conta >= 15 (bloqueado em banners CommonOnly/NoSecret).
 function Summon.RatesFor(portalId: string, benefits, accountLevel: number?, bannerId: string?): { [string]: number }
 	local portal = Summon.Portals[portalId]
 	local cfg = if bannerId then Summon.GetBanner(bannerId) else nil
@@ -200,7 +210,7 @@ function Summon.RatesFor(portalId: string, benefits, accountLevel: number?, bann
 	end
 	if accountLevel ~= nil then
 		rates.Secreto = if (not (cfg and cfg.NoSecret)) and accountLevel >= Summon.SecretMinAccountLevel
-			then Summon.SecretChance
+			then Summon.SecretChanceFor(portalId)
 			else 0
 	end
 	return rates
@@ -339,7 +349,7 @@ function Summon.Roll(portalId: string, rng: Random, pity: number, rates: { [stri
 	local secretChance = if cfg and cfg.NoSecret
 		then 0
 		elseif rates.Secreto ~= nil then rates.Secreto
-		elseif accountLevel ~= nil and accountLevel >= Summon.SecretMinAccountLevel then Summon.SecretChance
+		elseif accountLevel ~= nil and accountLevel >= Summon.SecretMinAccountLevel then Summon.SecretChanceFor(portalId)
 		else 0
 	if secretChance > 0 and rng:NextNumber() < secretChance then
 		rarity = "Secreto"

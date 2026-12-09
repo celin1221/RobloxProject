@@ -634,6 +634,100 @@ function BaseService.SetState(player: Player, uid, state)
 	return true
 end
 
+-- Equipa automaticamente os melhores personagens disponiveis na base (preenche vagas de mineracao e passeio)
+function BaseService.EquipBest(player: Player)
+	local data = PlayerDataService.Get(player)
+	if not data then
+		return false, "Dados ainda carregando."
+	end
+	accrue(data, false, true)
+	sanitizeBase(data)
+
+	local busyUid = trainingUidOf(data)
+	local candidates = {}
+	for uid, m in pairs(data.Collection) do
+		if uid ~= busyUid then
+			local rar = rarityOf(m.CharacterId)
+			if rar then
+				local walkGps = Base.MemberGoldPerSecond(m, rar, false)
+				local oreRate = Base.OrePerHour[rar] or 0
+				-- Valor combinado: maximiza producao total de ouro e minerio
+				local score = walkGps * 3600 + oreRate * 20
+				table.insert(candidates, {
+					Uid = uid,
+					WalkGps = walkGps,
+					OreRate = oreRate,
+					Score = score,
+					Level = m.Level or 1,
+					Stars = m.Stars or 0,
+				})
+			end
+		end
+	end
+
+	if #candidates == 0 then
+		return false, "Nenhum personagem dispon\u{ed}vel para equipar na base."
+	end
+
+	table.sort(candidates, function(a, b)
+		if a.Score ~= b.Score then
+			return a.Score > b.Score
+		end
+		if a.WalkGps ~= b.WalkGps then
+			return a.WalkGps > b.WalkGps
+		end
+		if a.Level ~= b.Level then
+			return a.Level > b.Level
+		end
+		if a.Stars ~= b.Stars then
+			return a.Stars > b.Stars
+		end
+		return a.Uid < b.Uid
+	end)
+
+	local pickCount = math.min(#candidates, Base.MaxActive)
+	local chosen = {}
+	for i = 1, pickCount do
+		chosen[i] = candidates[i]
+	end
+
+	-- Entre os escolhidos, envia para mineracao os de maior minerio/h (desempatando pelo menor gold/s para deixar os de nivel/estrelas mais altos passeando com 100% gold)
+	local mineSlots = math.min(Base.MiningSlots(data), pickCount)
+	local mineOrder = table.clone(chosen)
+	table.sort(mineOrder, function(a, b)
+		if a.OreRate ~= b.OreRate then
+			return a.OreRate > b.OreRate
+		end
+		if a.WalkGps ~= b.WalkGps then
+			return a.WalkGps < b.WalkGps
+		end
+		return a.Uid < b.Uid
+	end)
+
+	local isMiner: { [string]: boolean } = {}
+	for i = 1, mineSlots do
+		isMiner[mineOrder[i].Uid] = true
+	end
+
+	local nextActive: { [string]: string } = {}
+	local minersCount, walkersCount = 0, 0
+	for _, entry in ipairs(chosen) do
+		if isMiner[entry.Uid] then
+			nextActive[entry.Uid] = "Mine"
+			minersCount += 1
+		else
+			nextActive[entry.Uid] = "Walk"
+			walkersCount += 1
+		end
+	end
+
+	data.Base.Active = nextActive
+	syncNPCs(player)
+	syncLiveRateAttr(player, data)
+	changed(player, true)
+	return true, string.format("Melhores equipados! %d minerando e %d passeando.", minersCount, walkersCount)
+end
+
 function BaseService.Collect(player: Player)
 	local data = PlayerDataService.Get(player)
 	if not data then
@@ -883,7 +977,13 @@ function BaseService.Init()
 		rf.Name = "BaseUpgradeMining"
 		rf.Parent = Remotes
 	end
+	if not Remotes:FindFirstChild("BaseEquipBest") then
+		local rf = Instance.new("RemoteFunction")
+		rf.Name = "BaseEquipBest"
+		rf.Parent = Remotes
+	end
 	Remotes.BaseSetState.OnServerInvoke = guarded(BaseService.SetState)
+	Remotes.BaseEquipBest.OnServerInvoke = guarded(BaseService.EquipBest)
 	Remotes.BaseCollect.OnServerInvoke = guarded(BaseService.Collect)
 	Remotes.BaseUpgrade.OnServerInvoke = guarded(BaseService.UpgradeSlots)
 	Remotes.BaseUpgradeMining.OnServerInvoke = guarded(BaseService.UpgradeMining)

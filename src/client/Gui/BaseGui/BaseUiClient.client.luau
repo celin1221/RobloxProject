@@ -337,18 +337,39 @@ local function refreshNow()
 	UI.keepScroll(list, function()
 		UI.clear(list)
 
-		-- Barra de selecao visual (abre o HUD da Equipe com filtros e cartoes 3D)
+		-- Barra de selecao visual (Equipar Melhores + seletor 3D da Equipe)
 		local addRow = UI.frame(list, { Name = "AddRow", Size = UDim2.new(0.98, 0, 0, T.TouchMin + 4), LayoutOrder = 0 })
 		local canAddAny = active < Base.MaxActive
 		local canAddMine = miners < slots and (active < Base.MaxActive or active > miners)
 		UI.button(addRow, {
+			Name = "EquipBest",
+			Text = "EQUIPAR MELHORES",
+			Icon = "sparkle",
+			Layout = "row",
+			Color = "green",
+			Size = UDim2.fromScale(0.36, 1),
+			Position = UDim2.fromScale(0, 0),
+			Role = "Small",
+			Corner = 0.28,
+			Sound = false,
+			OnClick = function()
+				local rf = Remotes:FindFirstChild("BaseEquipBest")
+				if not rf or not rf:IsA("RemoteFunction") then
+					show(false, "Fun\u{e7}\u{e3}o indispon\u{ed}vel no servidor.")
+					return
+				end
+				local ok, text = rf:InvokeServer()
+				show(ok, text, "reward")
+			end,
+		})
+		UI.button(addRow, {
 			Name = "AddWalk",
-			Text = "+ ESCOLHER PASSEIO",
+			Text = "+ PASSEIO",
 			Icon = "team",
 			Layout = "row",
 			Color = if canAddAny then "gold" else "grey",
-			Size = UDim2.fromScale(0.49, 1),
-			Position = UDim2.fromScale(0, 0),
+			Size = UDim2.fromScale(0.31, 1),
+			Position = UDim2.fromScale(0.37, 0),
 			Role = "Small",
 			Corner = 0.28,
 			OnClick = function()
@@ -357,12 +378,12 @@ local function refreshNow()
 		})
 		UI.button(addRow, {
 			Name = "AddMine",
-			Text = "+ ESCOLHER MINA",
+			Text = "+ MINA",
 			Icon = "pickaxe",
 			Layout = "row",
 			Color = if canAddMine then "ore" else "grey",
-			Size = UDim2.fromScale(0.49, 1),
-			Position = UDim2.fromScale(0.51, 0),
+			Size = UDim2.fromScale(0.31, 1),
+			Position = UDim2.fromScale(0.69, 0),
 			Role = "Small",
 			Corner = 0.28,
 			OnClick = function()

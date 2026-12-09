@@ -1735,6 +1735,7 @@ function HollowPurpleVFX.CleanupAll()
 		activeCasts[id] = nil
 		h.Destroy()
 	end
+	CameraEffects.Reset()
 end
 
 return HollowPurpleVFX

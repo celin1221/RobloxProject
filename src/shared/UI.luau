@@ -567,12 +567,19 @@ function UI.panel(parent, p)
 	return holder, face
 end
 
--- Troca a cor de um painel/botao ja criado
+-- Troca a cor de um painel/botao/frame ja criado
 function UI.paint(holder, color)
 	local face = holder:FindFirstChild("Face")
 	local top, bottom = pair(color)
 	if face and face:FindFirstChild("Fill") then
 		face.Fill.Color = ColorSequence.new(top, bottom)
+	else
+		local grad = holder:FindFirstChildOfClass("UIGradient")
+		if grad then
+			grad.Color = ColorSequence.new(top, bottom)
+		elseif holder:IsA("GuiObject") then
+			holder.BackgroundColor3 = top
+		end
 	end
 	local sh = holder:FindFirstChild("Shadow")
 	if sh then

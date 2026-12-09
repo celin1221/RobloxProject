@@ -11,6 +11,7 @@ local Awakening = {}
 
 Awakening.StatBonus = 0.10 -- +10% em todos os atributos finais quando Desperto
 Awakening.MinLevel = 35
+Awakening.MinStars = 5 -- Personagens iniciais so podem despertar/evoluir com 5 estrelas
 Awakening.MaxMaterialStack = 999
 Awakening.SecretHint = "Desbloqueie no Nv. 35 em uma passagem secreta nos montes..."
 
@@ -137,6 +138,7 @@ Awakening.Recipes = {
 	Luffy = {
 		CharacterId = "Luffy",
 		MinLevel = 35,
+		MinStars = 5,
 		Gold = 10000,
 		SecretPassive = "VontadeDeD",
 		Title = "Desperto",
@@ -151,6 +153,7 @@ Awakening.Recipes = {
 	Naruto = {
 		CharacterId = "Naruto",
 		MinLevel = 35,
+		MinStars = 5,
 		Gold = 10000,
 		SecretPassive = "MantoDaRaposa",
 		Title = "Desperto",
@@ -166,6 +169,7 @@ Awakening.Recipes = {
 	Ichigo = {
 		CharacterId = "Ichigo",
 		MinLevel = 35,
+		MinStars = 5,
 		Gold = 10000,
 		SecretPassive = "DespertarHollow",
 		Title = "Desperto",
@@ -268,6 +272,22 @@ function Awakening.CanAwaken(data, uid: string): (boolean, string?, { any }?)
 		firstReason = "Precisa estar no Nível " .. reqLv .. " (atual: Nv. " .. curLv .. ")."
 	end
 
+	local reqStars = recipe.MinStars or Awakening.MinStars or 0
+	if reqStars > 0 then
+		local curStars = math.floor(tonumber(m.Stars) or 0)
+		local starsOk = curStars >= reqStars
+		table.insert(checks, {
+			Kind = "Stars",
+			Label = reqStars .. " Estrelas (Máximo)",
+			Have = curStars,
+			Need = reqStars,
+			Ok = starsOk,
+		})
+		if not starsOk and not firstReason then
+			firstReason = "Personagem inicial só pode evoluir com " .. reqStars .. " Estrelas (atual: " .. curStars .. "/" .. reqStars .. ")."
+		end
+	end
+
 	local curGold = math.floor(tonumber(data.Gold) or 0)
 	local goldOk = curGold >= recipe.Gold
 	table.insert(checks, { Kind = "Gold", Label = "Gold", Have = curGold, Need = recipe.Gold, Ok = goldOk })
@@ -302,6 +322,10 @@ function Awakening.FormatRecipe(characterId: string): string
 		return "-"
 	end
 	local parts = { "Nv. " .. (r.MinLevel or Awakening.MinLevel) .. "+" }
+	local reqStars = r.MinStars or Awakening.MinStars or 0
+	if reqStars > 0 then
+		table.insert(parts, reqStars .. " Estrelas")
+	end
 	for _, req in ipairs(r.Materials) do
 		local mat = Awakening.Materials[req.Id]
 		table.insert(parts, req.Qty .. "x " .. (if mat then mat.Name else req.Id))

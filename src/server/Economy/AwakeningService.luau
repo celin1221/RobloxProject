@@ -89,11 +89,13 @@ function AwakeningService.Awaken(player: Player, uid: any)
 	end
 
 	busy[player] = true
-	data.Gold -= recipe.Gold
-	data.Materials = Awakening.SanitizeMaterials(data.Materials)
-	for _, req in ipairs(recipe.Materials) do
-		local nextQty = math.max(0, (data.Materials[req.Id] or 0) - req.Qty)
-		data.Materials[req.Id] = if nextQty > 0 then nextQty else nil
+	if data.DevInfinite ~= true then
+		data.Gold -= recipe.Gold
+		data.Materials = Awakening.SanitizeMaterials(data.Materials)
+		for _, req in ipairs(recipe.Materials) do
+			local nextQty = math.max(0, (data.Materials[req.Id] or 0) - req.Qty)
+			data.Materials[req.Id] = if nextQty > 0 then nextQty else nil
+		end
 	end
 	member.Awakened = true
 	member.ActivePassiveMode = "Secret"

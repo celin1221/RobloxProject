@@ -21,10 +21,10 @@ Items.List = {
 	Reviver = { Name = "Reviver", Kind = "Revive", Percent = 0.5, Price = 500, UsableInBattle = true, OutsideBattle = true, Order = 6, Description = "Levanta desmaiado com 50% do HP", Short = "Revive: 50% HP" },
 	SeloContrato = { Name = "Selo de Contrato", Kind = "Capture", SealMultiplier = 1, Price = 100, UsableInBattle = true, Order = 7, Description = "Tenta capturar um selvagem" },
 	SeloSuperior = { Name = "Selo Superior", Kind = "Capture", SealMultiplier = 1.5, Price = 300, UsableInBattle = true, Order = 8, Description = "Captura com bônus 1,5" },
-	-- Doces de XP (secao 14): so caem no Refugio. Sem Price = fora da loja; uso pelo menu Time (TeamUse).
-	DoceComum = { Name = "Doce Comum", Kind = "XpCandy", XpPercent = 0.25, TeamUse = true, Rarity = "Comum", Order = 9, Description = "+25% do XP do n\u{ed}vel atual", Short = "+25% de XP" },
-	DoceRaro = { Name = "Doce Raro", Kind = "XpCandy", Levels = 1, TeamUse = true, Rarity = "Raro", Order = 10, Description = "Sobe 1 n\u{ed}vel" },
-	DoceEpico = { Name = "Doce \u{c9}pico", Kind = "XpCandy", Levels = 3, TeamUse = true, Rarity = "Epico", Order = 11, Description = "Sobe 3 n\u{ed}veis" },
+	-- Doces de XP (secao 14): XP fixo balanceado; uso pelo menu Time/Mochila (TeamUse).
+	DoceComum = { Name = "Doce Comum", Kind = "XpCandy", XpAmount = 150, TeamUse = true, Rarity = "Comum", Order = 9, Description = "Concede +150 XP fixo", Short = "+150 XP" },
+	DoceRaro = { Name = "Doce Raro", Kind = "XpCandy", XpAmount = 600, TeamUse = true, Rarity = "Raro", Order = 10, Description = "Concede +600 XP fixo", Short = "+600 XP" },
+	DoceEpico = { Name = "Doce \u{c9}pico", Kind = "XpCandy", XpAmount = 2000, TeamUse = true, Rarity = "Epico", Order = 11, Description = "Concede +2.000 XP fixo", Short = "+2.000 XP" },
 }
 
 -- Doces na ordem do sorteio (mais raro primeiro) e chance de cada um por selvagem derrotado ou capturado

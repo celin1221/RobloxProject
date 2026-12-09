@@ -1770,9 +1770,15 @@ local function refreshBattleHud()
 			local seg = shieldSegments[i]
 			seg.Visible = i <= maxSh
 			if i <= maxSh then
+				local activeSeg = i <= curSh
 				seg.Size = UDim2.fromScale(segW, 1)
 				seg.Position = UDim2.fromScale((i - 1) * (segW + 0.014), 0)
-				UI.paint(seg, if i <= curSh then "blue" else "slot")
+				seg.BackgroundTransparency = if activeSeg then 0 else 0.58
+				UI.paint(seg, if activeSeg then "blue" else "slot")
+				local segStroke = seg:FindFirstChildOfClass("UIStroke")
+				if segStroke then
+					segStroke.Color = if activeSeg then Color3.fromRGB(215, 245, 255) else Color3.fromRGB(58, 66, 98)
+				end
 			end
 		end
 	end
@@ -2248,6 +2254,17 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 			refreshBattleHud()
 		elseif ev.Kind == "ShieldHit" then
 			activeRaid.State.Boss.Shield = ev.Shield
+			if typeof(ev.MaxShield) == "number" then
+				activeRaid.State.Boss.MaxShield = ev.MaxShield
+			end
+			camKick = math.max(camKick, 0.35)
+			logText.Text = string.format(
+				"Escudo do Boss rachou (-%d)! Restam %d/%d barras!",
+				ev.BarsBroken or 1,
+				ev.Shield or 0,
+				ev.MaxShield or activeRaid.State.Boss.MaxShield or 0
+			)
+			UI.play("open")
 			refreshBattleHud()
 		elseif ev.Kind == "ShieldBreak" then
 			activeRaid.State.Boss.Shield = 0

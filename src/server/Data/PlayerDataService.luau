@@ -41,6 +41,8 @@ local Awakening = require(Data:WaitForChild("Awakening"))
 local Passives = require(Data:WaitForChild("Passives"))
 local Summon = require(Data:WaitForChild("Summon"))
 local PvPRank = require(Data:WaitForChild("PvPRank"))
+local Items = require(Data:WaitForChild("Items"))
+local Base = require(Data:WaitForChild("Base"))
 
 local PlayerDataService = {}
 local rng = Random.new()
@@ -255,6 +257,39 @@ local function enforceDevInfinite(player: Player?, data)
 		data.Gems = Benefits.DevInfiniteCurrency
 		data.PassiveTokens = math.max(tonumber(data.PassiveTokens) or 0, Passives.MaxTokens)
 		data.ShinyTokens = math.max(tonumber(data.ShinyTokens) or 0, Summon.ShinyTokenMax)
+		data.Ore = math.max(tonumber(data.Ore) or 0, Base.OreMax)
+
+		-- Todos os itens da Mochila no maximo (Pocoes, Reviver, Eter, Selos, Doces de XP, etc.)
+		if typeof(data.Bag) ~= "table" then
+			data.Bag = {}
+		end
+		for itemId in pairs(Items.List) do
+			data.Bag[itemId] = Items.StackLimit
+		end
+
+		-- Todos os materiais do Altar do Despertar no maximo
+		if typeof(data.Materials) ~= "table" then
+			data.Materials = {}
+		end
+		for _, matId in ipairs(Awakening.MaterialOrder) do
+			data.Materials[matId] = Awakening.MaxMaterialStack
+		end
+
+		-- Todos os minerios de atributo da Maquina de Treinamento no maximo
+		if typeof(data.TrainingOres) ~= "table" then
+			data.TrainingOres = {}
+		end
+		for _, stat in ipairs(Training.OreOrder) do
+			data.TrainingOres[stat] = Training.MaxOrePerType
+		end
+
+		-- Tickets de Invocacao infinitos (Comum e Premium)
+		if typeof(data.Tickets) ~= "table" then
+			data.Tickets = { Comum = 999, Premium = 999 }
+		else
+			data.Tickets.Comum = math.max(tonumber(data.Tickets.Comum) or 0, 999)
+			data.Tickets.Premium = math.max(tonumber(data.Tickets.Premium) or 0, 999)
+		end
 	end
 end
 

@@ -255,7 +255,10 @@ local function refreshRight()
 		})
 		local iconKey = "star"
 		local subText = ""
-		if chk.Kind == "Gold" then
+		if chk.Kind == "Stars" then
+			iconKey = "star"
+			subText = "Evolua na M\u{e1}quina de Estrelas (Port\u{e3}o Oeste)"
+		elseif chk.Kind == "Gold" then
 			iconKey = "coin"
 		elseif chk.Kind == "Material" and chk.Id then
 			local mat = Awakening.GetMaterial(chk.Id)
@@ -393,8 +396,16 @@ refresh = function()
 		elseif canDo then
 			badgeText, badgeCol = "PRONTO PARA DESPERTAR!", "gold"
 		else
-			local reqLv = Awakening.RecipeFor(m.CharacterId).MinLevel or Awakening.MinLevel
-			badgeText = if (m.Level or 1) < reqLv then ("Falta Nv. " .. reqLv) else "Faltam materiais/Gold"
+			local rec = Awakening.RecipeFor(m.CharacterId)
+			local reqLv = (rec and rec.MinLevel) or Awakening.MinLevel
+			local reqStars = (rec and rec.MinStars) or Awakening.MinStars or 0
+			if (m.Level or 1) < reqLv then
+				badgeText = "Falta Nv. " .. reqLv
+			elseif reqStars > 0 and (m.Stars or 0) < reqStars then
+				badgeText = string.format("Falta %d Estrelas (%d/%d)", reqStars, m.Stars or 0, reqStars)
+			else
+				badgeText = "Faltam materiais/Gold"
+			end
 			badgeCol = "inkSoft"
 		end
 		UI.text(face, badgeText, {

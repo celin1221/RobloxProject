@@ -436,7 +436,7 @@ assert(gGym1.HP == 15 and tGym1.HP == 0, "Expected easier Gym 1 preset 15/0")
 assert(Progression.StarterKit and Progression.StarterKit.Gold == 600 and Progression.BenchXpRatio == 0.40, "Expected StarterKit & BenchXpRatio")
 local gps1 = Base.MemberGoldPerSecond({ Level = 1, Stars = 0 }, "Epico", false)
 local gps50 = Base.MemberGoldPerSecond({ Level = 50, Stars = 2 }, "Epico", false)
-assert(gps1 == 0.55 and gps50 > gps1 * 2.5, "Expected Base Gold/s scaling with Level & Stars")
+assert(gps1 == 0.42 and gps50 > gps1 * 2.2, "Expected Base Gold/s scaling with Level & Stars")
 assert(#StarterTrack.Steps == 10, "Expected 10 StarterTrack tutorial steps")
 local st0, h0, n0, d0 = StarterTrack.CurrentStep({ StarterTrack = { Claimed = {} }, Base = { Active = {} } })
 assert(st0 and st0.Id == "BaseActive" and h0 == 0 and n0 == 1 and not d0, "Expected first StarterTrack step BaseActive")
@@ -538,8 +538,8 @@ for lv = 1, 49 do
     assert(x > prevXp, "Expected strictly increasing Progression XP curve at Lv " .. lv)
     prevXp = x
 end
-assert(Summon.Portals.Comum.PityAt == 300 and Summon.Portals.Comum.Rates.Lendario == 0.005 and Summon.Portals.Comum.Rates.Epico == 0.035,
-    "Expected rebalanced Common Portal rates (0.5% Leg / 3.5% Epic / Pity 300)")
+assert(Summon.Portals.Comum.PityAt == 1000 and Summon.Portals.Comum.Rates.Lendario == 0.005 and Summon.Portals.Comum.Rates.Epico == 0.035,
+    "Expected rebalanced Common Portal rates (0.5% Leg / 3.5% Epic / Pity 1000)")
 assert(Summon.Portals.Premium.PityAt == 75 and Summon.Portals.Premium.Rates.Lendario == 0.02 and Summon.SellPrice.Lendario == 4000,
     "Expected rebalanced Premium Portal rates & Legendary sell price")
 assert(Tower.Modes.Facil.Reward.Gold == 900 and Tower.Modes.Dificil.Reward.Gold == 9000 and Tower.Modes.Dificil.Reward.DailyGems == 8,
@@ -577,18 +577,20 @@ end
 local luffyBase = Progression.MemberMultiplier({ CharacterId = "Luffy", Stars = 0, Awakened = false })
 local luffyAw = Progression.MemberMultiplier({ CharacterId = "Luffy", Stars = 0, Awakened = true })
 assert(math.abs(luffyAw / luffyBase - 1.10) < 0.001, "Expected +10% Awakened stat multiplier")
--- CanAwaken validation
+-- CanAwaken validation (Level 35+ AND 5 Estrelas required for starters)
 local fakeProf = {
     Gold = 10000,
     Materials = { EssenciaPunho = 8, FragmentoMares = 5, NucleoDespertar = 2 },
     Collection = {
-        c1 = { CharacterId = "Luffy", Level = 34 },
-        c2 = { CharacterId = "Luffy", Level = 35 },
+        c1 = { CharacterId = "Luffy", Level = 34, Stars = 5 },
+        c2 = { CharacterId = "Luffy", Level = 35, Stars = 4 },
+        c3 = { CharacterId = "Luffy", Level = 35, Stars = 5 },
     },
 }
 local ok34 = Awakening.CanAwaken(fakeProf, "c1")
-local ok35 = Awakening.CanAwaken(fakeProf, "c2")
-assert((not ok34) and ok35, "Expected Awakening Lv 35 gate to reject Lv 34 and accept Lv 35")
+local ok4Star = Awakening.CanAwaken(fakeProf, "c2")
+local ok35 = Awakening.CanAwaken(fakeProf, "c3")
+assert((not ok34) and (not ok4Star) and ok35, "Expected Awakening gate to require Lv 35+ AND 5 Stars")
 
 -- Battle passive test A: Sturdy (Chad survives lethal Lv 50 hit at 100% HP with 1 HP)
 local bSturdy = BattleEngine.New({
@@ -664,7 +666,7 @@ local legRar = Characters.Rarities.Lendario
 assert(secRar and secRar.StatMultiplier > legRar.StatMultiplier, "Expected Secreto StatMultiplier > Lendario")
 assert(math.abs(Summon.SecretChance - (1 / 15000)) < 1e-9 and Summon.SecretMinAccountLevel == 15, "Expected Secreto 1/15000 chance & Lv 15+ requirement")
 assert(Summon.RatesFor("Comum", nil, 14).Secreto == 0 and math.abs(Summon.RatesFor("Comum", nil, 15).Secreto - (1 / 15000)) < 1e-9, "Expected Secreto gated at Account Lv 15 on Comum")
-assert(Summon.RatesFor("Premium", nil, 14).Secreto == 0 and math.abs(Summon.RatesFor("Premium", nil, 15).Secreto - (1 / 15000)) < 1e-9, "Expected Secreto gated at Account Lv 15 on Premium")
+assert(Summon.RatesFor("Premium", nil, 14).Secreto == 0 and math.abs(Summon.RatesFor("Premium", nil, 15).Secreto - (2 / 15000)) < 1e-9, "Expected Secreto 2x chance at Account Lv 15 on Premium")
 local secCol = Summon.RarityColor.Secreto
 assert(secCol and secCol.R < 0.15 and secCol.G < 0.15 and secCol.B < 0.15, "Expected black color for Secreto rarity")
 local sukDef = Characters.Get("Sukuna")
@@ -1399,7 +1401,7 @@ local lago28 = workspace.Map:FindFirstChild("Decor") and workspace.Map.Decor:Fin
 assert(lago28, "Missing Map.Decor.Lago")
 for _, d in ipairs(lago28:GetDescendants()) do
     if d:IsA("BasePart") and d.Name == "Folha" then
-        assert(d.Position.Y <= 6.25, "Lago Folha floating at Y=" .. tostring(d.Position.Y))
+        assert(d.Position.Y >= 5.8 and d.Position.Y <= 7.8, "Lago Folha out of water surface range at Y=" .. tostring(d.Position.Y))
     end
 end
 local sp28 = game:GetService("StarterPlayer")

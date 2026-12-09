@@ -3,13 +3,26 @@
 	ReplicatedStorage/HollowPurple/CameraEffects.luau
 	Sistema de Camera Shake baseado em Trauma^2 + Perlin Noise (math.noise),
 	impulsos direcionais com mola amortecida, FOV Punch suave e atenuacao por distancia.
-	Restaura Camera.FieldOfView de forma segura mesmo com multiplos disparos simultaneos.
+	Compativel com camera Scriptable (Batalha 1x1/2x2), Raid (via BattleCameraDirector)
+	e camera padrao Custom — SEM acumular drift de CFrame e restaurando pose/FOV limpos!
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(script.Parent:WaitForChild("Config"))
+
+local BattleCameraDirector: any = nil
+do
+	local mod = ReplicatedStorage:FindFirstChild("BattleCameraDirector")
+	if mod and mod:IsA("ModuleScript") then
+		local ok, req = pcall(require, mod)
+		if ok then
+			BattleCameraDirector = req
+		end
+	end
+end
 
 local CameraEffects = {}
 
@@ -21,6 +34,9 @@ local noiseFrequency = 26.0
 local recoilOffset = Vector3.zero
 local recoilVelocity = Vector3.zero
 
+-- Offset aplicado no frame anterior em camera Scriptable (desfeito antes do proximo frame para nunca acumular!)
+local lastAppliedOffset: CFrame = CFrame.identity
+
 -- Controle seguro de sessoes para FieldOfView
 local activeSessions: { [string]: number } = {} -- [sessionId] = deltaFOV
 local sessionCount = 0
@@ -31,6 +47,28 @@ local renderBound = false
 local heartbeatFallbackConn: RBXScriptConnection? = nil
 local lastRenderTick = 0.0
 local BIND_NAME = "HollowPurple_CameraEffects"
+
+local function isRaidMode(): boolean
+	return BattleCameraDirector ~= nil and BattleCameraDirector.IsRaidMode() == true
+end
+
+local function isBattleOverrideActive(): boolean
+	return BattleCameraDirector ~= nil and BattleCameraDirector.IsOverrideActive() == true
+end
+
+local function resolveBaseFov(cam: Camera): number
+	if BattleCameraDirector and BattleCameraDirector.GetContext() ~= nil then
+		local _, dirFov = BattleCameraDirector.GetBasePose()
+		if typeof(dirFov) == "number" and dirFov >= 35 and dirFov <= 115 then
+			return dirFov
+		end
+	end
+	local attrFov = cam:GetAttribute("BattleBaseFov")
+	if typeof(attrFov) == "number" and attrFov >= 35 and attrFov <= 115 then
+		return attrFov
+	end
+	return cam.FieldOfView
+end
 
 local function distanceFactor(worldPos: Vector3?): number
 	if not worldPos then
@@ -63,12 +101,28 @@ local function ensureDriver(): NumberValue
 	return nv
 end
 
+local function clearAppliedOffset(cam: Camera?)
+	if lastAppliedOffset ~= CFrame.identity then
+		if cam and cam.CameraType == Enum.CameraType.Scriptable then
+			cam.CFrame = cam.CFrame * lastAppliedOffset:Inverse()
+		end
+		lastAppliedOffset = CFrame.identity
+	end
+end
+
 local function updateCameraStep(dt: number)
 	local cam = workspace.CurrentCamera
 	if not cam then
+		lastAppliedOffset = CFrame.identity
 		return
 	end
 	local step = math.min(dt, 0.05)
+
+	-- Desfaz o offset do frame anterior antes de ler a pose base em camera Scriptable (impede drift cumulativo!)
+	clearAppliedOffset(cam)
+
+	local posJitter = Vector3.zero
+	local rotJitter = CFrame.identity
 
 	-- 1) Atualiza trauma + Perlin Noise 3D
 	if trauma > 0.0005 then
@@ -78,13 +132,12 @@ local function updateCameraStep(dt: number)
 		local ny = math.noise(7.3, noiseClock, 19.4) * 2.0
 		local nz = math.noise(23.9, 5.2, noiseClock) * 2.0
 
-		local posJitter = Vector3.new(nx * 0.95, ny * 0.95, nz * 0.55) * shake
-		local rotJitter = CFrame.Angles(
+		posJitter = Vector3.new(nx * 0.95, ny * 0.95, nz * 0.55) * shake
+		rotJitter = CFrame.Angles(
 			math.rad(ny * 3.2 * shake),
 			math.rad(nx * 3.2 * shake),
 			math.rad(nz * 4.4 * shake)
 		)
-		cam.CFrame = cam.CFrame * CFrame.new(posJitter) * rotJitter
 		trauma = math.max(0.0, trauma - traumaDecay * step)
 	else
 		trauma = 0.0
@@ -97,19 +150,30 @@ local function updateCameraStep(dt: number)
 		local accel = -recoilOffset * stiffness - recoilVelocity * damping
 		recoilVelocity += accel * step
 		recoilOffset += recoilVelocity * step
-		cam.CFrame = cam.CFrame * CFrame.new(recoilOffset)
 	else
 		recoilOffset = Vector3.zero
 		recoilVelocity = Vector3.zero
 	end
 
-	-- 3) Aplica delta de FOV sobre o BaseFOV salvo
-	if savedBaseFOV ~= nil then
-		local totalDelta = if fovDriverValue then fovDriverValue.Value else 0.0
-		for _, sessionDelta in pairs(activeSessions) do
-			totalDelta += sessionDelta
+	-- Aplica o offset combinado deste frame sem jamais acumular sobre o anterior
+	local canMutateCam = (not isRaidMode()) and (not isBattleOverrideActive())
+	if canMutateCam then
+		local frameOffset = CFrame.new(posJitter + recoilOffset) * rotJitter
+		if frameOffset ~= CFrame.identity then
+			cam.CFrame = cam.CFrame * frameOffset
+			if cam.CameraType == Enum.CameraType.Scriptable then
+				lastAppliedOffset = frameOffset
+			end
 		end
-		cam.FieldOfView = math.clamp(savedBaseFOV + totalDelta, 35.0, 115.0)
+
+		-- 3) Aplica delta de FOV sobre o BaseFOV salvo
+		if savedBaseFOV ~= nil then
+			local totalDelta = if fovDriverValue then fovDriverValue.Value else 0.0
+			for _, sessionDelta in pairs(activeSessions) do
+				totalDelta += sessionDelta
+			end
+			cam.FieldOfView = math.clamp(savedBaseFOV + totalDelta, 35.0, 115.0)
+		end
 	end
 
 	-- Desconecta automaticamente quando completamente ocioso
@@ -120,8 +184,11 @@ local function updateCameraStep(dt: number)
 		and sessionCount == 0
 		and (not fovDriverValue or math.abs(fovDriverValue.Value) < 0.01)
 	then
+		clearAppliedOffset(cam)
 		if savedBaseFOV ~= nil then
-			cam.FieldOfView = savedBaseFOV
+			if canMutateCam then
+				cam.FieldOfView = savedBaseFOV
+			end
 			savedBaseFOV = nil
 		end
 		if renderBound then
@@ -140,7 +207,7 @@ end
 local function ensureBound()
 	local cam = workspace.CurrentCamera
 	if savedBaseFOV == nil and cam then
-		savedBaseFOV = cam.FieldOfView
+		savedBaseFOV = resolveBaseFov(cam)
 	end
 	if not renderBound then
 		renderBound = true
@@ -168,6 +235,10 @@ function CameraEffects.AddTrauma(amount: number, epicenter: Vector3?, customFreq
 	if factor <= 0.01 then
 		return
 	end
+	if isRaidMode() then
+		BattleCameraDirector.AddImpulse(math.clamp(amount * factor * 0.9, 0.08, 1.35), nil)
+		return
+	end
 	ensureBound()
 	if customFrequency then
 		noiseFrequency = customFrequency
@@ -184,6 +255,10 @@ function CameraEffects.Impulse(localKick: Vector3, epicenter: Vector3?)
 	if factor <= 0.01 then
 		return
 	end
+	if isRaidMode() then
+		BattleCameraDirector.AddImpulse(math.clamp(localKick.Magnitude * 0.25 * factor, 0.1, 1.1), nil)
+		return
+	end
 	ensureBound()
 	recoilVelocity += localKick * (18.0 * factor)
 end
@@ -198,6 +273,13 @@ function CameraEffects.TweenFOV(
 )
 	local factor = distanceFactor(epicenter)
 	if factor <= 0.01 then
+		return
+	end
+	if isRaidMode() then
+		local _, dirFov = BattleCameraDirector.GetBasePose()
+		local base = dirFov or Config.Camera.BaseFOV
+		local delta = (targetFOV - base) * factor * 0.55
+		BattleCameraDirector.AddImpulse(nil, math.clamp(delta, -10, 12))
 		return
 	end
 	ensureBound()
@@ -222,6 +304,9 @@ end
 
 -- Registra uma sessao ativa (garante restauracao limpa do FOV mesmo com 2 jogadores simultaneos)
 function CameraEffects.BeginSession(sessionId: string)
+	if isRaidMode() then
+		return
+	end
 	if activeSessions[sessionId] == nil then
 		sessionCount += 1
 		activeSessions[sessionId] = 0.0
@@ -246,6 +331,38 @@ function CameraEffects.EndSession(sessionId: string, restoreDuration: number?)
 		)
 		activeFovTween = tw
 		tw:Play()
+	end
+end
+
+-- Restaura imediatamente qualquer deslocamento/FOV pendente (seguro no fim da batalha)
+function CameraEffects.Reset()
+	local cam = workspace.CurrentCamera
+	clearAppliedOffset(cam)
+	trauma = 0.0
+	recoilOffset = Vector3.zero
+	recoilVelocity = Vector3.zero
+	table.clear(activeSessions)
+	sessionCount = 0
+	if activeFovTween then
+		activeFovTween:Cancel()
+		activeFovTween = nil
+	end
+	if fovDriverValue then
+		fovDriverValue.Value = 0.0
+	end
+	if savedBaseFOV ~= nil and cam and (not isRaidMode()) and (not isBattleOverrideActive()) then
+		cam.FieldOfView = savedBaseFOV
+	end
+	savedBaseFOV = nil
+	if renderBound then
+		renderBound = false
+		pcall(function()
+			RunService:UnbindFromRenderStep(BIND_NAME)
+		end)
+	end
+	if heartbeatFallbackConn and heartbeatFallbackConn.Connected then
+		heartbeatFallbackConn:Disconnect()
+		heartbeatFallbackConn = nil
 	end
 end
 

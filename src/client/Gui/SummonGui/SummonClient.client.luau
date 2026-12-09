@@ -1341,7 +1341,10 @@ refreshMain = function()
 			if bCfg.NoSecret or bCfg.CommonOnly then
 				text = "0%"
 			elseif accLevel >= (Summon.SecretMinAccountLevel or 15) then
-				text = pct(ratesNow.Secreto or Summon.SecretChance or 0.00001)
+				text = pct(ratesNow.Secreto or Summon.SecretChanceFor(PORTAL))
+				if (portal.SecretChanceMultiplier or 1) > 1 then
+					text ..= string.format(" x%d", portal.SecretChanceMultiplier)
+				end
 			else
 				text = "Nv." .. tostring(Summon.SecretMinAccountLevel or 15) .. "+"
 			end

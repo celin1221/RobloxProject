@@ -13,6 +13,7 @@
 ]]
 
 local Lighting = game:GetService("Lighting")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
@@ -24,6 +25,7 @@ local MalevolentShrineEnv = {}
 
 local domainJanitor: Janitor.JanitorInstance? = nil
 local activeShrineModel: Model? = nil
+local activeShrineOriginCF: CFrame = CFrame.identity
 local activeDomainCenter = Vector3.zero
 local activeFloorY = 0.0
 
@@ -171,7 +173,148 @@ local function buildPagodaRoofTier(parent: Instance, centerCF: CFrame, width: nu
 	buildStylizedHorn(parent, centerCF * CFrame.new(width * 0.42, height * 0.65, 0) * CFrame.Angles(0, math.rad(-90), 0), 1, 0.72)
 end
 
--- Monta o modelo arquitetonico completo do Santuario Malevolente
+-- Localiza o modelo real do GrandePortaoSantuario (ReplicatedStorage/Sukuna ou arena ativa) para usar na Expansao de Dominio
+local function findArenaGateTemplate(nearPos: Vector3): Model?
+	local sukunaFolder = ReplicatedStorage:FindFirstChild("Sukuna")
+	local tpl = sukunaFolder and sukunaFolder:FindFirstChild("GrandePortaoSantuario")
+	if tpl and tpl:IsA("Model") then
+		return tpl
+	end
+	local arenas = workspace:FindFirstChild("Arenas")
+	if not arenas then
+		return nil
+	end
+	local best: Model? = nil
+	local bestDist = math.huge
+	for _, arena in ipairs(arenas:GetChildren()) do
+		local decor = arena:FindFirstChild("DomainDecor")
+		local leste = decor and decor:FindFirstChild("GrandePortaoLeste")
+		local gate = leste and leste:FindFirstChild("GrandePortaoSantuario")
+		if gate and gate:IsA("Model") then
+			local ok, piv = pcall(function()
+				return gate:GetPivot()
+			end)
+			if ok and piv then
+				local d = (piv.Position - nearPos).Magnitude
+				if d < bestDist then
+					bestDist = d
+					best = gate
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- Clona o GrandePortaoSantuario real da arena e prepara com VFX de fumaca/brasas carmesim (zero colisao)
+local function buildArenaGateShrine(originCF: CFrame, nearPos: Vector3): (Model?, boolean)
+	local tpl = findArenaGateTemplate(nearPos)
+	if not tpl then
+		return nil, false
+	end
+
+	local shrine = tpl:Clone()
+	shrine.Name = Config.ShrineModelName
+
+	-- Garante escala monumental equilibrada para a arena de combate (~37 studs de largura, ~28 studs de altura)
+	local okBox, cf0, sz0 = pcall(function()
+		return shrine:GetBoundingBox()
+	end)
+	if okBox and cf0 and sz0 then
+		if sz0.Y > 34 then
+			local factor = 28.0 / sz0.Y
+			pcall(function()
+				shrine:ScaleTo(math.clamp(factor, 0.45, 1.0))
+			end)
+			cf0, sz0 = shrine:GetBoundingBox()
+		end
+		-- Ajusta WorldPivot para a base central olhando para a frente do portao
+		local piv = shrine:GetPivot()
+		local front = Vector3.new(piv.LookVector.X, 0, piv.LookVector.Z)
+		if front.Magnitude < 0.01 then
+			front = Vector3.new(0, 0, -1)
+		else
+			front = front.Unit
+		end
+		local bottomCenter = Vector3.new(cf0.Position.X, cf0.Position.Y - sz0.Y * 0.5, cf0.Position.Z)
+		shrine.WorldPivot = CFrame.lookAt(bottomCenter, bottomCenter + front)
+	end
+
+	for _, d in ipairs(shrine:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.CastShadow = false
+			d.Massless = true
+		end
+	end
+
+	shrine:PivotTo(originCF)
+
+	-- Ancora de luz e particulas carmesim no centro do portao
+	local vfxCore = makeAnchor(shrine, originCF * CFrame.new(0, 9.5, 0))
+	local mawLight = Instance.new("PointLight")
+	mawLight.Name = "ShrineMawLight"
+	mawLight.Color = Config.Colors.CrimsonBright
+	mawLight.Brightness = 3.6
+	mawLight.Range = 46
+	mawLight.Shadows = false
+	mawLight.Parent = vfxCore
+
+	local smokeEmitter = Instance.new("ParticleEmitter")
+	smokeEmitter.Name = "ShrineSmoke"
+	smokeEmitter.Texture = Config.ResolveAsset(Config.Assets.PyroSmokeTextureId, Config.Fallbacks.Smoke)
+	smokeEmitter.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Config.Colors.BloodDeep),
+		ColorSequenceKeypoint.new(0.4, Config.Colors.Obsidian),
+		ColorSequenceKeypoint.new(1, Config.Colors.Obsidian),
+	})
+	smokeEmitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.35, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smokeEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 3.8),
+		NumberSequenceKeypoint.new(0.6, 9.0),
+		NumberSequenceKeypoint.new(1, 13.5),
+	})
+	smokeEmitter.Lifetime = NumberRange.new(1.8, 3.0)
+	smokeEmitter.Rate = 24
+	smokeEmitter.Speed = NumberRange.new(3, 8)
+	smokeEmitter.SpreadAngle = Vector2.new(85, 45)
+	smokeEmitter.RotSpeed = NumberRange.new(-35, 35)
+	smokeEmitter.LightEmission = 0
+	smokeEmitter.Parent = vfxCore
+
+	local emberEmitter = Instance.new("ParticleEmitter")
+	emberEmitter.Name = "ShrineEmbers"
+	emberEmitter.Texture = Config.ResolveAsset(Config.Assets.EmberSparkTextureId, Config.Fallbacks.Spark)
+	emberEmitter.Color = ColorSequence.new(Config.Colors.SlashWhite, Config.Colors.CrimsonBright)
+	emberEmitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.05),
+		NumberSequenceKeypoint.new(0.7, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emberEmitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.38),
+		NumberSequenceKeypoint.new(1, 0.05),
+	})
+	emberEmitter.Lifetime = NumberRange.new(1.2, 2.4)
+	emberEmitter.Rate = 32
+	emberEmitter.Speed = NumberRange.new(6, 16)
+	emberEmitter.SpreadAngle = Vector2.new(120, 75)
+	emberEmitter.Acceleration = Vector3.new(0, 5, 0)
+	emberEmitter.Drag = 1.8
+	emberEmitter.LightEmission = 1
+	emberEmitter.Parent = vfxCore
+
+	return shrine, true
+end
+
+-- Monta o modelo arquitetonico completo do Santuario Malevolente (fallback caso GrandePortaoSantuario nao exista)
 local function buildShrineModel(originCF: CFrame): (Model, { { part: BasePart, relCF: CFrame } })
 	local shrine = Instance.new("Model")
 	shrine.Name = Config.ShrineModelName
@@ -664,21 +807,27 @@ function MalevolentShrineEnv.OpenDomain(attacker: Model, primaryTarget: Model?)
 	floorMistEmitter.Parent = bloodMirrorFloor
 	floorMistEmitter:Emit(24)
 
-	-- 3. Santuario Malevolente erguendo-se monumentalmente atras do Sukuna!
+	-- 3. Grande Portao do Santuario (o mesmo portao real das arenas de partida) erguendo-se atras do Sukuna!
 	local fwdVec = if tRoot
 		then Vector3.new(tRoot.Position.X - aRoot.Position.X, 0, tRoot.Position.Z - aRoot.Position.Z)
 		else aRoot.CFrame.LookVector
 	local fwd = if fwdVec.Magnitude > 0.05 then fwdVec.Unit else Vector3.new(0, 0, -1)
-	local shrineGroundPos = Vector3.new(aRoot.Position.X, floorY, aRoot.Position.Z) - fwd * 17.5
+	local shrineGroundPos = Vector3.new(aRoot.Position.X, floorY, aRoot.Position.Z) - fwd * 22.0
 	local finalShrineCF = CFrame.lookAt(shrineGroundPos, shrineGroundPos + fwd)
-	local buriedShrineCF = finalShrineCF * CFrame.new(0, -25.0, 0)
+	local buriedShrineCF = finalShrineCF * CFrame.new(0, -30.0, 0)
 
-	local shrineModel, partsRel = buildShrineModel(buriedShrineCF)
+	local shrineModel, usePivotRise = buildArenaGateShrine(buriedShrineCF, arenaCenter)
+	local partsRel: { { part: BasePart, relCF: CFrame } } = {}
+	if not shrineModel then
+		shrineModel, partsRel = buildShrineModel(buriedShrineCF)
+		usePivotRise = false
+	end
 	shrineModel.Parent = vfxRoot
 	activeShrineModel = shrineModel
+	activeShrineOriginCF = finalShrineCF
 	jan:Add(shrineModel)
 
-	-- Nuvem de fumaca negra e faiscas na base onde o templo emerge
+	-- Nuvem de fumaca negra e faiscas na base onde o portao emerge
 	local riseBurstAnchor = makeAnchor(vfxRoot, CFrame.new(shrineGroundPos + Vector3.new(0, 0.8, 0)))
 	jan:Add(riseBurstAnchor)
 	local riseSmoke = floorMistEmitter:Clone()
@@ -688,9 +837,10 @@ function MalevolentShrineEnv.OpenDomain(attacker: Model, primaryTarget: Model?)
 	riseSmoke.Parent = riseBurstAnchor
 	riseSmoke:Emit(38)
 
-	-- Elevacao suave a 60 FPS do Santuario com leve tremor sismico
+	-- Elevacao suave a 60 FPS do Portao do Santuario com leve tremor sismico
 	local riseDuration = 1.05
 	local t0 = os.clock()
+	local riseDone = false
 	local nextAmbientSlashAt = 0.35
 
 	jan:Connect(RunService.Heartbeat, function()
@@ -698,16 +848,23 @@ function MalevolentShrineEnv.OpenDomain(attacker: Model, primaryTarget: Model?)
 			return
 		end
 		local elapsed = os.clock() - t0
-		if elapsed <= riseDuration then
+		if not riseDone then
 			local a = math.clamp(elapsed / riseDuration, 0, 1)
 			local ease = 1 - (1 - a) ^ 3
 			local jitterX = (1 - a) * (math.random() - 0.5) * 0.45
 			local jitterZ = (1 - a) * (math.random() - 0.5) * 0.45
-			local curOrigin = buriedShrineCF:Lerp(finalShrineCF, ease) + Vector3.new(jitterX, 0, jitterZ)
-			for _, item in ipairs(partsRel) do
-				if item.part.Parent then
-					item.part.CFrame = curOrigin * item.relCF
+			local curOrigin = if a >= 1 then finalShrineCF else (buriedShrineCF:Lerp(finalShrineCF, ease) + Vector3.new(jitterX, 0, jitterZ))
+			if usePivotRise then
+				shrineModel:PivotTo(curOrigin)
+			else
+				for _, item in ipairs(partsRel) do
+					if item.part.Parent then
+						item.part.CFrame = curOrigin * item.relCF
+					end
 				end
+			end
+			if a >= 1 then
+				riseDone = true
 			end
 		end
 
@@ -752,18 +909,28 @@ function MalevolentShrineEnv.CloseDomain(immediate: boolean?)
 		return
 	end
 
-	-- Dissipacao limpa de 0.45s: afunda entre fumaca (sem deixar piso gigante semi-transparente que recorte particulas) e restaura Lighting/Sky/Atmosphere
+	-- Dissipacao limpa de 0.45s via PivotTo (leve mesmo para modelos de 700+ pecas) e restaura Lighting/Sky/Atmosphere
 	for _, d in ipairs(shrine:GetDescendants()) do
 		if d:IsA("ParticleEmitter") then
 			d.Enabled = false
-		elseif d:IsA("BasePart") then
-			TweenService:Create(d, TweenInfo.new(0.42, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Position = d.Position - Vector3.new(0, 26, 0),
-			}):Play()
 		end
 	end
-	task.delay(0.45, function()
-		jan:Cleanup()
+	local startCF = shrine:GetPivot()
+	local endCF = startCF * CFrame.new(0, -30, 0)
+	local tStart = os.clock()
+	local sinkConn: RBXScriptConnection? = nil
+	sinkConn = RunService.Heartbeat:Connect(function()
+		local a = math.clamp((os.clock() - tStart) / 0.42, 0, 1)
+		if shrine.Parent then
+			shrine:PivotTo(startCF:Lerp(endCF, a * a))
+		end
+		if a >= 1 then
+			if sinkConn then
+				sinkConn:Disconnect()
+				sinkConn = nil
+			end
+			jan:Cleanup()
+		end
 	end)
 end
 
