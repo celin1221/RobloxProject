@@ -115,4 +115,4 @@ Cada personagem pode segurar no máximo **2 Equipáveis**.
 | Etapa | Conteúdo |
 | --- | --- |
 | **1 — Núcleo** | Run salva, andares Normal/Treinador/Chefe, biomas, nível adaptativo, faixas de raridade, Escolha (3 cartas + reroll + loja de Fichas), 33 Relíquias, Bolsa da Run, HUD minimalista de Relíquias/Itens na batalha com tooltip no hover, tutorial inicial e selos `EM RUN (TORRE)` |
-| **2 — Variedade** | Andares de Evento (Fonte, Mercador, Altar, Baú Misterioso; ~1 a cada 7, nunca em andar de chefe), Desafio Elite opcional (Épica garantida), Pactos de Risco (inimigos +20% e saque +50%) |
+| **2 — Variedade (IMPLEMENTADA)** | Andares de Evento (`Fonte Sagrada`, `Mercador Ambulante`, `Altar Misterioso`, `Baú Misterioso`; ~1 a cada 7 andares, nunca em Chefe/Escolha), Desafio Elite opcional (`+25%` atributos -> `+1` Relíquia Épica + `+50%` Gold + `+3` Fichas), e 3 Pactos de Risco (`Pacto de Sangue`, `Pacto da Pressa`, `Pacto do Caos`) |

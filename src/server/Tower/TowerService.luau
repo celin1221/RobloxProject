@@ -340,9 +340,24 @@ local function enemyTeamFor(run, savedRun)
 		if isBoss and (weights.Lendario or 0) > 0 then
 			bossId = biome.BossId
 		end
+		local isElite = savedRun and savedRun.NextElite == true
+		local statMult = Tower.FloorStatMultiplier(floor)
+		if isElite then
+			statMult *= (1 + (TowerRelics.EliteChallenge.StatBonus or 0.25))
+		end
+		if savedRun and (savedRun.CurseFloors or 0) > 0 then
+			statMult *= 1.10
+		end
+		local pacts = (savedRun and savedRun.Pacts) or {}
+		if pacts.PactoSangue then
+			statMult *= (1 + (TowerRelics.Pacts.PactoSangue.EnemyStatBonus or 0.20))
+		end
+		if pacts.PactoCaos and (isBoss or kind == "Trainer") then
+			statMult *= (1 + (TowerRelics.Pacts.PactoCaos.BossTrainerBonus or 0.15))
+		end
 		return npcTeam(size, function()
 			return level
-		end, { StatMultiplier = Tower.FloorStatMultiplier(floor), NoPassive = not isBoss }, "Infinito", floor, {
+		end, { StatMultiplier = statMult, NoPassive = not (isBoss or isElite) }, "Infinito", floor, {
 			Weights = weights,
 			AllowSecret = allowSecret,
 			PreferAnime = biome.Anime,
@@ -497,7 +512,20 @@ local function computeInfiniteContext(data, savedRun)
 			eqMap[uid] = (st and st.Equipped) or {}
 		end
 	end
-	return TowerRelics.ComputeTeamContext(rawMembers, savedRun.Relics, eqMap, savedRun.StreakFloors or 0), rawMembers
+	local ctx = TowerRelics.ComputeTeamContext(rawMembers, savedRun.Relics, eqMap, savedRun.StreakFloors or 0)
+	local pacts = savedRun.Pacts or {}
+	if pacts.PactoSangue then
+		ctx.GoldMult += TowerRelics.Pacts.PactoSangue.GoldMult or 0.50
+		ctx.CandyMult += TowerRelics.Pacts.PactoSangue.CandyMult or 0.50
+	end
+	if pacts.PactoPressa then
+		ctx.BonusTokensPerFloor += TowerRelics.Pacts.PactoPressa.BonusTokensPerFloor or 2
+		ctx.PlayerSpdPenalty = TowerRelics.Pacts.PactoPressa.PlayerSpdPenalty or 0.10
+	end
+	if pacts.PactoCaos then
+		ctx.PassiveTokenChanceBonus += TowerRelics.Pacts.PactoCaos.PassiveTokenChanceBonus or 0.15
+	end
+	return ctx, rawMembers
 end
 
 local function buildInfinitePlayerTeam(data, savedRun)
@@ -523,7 +551,7 @@ local function buildInfinitePlayerTeam(data, savedRun)
 
 		perStat.Attack = (perStat.Attack or 1) * atkMult * rMods.AtkMult
 		perStat.Defense = (perStat.Defense or 1) * defMult
-		perStat.Speed = (perStat.Speed or 1) * spdMult
+		perStat.Speed = (perStat.Speed or 1) * spdMult * (1 - (ctx.PlayerSpdPenalty or 0))
 		perStat.HP = (perStat.HP or 1) * hpMult
 
 		local activePid = Characters.MemberPassiveId(m)
@@ -609,14 +637,26 @@ local function buildRunHudPayload(data, savedRun)
 	for ani, _ in pairs(ctx.AnimeBonuses) do
 		table.insert(activeSynergies, ani .. " (" .. (ctx.AnimeCounts[ani] or 0) .. ")")
 	end
+	local activePacts = {}
+	for _, pId in ipairs(TowerRelics.PactOrder) do
+		if savedRun.Pacts and savedRun.Pacts[pId] then
+			local pDef = TowerRelics.Pacts[pId]
+			if pDef then
+				table.insert(activePacts, { Id = pDef.Id, Name = pDef.Name, Desc = pDef.Desc, Icon = pDef.Icon })
+			end
+		end
+	end
 	return {
 		Format = savedRun.Format,
 		Floor = floor,
 		FloorKind = Tower.FloorKind(floor),
+		IsElite = savedRun.NextElite == true,
+		CurseFloors = savedRun.CurseFloors or 0,
 		BiomeName = biome.Name,
 		BiomeIcon = biome.Icon,
 		Tokens = savedRun.Tokens or 0,
 		Relics = relicsSummary,
+		Pacts = activePacts,
 		RunItems = table.clone(savedRun.RunItems or {}),
 		Members = membersSummary,
 		Synergies = activeSynergies,
@@ -660,7 +700,78 @@ buildChoicePayload = function(data, savedRun)
 		RerollCost = rerollCost,
 		Offers = offers,
 		Shop = TowerRelics.ShopItems,
+		NextElite = savedRun.NextElite == true,
+		Pacts = TowerRelics.PactOrder,
+		ActivePacts = table.clone(savedRun.Pacts or {}),
 		Run = hud,
+	}
+end
+
+local function buildEventPayload(data, savedRun)
+	local pe = savedRun.PendingEvent
+	local eDef = pe and TowerRelics.Events[pe.EventId]
+	local offerDef = pe and pe.OfferRelicId and TowerRelics.Get(pe.OfferRelicId)
+	local upgradeables = {}
+	if pe and pe.EventId == "AltarMisterioso" then
+		for rId, cnt in pairs(savedRun.Relics or {}) do
+			local rd = cnt > 0 and TowerRelics.Get(rId)
+			if rd and rd.Category ~= "Equip" and TowerRelics.NextRarity(rd.Rarity) ~= nil then
+				table.insert(upgradeables, { Id = rd.Id, Name = rd.Name, Rarity = rd.Rarity, NextRarity = TowerRelics.NextRarity(rd.Rarity) })
+			end
+		end
+	end
+	return {
+		Mode = "Event",
+		Format = savedRun.Format,
+		Floor = savedRun.Floor,
+		Event = eDef,
+		OfferRelic = if offerDef then { Id = offerDef.Id, Name = offerDef.Name, Desc = offerDef.Desc, Rarity = offerDef.Rarity, Icon = offerDef.Icon } else nil,
+		Upgradeables = upgradeables,
+		Tokens = savedRun.Tokens or 0,
+		Run = buildRunHudPayload(data, savedRun),
+	}
+end
+
+local function maybeRollPendingEvent(savedRun)
+	local floor = savedRun.Floor or 1
+	if floor < TowerRelics.EventMinFloor or Tower.IsChoiceFloor(floor) or Tower.IsBossFloor(floor) then
+		return
+	end
+	local gap = floor - (savedRun.LastEventFloor or 0)
+	if gap < TowerRelics.EventMinGap then
+		return
+	end
+	if gap < TowerRelics.EventGuaranteedGap and rng:NextNumber() >= 0.45 then
+		return
+	end
+
+	local eqMap = {}
+	for uid, st in pairs(savedRun.Members or {}) do
+		eqMap[uid] = st.Equipped or {}
+	end
+	local rareOffer = TowerRelics.RollOneByRarity("Rara", savedRun.Relics, eqMap, rng)
+	local hasUpgradeable = false
+	for rId, cnt in pairs(savedRun.Relics or {}) do
+		local rd = cnt > 0 and TowerRelics.Get(rId)
+		if rd and rd.Category ~= "Equip" and TowerRelics.NextRarity(rd.Rarity) ~= nil then
+			hasUpgradeable = true
+			break
+		end
+	end
+
+	local candidates = { "FonteSagrada", "BauMisterioso" }
+	if rareOffer then
+		table.insert(candidates, "MercadorAmbulante")
+	end
+	if hasUpgradeable then
+		table.insert(candidates, "AltarMisterioso")
+	end
+	local pickedId = candidates[rng:NextInteger(1, #candidates)]
+	savedRun.LastEventFloor = floor
+	savedRun.PendingEvent = {
+		EventId = pickedId,
+		Floor = floor,
+		OfferRelicId = if pickedId == "MercadorAmbulante" then rareOffer else nil,
 	}
 end
 
@@ -755,6 +866,11 @@ local function createInfiniteRun(data, fmt: string)
 			ShinyTokens = 0,
 			FloorsCleared = 0,
 		},
+		Pacts = {},
+		NextElite = false,
+		CurseFloors = 0,
+		LastEventFloor = 0,
+		PendingEvent = nil,
 		PendingChoice = nil,
 	}
 	data.InfiniteRuns = data.InfiniteRuns or {}
@@ -1058,11 +1174,29 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 		submitSeason(player, floor, run.Format)
 
 		-- Farm para Bolsa da Run + Fichas da Torre
-		local gold = eventGold(math.floor(Tower.FloorGold(floor) * (1 + (ctx.GoldMult or 0)) + 0.5), lines)
+		local wasElite = savedRun.NextElite == true
+		savedRun.NextElite = false
+		if (savedRun.CurseFloors or 0) > 0 then
+			savedRun.CurseFloors -= 1
+		end
+		local eliteGoldMult = if wasElite then (1 + (TowerRelics.EliteChallenge.GoldBonus or 0.50)) else 1
+		local gold = eventGold(math.floor(Tower.FloorGold(floor) * (1 + (ctx.GoldMult or 0)) * eliteGoldMult + 0.5), lines)
 		loot.Gold = (loot.Gold or 0) + gold
-		local tokGain = Tower.FloorTokens(floor) + (ctx.BonusTokensPerFloor or 0)
+		local tokGain = Tower.FloorTokens(floor) + (ctx.BonusTokensPerFloor or 0) + (if wasElite then (TowerRelics.EliteChallenge.BonusTokens or 3) else 0)
 		savedRun.Tokens = (savedRun.Tokens or 0) + tokGain
 		table.insert(lines, string.format("Andar %d vencido! +%d Gold na Bolsa · +%d Fichas da Torre.", floor, gold, tokGain))
+		if wasElite then
+			local eqMapE = {}
+			for uid, st in pairs(savedRun.Members or {}) do
+				eqMapE[uid] = st.Equipped or {}
+			end
+			local epicId = TowerRelics.RollOneByRarity("Epica", savedRun.Relics, eqMapE, rng)
+			if epicId then
+				savedRun.Relics[epicId] = (savedRun.Relics[epicId] or 0) + 1
+				local ed = TowerRelics.Get(epicId)
+				table.insert(lines, "Desafio Elite vencido! Rel\u{ed}quia \u{c9}pica ganha: " .. (ed and ed.Name or epicId) .. "!")
+			end
+		end
 
 		local candyMult = 1 + (ctx.CandyMult or 0)
 		local function addBagLootItem(itemId: string, qty: number)
@@ -1121,6 +1255,8 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 				AfterBoss = isBoss,
 				ClearedFloor = floor,
 			}
+		else
+			maybeRollPendingEvent(savedRun)
 		end
 		PlayerDataService.MarkChanged(player)
 		task.spawn(PlayerDataService.SaveNow, player)
@@ -1163,6 +1299,10 @@ startNext = function(player: Player, run)
 		end
 		if savedRun.PendingChoice then
 			Remotes.TowerRunChoice:FireClient(player, buildChoicePayload(data, savedRun))
+			return
+		end
+		if savedRun.PendingEvent then
+			Remotes.TowerRunChoice:FireClient(player, buildEventPayload(data, savedRun))
 			return
 		end
 		team, runRelics = buildInfinitePlayerTeam(data, savedRun)
@@ -1277,6 +1417,10 @@ startNext = function(player: Player, run)
 				if result == "Win" and not run.Over and sr then
 					if sr.PendingChoice then
 						Remotes.TowerRunChoice:FireClient(player, buildChoicePayload(data, sr))
+						return
+					end
+					if sr.PendingEvent then
+						Remotes.TowerRunChoice:FireClient(player, buildEventPayload(data, sr))
 						return
 					end
 					task.wait(0.28 * (Config.TimeScale or 1))
@@ -1418,6 +1562,90 @@ function TowerService.RunAction(player: Player, req): (boolean, any)
 	if act == "Abandon" then
 		return TowerService.AbandonInfiniteRun(player, fmt)
 	end
+	if act == "ResolveEvent" then
+		local pe = savedRun.PendingEvent
+		if not pe then
+			return false, "Nenhum evento pendente."
+		end
+		local accept = req.Accept == true
+		local resultMsg = "Seguiu em frente sem alterar o time."
+		if accept then
+			if pe.EventId == "FonteSagrada" then
+				for _, uid in ipairs(savedRun.TeamUids or {}) do
+					local st = savedRun.Members[uid]
+					local m = data.Collection[uid]
+					if st and m and (st.Hp == nil or st.Hp > 0) then
+						local _, maxHp = Progression.CurrentHp(m)
+						local cur = if st.Hp == nil then maxHp else st.Hp
+						local nh = math.min(maxHp, cur + math.max(1, math.floor(maxHp * 0.40 + 0.5)))
+						st.Hp = if nh >= maxHp then nil else nh
+						st.Status = nil
+						st.StatusTurns = 0
+					end
+				end
+				resultMsg = "Fonte Sagrada restaurou +40% HP e curou status!"
+			elseif pe.EventId == "MercadorAmbulante" then
+				local cost = TowerRelics.MerchantCost or 8
+				if (savedRun.Tokens or 0) < cost then
+					return false, "Fichas insuficientes (" .. cost .. " necess\u{e1}rias)."
+				end
+				if not pe.OfferRelicId then
+					return false, "Oferta indispon\u{ed}vel."
+				end
+				savedRun.Tokens -= cost
+				savedRun.Relics[pe.OfferRelicId] = (savedRun.Relics[pe.OfferRelicId] or 0) + 1
+				local rd = TowerRelics.Get(pe.OfferRelicId)
+				resultMsg = "Comprou " .. (rd and rd.Name or pe.OfferRelicId) .. "!"
+			elseif pe.EventId == "AltarMisterioso" then
+				local sacId = req.SacrificeRelicId
+				local sacDef = typeof(sacId) == "string" and TowerRelics.Get(sacId)
+				local nextRar = sacDef and TowerRelics.NextRarity(sacDef.Rarity)
+				if not sacDef or (savedRun.Relics[sacId] or 0) <= 0 or not nextRar then
+					return false, "Escolha uma Rel\u{ed}quia v\u{e1}lida para trocar."
+				end
+				local eqMapA = {}
+				for uid, st in pairs(savedRun.Members or {}) do
+					eqMapA[uid] = st.Equipped or {}
+				end
+				local upId = TowerRelics.RollOneByRarity(nextRar, savedRun.Relics, eqMapA, rng)
+				if not upId then
+					return false, "Nenhuma Rel\u{ed}quia superior dispon\u{ed}vel."
+				end
+				savedRun.Relics[sacId] -= 1
+				if savedRun.Relics[sacId] <= 0 then
+					savedRun.Relics[sacId] = nil
+				end
+				savedRun.Relics[upId] = (savedRun.Relics[upId] or 0) + 1
+				savedRun.CurseFloors = (savedRun.CurseFloors or 0) + 3
+				local upDef = TowerRelics.Get(upId)
+				resultMsg = "Trocou por " .. (upDef and upDef.Name or upId) .. " (Maldi\u{e7}\u{e3}o +10% por 3 andares)!"
+			elseif pe.EventId == "BauMisterioso" then
+				local loot = savedRun.BagLoot
+				local roll = rng:NextInteger(1, 3)
+				if roll == 1 then
+					local g = 450 + (savedRun.Floor or 1) * 20
+					loot.Gold = (loot.Gold or 0) + g
+					resultMsg = "Ba\u{fa} Misterioso: +" .. g .. " Gold na Bolsa!"
+				elseif roll == 2 then
+					loot.Items.DoceRaro = (loot.Items.DoceRaro or 0) + 2
+					resultMsg = "Ba\u{fa} Misterioso: +2 Doces Raros na Bolsa!"
+				else
+					savedRun.Tokens = (savedRun.Tokens or 0) + 5
+					resultMsg = "Ba\u{fa} Misterioso: +5 Fichas da Torre!"
+				end
+			end
+		end
+		savedRun.PendingEvent = nil
+		PlayerDataService.MarkChanged(player)
+		task.spawn(PlayerDataService.SaveNow, player)
+		local run = runs[player]
+		if not run or run.Kind ~= "Tower" or run.Mode ~= "Infinito" or run.Format ~= fmt then
+			run = { Kind = "Tower", Format = fmt, Mode = "Infinito", Index = 0, Floor = savedRun.Floor, GoldEarned = (savedRun.BagLoot and savedRun.BagLoot.Gold) or 0 }
+			runs[player] = run
+		end
+		task.spawn(startNext, player, run)
+		return true, { Continued = true, Message = resultMsg }
+	end
 	local pc = savedRun.PendingChoice
 	if not pc then
 		return false, "Nenhuma escolha pendente."
@@ -1558,6 +1786,24 @@ function TowerService.RunAction(player: Player, req): (boolean, any)
 			return false, "Posi\u{e7}\u{e3}o inv\u{e1}lida."
 		end
 		list[idxA], list[idxB] = list[idxB], list[idxA]
+		PlayerDataService.MarkChanged(player)
+		return true, buildChoicePayload(data, savedRun)
+
+	elseif act == "ToggleElite" then
+		savedRun.NextElite = not (savedRun.NextElite == true)
+		PlayerDataService.MarkChanged(player)
+		return true, buildChoicePayload(data, savedRun)
+
+	elseif act == "AcceptPact" then
+		local pId = req.PactId
+		if typeof(pId) ~= "string" or not TowerRelics.Pacts[pId] then
+			return false, "Pacto inv\u{e1}lido."
+		end
+		savedRun.Pacts = savedRun.Pacts or {}
+		if savedRun.Pacts[pId] then
+			return false, "Este Pacto j\u{e1} est\u{e1} ativo na run."
+		end
+		savedRun.Pacts[pId] = true
 		PlayerDataService.MarkChanged(player)
 		return true, buildChoicePayload(data, savedRun)
 

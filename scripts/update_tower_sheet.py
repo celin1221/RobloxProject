@@ -165,6 +165,27 @@ def build():
     ws4.append(["Reroll_Pago", "-", "Rerolls Extras", "3 + 2*(n-1)", "Custa 3 Fichas no 1º extra, +2 a cada novo reroll na mesma escolha."])
     style_sheet(ws4, [18, 16, 26, 16, 62])
 
+    # Aba 5: Eventos, Elite & Pactos (Etapa 2)
+    ws5 = wb.create_sheet("Eventos, Elite & Pactos")
+    ws5.append(["Tipo", "Nome", "Condição / Custo", "Efeito"])
+    etapa2_rows = [
+        ("Evento (~1 a cada 7)", "Fonte Sagrada", "Andar 4+, fora de Chefe/Escolha", "Cura +40% HP de todos os aliados vivos e remove todos os status negativos."),
+        ("Evento (~1 a cada 7)", "Mercador Ambulante", "8 Fichas da Torre", "Vende 1 Relíquia Rara especial fora da Escolha."),
+        ("Evento (~1 a cada 7)", "Altar Misterioso", "Sacrifica 1 Relíquia + Maldição 3 andares", "Troca 1 Relíquia sua por outra de raridade acima; inimigos +10% atributos por 3 andares."),
+        ("Evento (~1 a cada 7)", "Baú Misterioso", "Grátis", "Entrega Gold extra, +2 Doces Raros ou +5 Fichas da Torre."),
+        ("Desafio Opcional", "Desafio Elite", "Ativável na Escolha (próximo andar)", "Inimigos +25% atributos e líder com Passiva; vitória dá +1 Relíquia Épica, +50% Gold e +3 Fichas."),
+        ("Pacto de Risco", "Pacto de Sangue", "Opcional na Escolha (permanente na run)", "Inimigos +20% atributos; Gold e Doces na Bolsa +50%."),
+        ("Pacto de Risco", "Pacto da Pressa", "Opcional na Escolha (permanente na run)", "Seu time -10% Velocidade; +2 Fichas da Torre extras por andar."),
+        ("Pacto de Risco", "Pacto do Caos", "Opcional na Escolha (permanente na run)", "Treinadores e Chefes +15% atributos; +15% chance de Token de Passiva na Escolha."),
+    ]
+    for i, er in enumerate(etapa2_rows, start=2):
+        ws5.append(list(er))
+        for cell in ws5[i]:
+            cell.alignment = Alignment(vertical="center", wrap_text=True)
+            if i % 2 == 0:
+                cell.fill = ZEBRA_FILL
+    style_sheet(ws5, [20, 22, 32, 72])
+
     OUT_PATHS[0].parent.mkdir(parents=True, exist_ok=True)
     wb.save(OUT_PATHS[0])
     shutil.copyfile(OUT_PATHS[0], OUT_PATHS[1])

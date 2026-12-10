@@ -1216,6 +1216,56 @@ renderChoiceState = function(payload)
 		UI.text(cSideScroll, "Nenhum item comprado ainda.", { Name = "NoItems", Size = UDim2.fromScale(1, 0), Aspect = 12, RowMax = 24, Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, LayoutOrder = ord })
 	end
 
+	addHdr("DESAFIO ELITE (PR\u{d3}XIMO ANDAR)", "orange")
+	ord += 1
+	local isEliteOn = payload.NextElite == true
+	UI.button(cSideScroll, {
+		Name = "ToggleEliteBtn",
+		Text = if isEliteOn then "ELITE ATIVO (+1 \u{c9}PICA!)" else "ATIVAR ELITE (+25% / +1 \u{c9}PICA)",
+		Color = if isEliteOn then "orange" else "panelAlt",
+		Size = UDim2.fromScale(1, 0),
+		Aspect = 8.2,
+		RowMax = 38,
+		Role = "Small",
+		LayoutOrder = ord,
+		OnClick = function()
+			local res = invokeChoiceAction({ Action = "ToggleElite", Format = payload.Format })
+			if res then
+				renderChoiceState(res)
+			end
+		end,
+	})
+
+	addHdr("PACTOS DE RISCO (OPCIONAL)", "hpLow")
+	for _, pactId in ipairs(payload.Pacts or TowerRelics.PactOrder) do
+		local pDef = TowerRelics.Pacts[pactId]
+		if pDef then
+			ord += 1
+			local activeP = payload.ActivePacts and payload.ActivePacts[pactId] == true
+			UI.button(cSideScroll, {
+				Name = "Pact_" .. pactId,
+				Text = if activeP then (pDef.Name .. " (ATIVO)") else pDef.Name,
+				Color = if activeP then "red" else "slot",
+				Size = UDim2.fromScale(1, 0),
+				Aspect = 8.5,
+				RowMax = 36,
+				Role = "Small",
+				LayoutOrder = ord,
+				OnClick = function()
+					if activeP then
+						return
+					end
+					local res = invokeChoiceAction({ Action = "AcceptPact", Format = payload.Format, PactId = pactId })
+					if res then
+						renderChoiceState(res)
+					end
+				end,
+			})
+			ord += 1
+			UI.text(cSideScroll, pDef.Desc, { Name = "PactDesc_" .. pactId, Size = UDim2.fromScale(1, 0), Aspect = 12, RowMax = 28, Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, Wrap = true, LayoutOrder = ord })
+		end
+	end
+
 	addHdr("ORDEM DO TIME (SUBIR POSI\u{c7}\u{c3}O)", "inkSoft")
 	for idx, mem in ipairs(run.Members or {}) do
 		ord += 1
@@ -1280,6 +1330,108 @@ cContinueBtn.Activated:Connect(function()
 	end
 end)
 
+--------------------------------------------------------------------
+-- Tela de Evento da Run (Etapa 2: Fonte, Mercador, Altar, Bau)
+--------------------------------------------------------------------
+local eventWin = UI.window(canvas, {
+	Name = "RunEventWindow",
+	Title = "EVENTO DA TORRE",
+	Icon = "sparkle",
+	HeaderColor = "purple",
+	Size = UDim2.fromScale(0.74, 0.72),
+	Aspect = 1.65,
+})
+eventWin.CloseButton.Visible = false
+local evBody = eventWin.Body
+local evHeader = UI.text(evBody, "", { Name = "Hdr", Size = UDim2.fromScale(1, 0.10), Position = UDim2.fromScale(0, 0), Role = "Heading", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local evDesc = UI.text(evBody, "", { Name = "Desc", Size = UDim2.fromScale(1, 0.16), Position = UDim2.fromScale(0, 0.11), Role = "Body", Color = "onDark", AlignX = Enum.TextXAlignment.Left, Wrap = true, StrokeMult = 0.35 })
+local evExtraScroll = UI.scroll(evBody, { Name = "Extra", Size = UDim2.fromScale(1, 0.46), Position = UDim2.fromScale(0, 0.29), Gap = 0.03, Flat = true })
+local evMsg = UI.text(evBody, "", { Name = "Msg", Size = UDim2.fromScale(1, 0.07), Position = UDim2.fromScale(0, 0.77), Role = "Small", Color = "hpLow", AlignX = Enum.TextXAlignment.Left })
+local evSkipBtn = UI.button(evBody, { Name = "SkipEventBtn", Text = "IGNORAR E SEGUIR", Color = "grey", Size = UDim2.fromScale(0.36, 0.13), Position = UDim2.fromScale(0, 0.86), Role = "Small" })
+local evAcceptBtn = UI.button(evBody, { Name = "AcceptEventBtn", Text = "ACEITAR", Icon = "tick", Layout = "row", Color = "green", Size = UDim2.fromScale(0.58, 0.13), Position = UDim2.fromScale(1, 0.86), AnchorPoint = Vector2.new(1, 0), Role = "Body" })
+
+local currentEventPayload = nil
+local selectedSacrificeRelicId: string? = nil
+
+local function renderEventState(payload)
+	currentEventPayload = payload
+	selectedSacrificeRelicId = nil
+	evMsg.Text = ""
+	local ev = payload.Event or {}
+	evHeader.Text = string.format("Andar %d  |  %s  |  %d Fichas", tonumber(payload.Floor) or 1, tostring(ev.Name or "Evento"), tonumber(payload.Tokens) or 0)
+	evDesc.Text = tostring(ev.Desc or "")
+	UI.clear(evExtraScroll)
+
+	if ev.Id == "MercadorAmbulante" and payload.OfferRelic then
+		local off = payload.OfferRelic
+		local _, f = UI.panel(evExtraScroll, { Name = "OfferCard", Size = UDim2.fromScale(1, 0), Aspect = 5.5, RowMax = 76, Color = "panelAlt", Corner = 0.20, Shadow = false, LayoutOrder = 1 })
+		UI.icon(f, off.Icon or "star", { Size = UDim2.fromScale(0.10, 0.72), Position = UDim2.fromScale(0.02, 0.5), AnchorPoint = Vector2.new(0, 0.5), AspectAxis = Enum.DominantAxis.Height })
+		UI.text(f, string.format("%s (%s)", off.Name, off.Rarity or "Rara"), { Name = "T", Size = UDim2.fromScale(0.84, 0.40), Position = UDim2.fromScale(0.14, 0.08), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+		UI.text(f, off.Desc or "", { Name = "D", Size = UDim2.fromScale(0.84, 0.44), Position = UDim2.fromScale(0.14, 0.48), Role = "Small", Color = "onDark", AlignX = Enum.TextXAlignment.Left, Wrap = true })
+		UI.setDisabled(evAcceptBtn, (payload.Tokens or 0) < (TowerRelics.MerchantCost or 8), "teal")
+	elseif ev.Id == "AltarMisterioso" then
+		local ups = payload.Upgradeables or {}
+		for idx, u in ipairs(ups) do
+			UI.button(evExtraScroll, {
+				Name = "AltarPick_" .. u.Id,
+				Text = string.format("Trocar %s (%s -> %s)", u.Name, u.Rarity, u.NextRarity),
+				Color = "panelAlt",
+				Size = UDim2.fromScale(1, 0),
+				Aspect = 8.5,
+				RowMax = 42,
+				Role = "Small",
+				LayoutOrder = idx,
+				OnClick = function()
+					selectedSacrificeRelicId = u.Id
+					evMsg.TextColor3 = T.Palette.gold
+					evMsg.Text = "Selecionada: " .. u.Name .. ". Clique em ACEITAR para trocar!"
+				end,
+			})
+		end
+		UI.setDisabled(evAcceptBtn, #ups == 0, "purple")
+	else
+		UI.setDisabled(evAcceptBtn, false, ev.Color or "green")
+	end
+
+	UI.setText(evAcceptBtn, tostring(ev.AcceptText or "ACEITAR"))
+	eventWin.Open()
+end
+
+evSkipBtn.Activated:Connect(function()
+	if not currentEventPayload then
+		return
+	end
+	local res = invokeChoiceAction({ Action = "ResolveEvent", Format = currentEventPayload.Format, Accept = false })
+	if res then
+		eventWin.Close(true)
+	end
+end)
+
+evAcceptBtn.Activated:Connect(function()
+	if not currentEventPayload then
+		return
+	end
+	local ev = currentEventPayload.Event or {}
+	if ev.Id == "AltarMisterioso" and not selectedSacrificeRelicId then
+		evMsg.TextColor3 = T.Palette.hpLow
+		evMsg.Text = "Selecione primeiro qual Rel\u{ed}quia deseja trocar!"
+		return
+	end
+	local ok, res = Remotes:WaitForChild("TowerRunAction"):InvokeServer({
+		Action = "ResolveEvent",
+		Format = currentEventPayload.Format,
+		Accept = true,
+		SacrificeRelicId = selectedSacrificeRelicId,
+	})
+	if ok then
+		eventWin.Close(true)
+	else
+		evMsg.TextColor3 = T.Palette.hpLow
+		evMsg.Text = tostring(res or "Erro no evento.")
+		UI.play("error")
+	end
+end)
+
 Remotes:WaitForChild("TowerRunChoice").OnClientEvent:Connect(function(payload)
 	if typeof(payload) ~= "table" then
 		return
@@ -1288,8 +1440,13 @@ Remotes:WaitForChild("TowerRunChoice").OnClientEvent:Connect(function(payload)
 	pendingItemToUse = nil
 	if payload.Mode == "Summary" then
 		choiceWin.Close(true)
+		eventWin.Close(true)
 		showRunSummary(payload)
+	elseif payload.Mode == "Event" then
+		choiceWin.Close(true)
+		renderEventState(payload)
 	elseif payload.Mode == "Choice" then
+		eventWin.Close(true)
 		renderChoiceState(payload)
 	end
 end)

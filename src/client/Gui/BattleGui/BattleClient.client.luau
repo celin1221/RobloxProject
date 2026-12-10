@@ -188,9 +188,10 @@ local function updateTowerRunHud(hudData)
 		return
 	end
 	runHudBar.Visible = true
-	local kindTag = if hudData.FloorKind == "Boss" then " [CHEFE]" elseif hudData.FloorKind == "Trainer" then " [TREINADOR]" else ""
-	runHudHeader.Text = string.format("ANDAR %d%s  |  %s  |  %d Fichas",
-		tonumber(hudData.Floor) or 1, kindTag, tostring(hudData.BiomeName or ""), tonumber(hudData.Tokens) or 0)
+	local kindTag = if hudData.IsElite then " [ELITE]" elseif hudData.FloorKind == "Boss" then " [CHEFE]" elseif hudData.FloorKind == "Trainer" then " [TREINADOR]" else ""
+	local curseTag = if (hudData.CurseFloors or 0) > 0 then (" | Mald." .. tostring(hudData.CurseFloors)) else ""
+	runHudHeader.Text = string.format("ANDAR %d%s  |  %s  |  %d Fichas%s",
+		tonumber(hudData.Floor) or 1, kindTag, tostring(hudData.BiomeName or ""), tonumber(hudData.Tokens) or 0, curseTag)
 
 	local order = 0
 	local function addChip(iconName: string, badgeTxt: string, colorTone: string, tipTitle: string, tipDesc: string)
@@ -245,6 +246,9 @@ local function updateTowerRunHud(hudData)
 		local tone = if rel.Rarity == "Lendaria" then "lendario" elseif rel.Rarity == "Epica" then "epico" elseif rel.Rarity == "Rara" then "raro" else "panelAlt"
 		local cntTxt = if (rel.Count or 1) > 1 then ("x" .. tostring(rel.Count)) else ""
 		addChip(rel.Icon or "star", cntTxt, tone, string.format("<b>%s</b> (%s)", rel.Name, rel.Rarity or "Comum"), rel.Desc or "")
+	end
+	for _, pact in ipairs(hudData.Pacts or {}) do
+		addChip(pact.Icon or "sword", "P", "red", string.format("<b>%s</b> (Pacto de Risco)", pact.Name), pact.Desc or "")
 	end
 	for itemId, qty in pairs(hudData.RunItems or {}) do
 		if qty > 0 then

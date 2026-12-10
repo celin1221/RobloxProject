@@ -439,4 +439,114 @@ function TowerRelics.ComputeTeamContext(teamMembers: { any }, ownedRelics: { [st
 	return ctx
 end
 
+-- Etapa 2: Andares de Evento (~1 a cada 7, nunca em Chefe nem em Escolha)
+TowerRelics.EventMinFloor = 4
+TowerRelics.EventMinGap = 5
+TowerRelics.EventGuaranteedGap = 8
+TowerRelics.MerchantCost = 8
+
+TowerRelics.Events = {
+	FonteSagrada = {
+		Id = "FonteSagrada",
+		Name = "Fonte Sagrada",
+		Desc = "Uma fonte luminosa restaura +40% do HP dos aliados vivos e cura todos os status negativos.",
+		Icon = "heal",
+		Color = "green",
+		AcceptText = "BEBER DA FONTE (+40% HP)",
+	},
+	MercadorAmbulante = {
+		Id = "MercadorAmbulante",
+		Name = "Mercador Ambulante",
+		Desc = "Um viajante misterioso oferece 1 Relíquia Rara especial por 8 Fichas da Torre.",
+		Icon = "shop",
+		Color = "teal",
+		AcceptText = "COMPRAR RELÍQUIA (8 FICHAS)",
+	},
+	AltarMisterioso = {
+		Id = "AltarMisterioso",
+		Name = "Altar Misterioso",
+		Desc = "Troque 1 Relíquia sua por outra de raridade ACIMA, mas os inimigos ganham +10% atributos nos próximos 3 andares.",
+		Icon = "sparkle",
+		Color = "purple",
+		AcceptText = "TROCAR E ACEITAR MALDIÇÃO",
+	},
+	BauMisterioso = {
+		Id = "BauMisterioso",
+		Name = "Baú Misterioso",
+		Desc = "Um baú antigo trancado no andar! Pode conter Gold extra, Doces Raros, Fichas ou Token de Passiva.",
+		Icon = "chest",
+		Color = "gold",
+		AcceptText = "ABRIR BAÚ MISTERIOSO",
+	},
+}
+TowerRelics.EventOrder = { "FonteSagrada", "MercadorAmbulante", "AltarMisterioso", "BauMisterioso" }
+
+-- Desafio Elite opcional (ativado na tela de Escolha para o proximo andar)
+TowerRelics.EliteChallenge = {
+	StatBonus = 0.25,
+	GoldBonus = 0.50,
+	BonusTokens = 3,
+}
+
+-- Pactos de Risco (opcionais na tela de Escolha; permanentes na run)
+TowerRelics.Pacts = {
+	PactoSangue = {
+		Id = "PactoSangue",
+		Name = "Pacto de Sangue",
+		Icon = "sword",
+		Desc = "Inimigos +20% atributos, mas Gold e Doces na Bolsa +50%.",
+		EnemyStatBonus = 0.20,
+		GoldMult = 0.50,
+		CandyMult = 0.50,
+	},
+	PactoPressa = {
+		Id = "PactoPressa",
+		Name = "Pacto da Pressa",
+		Icon = "run",
+		Desc = "Seu time sofre -10% Velocidade, mas ganha +2 Fichas da Torre por andar.",
+		PlayerSpdPenalty = 0.10,
+		BonusTokensPerFloor = 2,
+	},
+	PactoCaos = {
+		Id = "PactoCaos",
+		Name = "Pacto do Caos",
+		Icon = "star",
+		Desc = "Treinadores e Chefes +15% atributos, mas +15% chance de Token de Passiva na Escolha.",
+		BossTrainerBonus = 0.15,
+		PassiveTokenChanceBonus = 0.15,
+	},
+}
+TowerRelics.PactOrder = { "PactoSangue", "PactoPressa", "PactoCaos" }
+
+function TowerRelics.NextRarity(rar: string): string?
+	local idx = table.find(TowerRelics.RarityOrder, rar)
+	if not idx or idx >= #TowerRelics.RarityOrder then
+		return nil
+	end
+	return TowerRelics.RarityOrder[idx + 1]
+end
+
+function TowerRelics.RollOneByRarity(rar: string, ownedRelics: { [string]: number }?, equippedByMember: { [string]: { string } }?, rng: Random?): string?
+	local r = rng or Random.new()
+	local pool = {}
+	for _, id in ipairs(TowerRelics.Order) do
+		local def = TowerRelics.List[id]
+		if def and def.Rarity == rar and def.Category ~= "Equip" and TowerRelics.CanAcquire(id, ownedRelics, equippedByMember) then
+			table.insert(pool, id)
+		end
+	end
+	if #pool == 0 then
+		for _, id in ipairs(TowerRelics.Order) do
+			local def = TowerRelics.List[id]
+			if def and def.Rarity == rar and TowerRelics.CanAcquire(id, ownedRelics, equippedByMember) then
+				table.insert(pool, id)
+			end
+		end
+	end
+	if #pool == 0 then
+		return nil
+	end
+	return pool[r:NextInteger(1, #pool)]
+end
+
 return TowerRelics

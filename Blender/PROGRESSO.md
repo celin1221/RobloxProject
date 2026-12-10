@@ -2137,3 +2137,14 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - **HUD minimalista da Run (`TowerRunHud`)** sempre visível na batalha com **tooltip no hover/toque** (`TowerRunTooltip`) mostrando nome, raridade e descrição completa das relíquias e itens ativos.
   - **Tutorial inicial (`TowerTutorialWindow`)** na 1ª entrada, tela de **Escolha da Run (`RunChoiceWindow`)** a cada 5 andares (3 cartas, reroll grátis/pago, loja de Fichas, uso de itens, troca de ordem, `ENCERRAR RUN`), tela de **Resumo (`RunSummaryWindow`)** e selo visual **`EM RUN`** nas telas de gerenciamento.
 - **Validado:** `132/132 scripts 100% in sync`, **`Test 1..36 PASS` (`TorreRogueLike`)**, Play Mode E2E ao vivo (`CLIENT_AND_REMOTES_OK`, todas as novas janelas e Remotes validados, **`0` erros no Console**).
+
+### Torre Infinita Rogue-like — Etapa 2: Eventos, Desafio Elite & Pactos de Risco (10/12/2026)
+- **Andares de Evento (`TowerRelics.Events`, `TowerService.luau`, `RunEventWindow` em `TowerClient.client.luau`):**
+  - Dispara automaticamente a cada ~7 andares (`EventMinFloor = 4`, `EventMinGap = 5`, garantido no 8º, nunca em Chefe/Escolha): **`Fonte Sagrada`** (+40% HP e cura status), **`Mercador Ambulante`** (Relíquia Rara por 8 Fichas), **`Altar Misterioso`** (troca 1 Relíquia por outra de raridade acima + maldição `+10%` atributos inimigos por 3 andares) e **`Baú Misterioso`** (Gold, +2 Doces Raros ou +5 Fichas).
+- **Desafio Elite Opcional (`ToggleEliteBtn` em `RunChoiceWindow`):**
+  - Ativável na tela de Escolha para o próximo andar: inimigos `+25%` atributos + líder com Passiva; vitória entrega **+1 Relíquia Épica sorteada**, **`+50%` Gold** e **`+3` Fichas da Torre**.
+- **3 Pactos de Risco (`PactoSangue`, `PactoPressa`, `PactoCaos`):**
+  - Opcionais e permanentes na run pela tela de Escolha (`AcceptPact`), com chips e tooltips no `TowerRunHud` da batalha.
+- **Planilha & Validação:**
+  - Adicionada a aba **`Eventos, Elite & Pactos`** em `Planilha_Torre.xlsx` e `Blender/Planilha_Torre.xlsx`.
+  - `132/132 scripts 100% in sync`, **`Test 1..37 PASS` (`TorreEtapa2`)**, Play Mode E2E ao vivo (`RunEventWindow`, `CLIENT_AND_REMOTES_OK`, **`0` erros no Console**).

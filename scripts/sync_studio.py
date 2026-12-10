@@ -1840,7 +1840,7 @@ assert(not sumSrc35:find('{ Id = "Portal", Text = "PORTAL" }', 1, true),
     "SummonClient Album window must NOT include a Portal tab")
 
 -- Test 36: TorreRogueLike (Adaptive level, Multiples 3/5/10, Rarity bands, 33 Relics, BattleEngine integration, Run lock)
-local TowerRelics = require(rs.Data:WaitForChild("TowerRelics"))
+local TowerRelics = require(dataClone:WaitForChild("TowerRelics"))
 assert(#TowerRelics.Order == 33, "Expected 33 TowerRelics, got " .. #TowerRelics.Order)
 assert(Tower.FloorKind(1) == "Normal" and Tower.FloorKind(3) == "Trainer" and Tower.FloorKind(15) == "Trainer", "Expected Trainer on 3 and 15")
 assert(Tower.FloorKind(10) == "Boss" and Tower.FloorKind(30) == "Boss", "Expected Boss priority on 10 and 30")
@@ -1889,7 +1889,18 @@ assert(isLk == true and lkFmt == "1x1" and Tower.IsMemberLockedInRun(mockData, "
 assert(sg.BattleGui.BattleClient.Source:find("TowerRunHud", 1, true) and sg.TowerGui.TowerClient.Source:find("RunChoiceWindow", 1, true),
     "BattleClient must include TowerRunHud and TowerClient must include RunChoiceWindow")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 37: TorreRogueLikeEtapa2 (Events, Elite Challenge, Pacts, UI)
+assert(#TowerRelics.EventOrder == 4, "Expected 4 Tower events")
+assert(#TowerRelics.PactOrder == 3, "Expected 3 Tower Pacts")
+assert(TowerRelics.NextRarity("Comum") == "Rara" and TowerRelics.NextRarity("Rara") == "Epica" and TowerRelics.NextRarity("Lendaria") == nil,
+    "Expected NextRarity progression")
+local rolledEpica = TowerRelics.RollOneByRarity("Epica", {}, {}, Random.new(12))
+assert(rolledEpica ~= nil and TowerRelics.Get(rolledEpica).Rarity == "Epica", "Expected Epica relic roll")
+assert(TowerRelics.EliteChallenge.StatBonus == 0.25 and TowerRelics.Pacts.PactoSangue.GoldMult == 0.50, "Expected Elite & Pact configs")
+assert(sg.TowerGui.TowerClient.Source:find("RunEventWindow", 1, true) and sg.TowerGui.TowerClient.Source:find("ToggleEliteBtn", 1, true),
+    "TowerClient must include RunEventWindow and ToggleEliteBtn")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)
