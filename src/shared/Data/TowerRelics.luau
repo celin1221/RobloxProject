@@ -526,7 +526,20 @@ function TowerRelics.NextRarity(rar: string): string?
 	return TowerRelics.RarityOrder[idx + 1]
 end
 
-function TowerRelics.RollOneByRarity(rar: string, ownedRelics: { [string]: number }?, equippedByMember: { [string]: { string } }?, rng: Random?): string?
+function TowerRelics.HasFreeEquipSlot(teamUids: { string }?, equippedByMember: { [string]: { string } }?): boolean
+	if typeof(teamUids) ~= "table" then
+		return false
+	end
+	for _, uid in ipairs(teamUids) do
+		local eq = equippedByMember and equippedByMember[uid]
+		if (if eq then #eq else 0) < TowerRelics.MaxEquippedPerMember then
+			return true
+		end
+	end
+	return false
+end
+
+function TowerRelics.RollOneByRarity(rar: string, ownedRelics: { [string]: number }?, equippedByMember: { [string]: { string } }?, rng: Random?, allowEquip: boolean?): string?
 	local r = rng or Random.new()
 	local pool = {}
 	for _, id in ipairs(TowerRelics.Order) do
@@ -535,7 +548,7 @@ function TowerRelics.RollOneByRarity(rar: string, ownedRelics: { [string]: numbe
 			table.insert(pool, id)
 		end
 	end
-	if #pool == 0 then
+	if #pool == 0 and allowEquip == true then
 		for _, id in ipairs(TowerRelics.Order) do
 			local def = TowerRelics.List[id]
 			if def and def.Rarity == rar and TowerRelics.CanAcquire(id, ownedRelics, equippedByMember) then

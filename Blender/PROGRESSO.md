@@ -2161,3 +2161,18 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - `HealBetweenFloors` alterado para **`0`** (sem cura automática entre batalhas normais — apenas por itens da run, Fonte Sagrada, Amuleto Vital ou cura total nos Chefes a cada 10 andares).
   - `Tower.FloorLevel(floor)` alterado para **nível fixo** começando no **Nv. 25** (menor nível da Torre Difícil) e subindo `+1` a cada 2 andares até o teto `50`.
 - Atualizados tutorial do `TowerClient`, `Planilha_Torre.xlsx`, `Blender/Torre_Roguelike.md`, `Blender/GDD.md` e `Test 36` em `scripts/sync_studio.py`.
+
+### Auditoria e Correção de Bugs da Torre Infinita Rogue-like (10/12/2026)
+- **Correções Críticas de Fluxo & Servidor (`TowerService.luau`, `TowerRelics.luau`, `InventoryService.luau`):**
+  - Corrigido travamento da cortina de transição (`StageTransitionOverlay`) sobre `RunEventWindow` (`NextTransition` agora suprime a cortina tanto em `PendingChoice` quanto em `PendingEvent`).
+  - Corrigido `UseRunItem` na tela de Escolha para usar o schema real de `Items.luau` (`Kind == "HealHP"`, `item.Amount`, `item.Percent`), respeitar `+1 PP` do `Grimório` em `RestorePP` e calcular o `MaxHp` real da run (`memberRunMaxHp` com `Cantil`/`Punho de Ferro`/`Ki Saiyajin`, também usado na `Fonte Sagrada`).
+  - Corrigido `RollOneByRarity` + criado `grantRunRelic` + validação server-side no `Altar Misterioso` (`sacDef.Category ~= "Equip"`) para impedir itens `Equip` fantasmas sem portador no Desafio Elite, Mercador e Altar.
+  - Adicionada ação `Pause` (`PAUSAR` em Escolha e Evento), trava anti double-click (`actionBusy`/`choiceBusy`), limpeza de itens zerados (`cleanRunItems`), aviso de mochila cheia no resumo e desbloqueio de poções fora de batalha em `InventoryService.Use` (mantendo trava total apenas em `UseCandy`).
+- **Correções de Combate & Relíquias (`BattleEngine.luau`):**
+  - `Sonho dos Mares` agora aplica bônus logo no `BattleEngine.New` (para aliados já desmaiados) e recalcula ao usar `Reviver`.
+  - `Pena da Fênix` retorna `false` em `_Faint` para não disparar `Vontade do Fogo`/`Sede de Vitória` em falso abate, além de emitir `Slot` + `Revived = true` (e adicionados `Slot` faltantes em todos os eventos `Heal` do motor).
+  - `Pedra da Vida` movida para fora do loop de alvos em `_DoMove` (1 recuo por golpe em AoE 2x2 em vez de 2).
+  - `Faixa da Escolha` (`ChoiceLock`) limpa ao trocar de personagem (`_DoSwitch`) e respeitada por `AutoAction` (1x1 e 2x2).
+- **Polimento de UI (`TowerClient.client.luau`, `BattleClient.client.luau`):**
+  - Adicionados botões `PAUSAR` (`PauseRunBtn`/`PauseEventBtn`), `invokeEventAction` com feedback de erro no painel certo (`evMsg`) e `UI.toast` do resultado dos Eventos, destaque visual da carta escolhida (`ESCOLHIDA`) e do sacrifício no Altar, `HP X/Y` real da run, portador de Equipáveis no tooltip do `TowerRunHud`, sync visual de `Revived` e decremento ao vivo dos `RunItems` na barra de batalha.
+- **Validado:** `132/132 scripts 100% in sync`, **`Test 1..37 PASS`** (com 5 blocos novos de regressão no `Test 37`), Play Mode E2E ao vivo (`CLIENT_AND_REMOTES_OK`, **`0` erros no Console**). Place salvo na **versão 476** (`TeamCreate`).

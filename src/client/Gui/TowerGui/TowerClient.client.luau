@@ -1015,16 +1015,23 @@ local cSidePanel = UI.panel(cBody, { Name = "Side", Size = UDim2.fromScale(0.36,
 local cSideScroll = UI.scroll(cSidePanel:FindFirstChild("Face"), { Name = "Scroll", Size = UDim2.fromScale(0.94, 0.94), Position = UDim2.fromScale(0.03, 0.03), Gap = 0.025, Flat = true })
 local cMsg = UI.text(cBody, "", { Name = "Msg", Size = UDim2.fromScale(0.62, 0.07), Position = UDim2.fromScale(0, 0.74), Role = "Small", Color = "hpLow", AlignX = Enum.TextXAlignment.Left })
 
-local cRerollBtn = UI.button(cBody, { Name = "RerollBtn", Text = "REROLL", Icon = "swap", Layout = "row", Color = "blue", Size = UDim2.fromScale(0.20, 0.11), Position = UDim2.fromScale(0, 0.86), Role = "Small" })
-local cAbandonBtn = UI.button(cBody, { Name = "AbandonBtn", Text = "ENCERRAR RUN", Color = "red", Size = UDim2.fromScale(0.22, 0.11), Position = UDim2.fromScale(0.22, 0.86), Role = "Small" })
-local cContinueBtn = UI.button(cBody, { Name = "ContinueBtn", Text = "CONTINUAR", Icon = "arrow", Layout = "row", Color = "green", Size = UDim2.fromScale(0.34, 0.11), Position = UDim2.fromScale(1, 0.86), AnchorPoint = Vector2.new(1, 0), Role = "Body" })
+local cRerollBtn = UI.button(cBody, { Name = "RerollBtn", Text = "REROLL", Icon = "swap", Layout = "row", Color = "blue", Size = UDim2.fromScale(0.19, 0.11), Position = UDim2.fromScale(0, 0.86), Role = "Small" })
+local cPauseBtn = UI.button(cBody, { Name = "PauseRunBtn", Text = "PAUSAR", Color = "grey", Size = UDim2.fromScale(0.16, 0.11), Position = UDim2.fromScale(0.205, 0.86), Role = "Small" })
+local cAbandonBtn = UI.button(cBody, { Name = "AbandonBtn", Text = "ENCERRAR RUN", Color = "red", Size = UDim2.fromScale(0.22, 0.11), Position = UDim2.fromScale(0.38, 0.86), Role = "Small" })
+local cContinueBtn = UI.button(cBody, { Name = "ContinueBtn", Text = "CONTINUAR", Icon = "arrow", Layout = "row", Color = "green", Size = UDim2.fromScale(0.36, 0.11), Position = UDim2.fromScale(1, 0.86), AnchorPoint = Vector2.new(1, 0), Role = "Body" })
 
 local currentChoiceState = nil
 local pendingEquipRelicId: string? = nil
 local pendingItemToUse: string? = nil
+local choiceBusy = false
 
 local function invokeChoiceAction(req)
+	if choiceBusy then
+		return nil
+	end
+	choiceBusy = true
 	local ok, res = Remotes:WaitForChild("TowerRunAction"):InvokeServer(req)
+	choiceBusy = false
 	if not ok then
 		cMsg.TextColor3 = T.Palette.hpLow
 		cMsg.Text = tostring(res or "Erro.")
@@ -1088,7 +1095,10 @@ renderChoiceState = function(payload)
 		})
 		local uScroll = UI.scroll(cCardsBox, { Name = "UseScroll", Size = UDim2.fromScale(1, 0.72), Position = UDim2.fromScale(0, 0.14), Gap = 0.03, Flat = true })
 		for idx, mem in ipairs(run.Members or {}) do
-			local hpTxt = if mem.Hp == 0 then "DESMAIADO" elseif mem.Hp == nil then "HP Cheio" else ("HP " .. tostring(mem.Hp))
+			local maxH = tonumber(mem.MaxHp)
+			local hpTxt = if mem.Hp == 0 then "DESMAIADO"
+				elseif mem.Hp == nil then (if maxH then string.format("HP %d/%d", maxH, maxH) else "HP Cheio")
+				else (if maxH then string.format("HP %d/%d", mem.Hp, maxH) else ("HP " .. tostring(mem.Hp)))
 			UI.button(uScroll, {
 				Name = "UseMem_" .. idx,
 				Text = string.format("%s (%s%s)", mem.Name, hpTxt, if mem.Status then (" | " .. mem.Status) else ""),
@@ -1122,17 +1132,18 @@ renderChoiceState = function(payload)
 		local cw = (1 - gap * (n - 1)) / n
 		for i, off in ipairs(offers) do
 			local rTone = TowerRelics.RarityColor[off.Rarity] or "panelAlt"
+			local isChosen = payload.Picked == true and payload.PickedRelicId == off.Id
 			local card, cface = UI.panel(cCardsBox, {
 				Name = "RelicCard_" .. off.Id,
 				Class = "TextButton",
 				Size = UDim2.fromScale(cw, 1),
 				Position = UDim2.fromScale((i - 1) * (cw + gap), 0),
-				Color = if payload.Picked then "slot" else "panelAlt",
+				Color = if isChosen then "green" elseif payload.Picked then "slot" else "panelAlt",
 				Corner = 0.10,
-				StrokeColor = select(2, UI.pair(rTone)),
-				StrokeMult = 1.4,
+				StrokeColor = if isChosen then T.Palette.gold else select(2, UI.pair(rTone)),
+				StrokeMult = if isChosen then 2.0 else 1.4,
 			})
-			UI.chip(cface, string.upper(off.RarityName or off.Rarity), rTone, { Name = "Rar", Size = UDim2.fromScale(0.86, 0.11), Position = UDim2.fromScale(0.5, 0.05), AnchorPoint = Vector2.new(0.5, 0) })
+			UI.chip(cface, if isChosen then "ESCOLHIDA" else string.upper(off.RarityName or off.Rarity), if isChosen then "gold" else rTone, { Name = "Rar", Size = UDim2.fromScale(0.86, 0.11), Position = UDim2.fromScale(0.5, 0.05), AnchorPoint = Vector2.new(0.5, 0) })
 			UI.icon(cface, off.Icon or "star", { Name = "Icon", Size = UDim2.fromScale(0.36, 0.24), Position = UDim2.fromScale(0.5, 0.22), AnchorPoint = Vector2.new(0.5, 0), AspectAxis = Enum.DominantAxis.Height })
 			UI.text(cface, off.Name, { Name = "Title", Size = UDim2.fromScale(0.92, 0.14), Position = UDim2.fromScale(0.04, 0.47), Role = "Body", Color = "gold" })
 			UI.text(cface, string.format("[%s] %d/%d", off.CategoryLabel, off.CurrentStacks or 0, off.MaxStacks or 1), { Name = "Cat", Size = UDim2.fromScale(0.92, 0.08), Position = UDim2.fromScale(0.04, 0.61), Role = "Small", Color = "inkSoft" })
@@ -1269,7 +1280,10 @@ renderChoiceState = function(payload)
 	addHdr("ORDEM DO TIME (SUBIR POSI\u{c7}\u{c3}O)", "inkSoft")
 	for idx, mem in ipairs(run.Members or {}) do
 		ord += 1
-		local hpTxt = if mem.Hp == 0 then "KO" elseif mem.Hp == nil then "100%" else tostring(mem.Hp)
+		local maxH = tonumber(mem.MaxHp)
+		local hpTxt = if mem.Hp == 0 then "KO"
+			elseif mem.Hp == nil then (if maxH then (maxH .. "/" .. maxH) else "100%")
+			else (if maxH then (tostring(mem.Hp) .. "/" .. maxH) else tostring(mem.Hp))
 		UI.button(cSideScroll, {
 			Name = "Ord_" .. idx,
 			Text = string.format("%d. %s (%s)", idx, mem.Name, hpTxt),
@@ -1306,6 +1320,16 @@ cRerollBtn.Activated:Connect(function()
 	local res = invokeChoiceAction({ Action = "Reroll", Format = currentChoiceState.Format })
 	if res then
 		renderChoiceState(res)
+	end
+end)
+
+cPauseBtn.Activated:Connect(function()
+	if not currentChoiceState then
+		return
+	end
+	local res = invokeChoiceAction({ Action = "Pause", Format = currentChoiceState.Format })
+	if res then
+		choiceWin.Close(true)
 	end
 end)
 
@@ -1347,15 +1371,18 @@ local evHeader = UI.text(evBody, "", { Name = "Hdr", Size = UDim2.fromScale(1, 0
 local evDesc = UI.text(evBody, "", { Name = "Desc", Size = UDim2.fromScale(1, 0.16), Position = UDim2.fromScale(0, 0.11), Role = "Body", Color = "onDark", AlignX = Enum.TextXAlignment.Left, Wrap = true, StrokeMult = 0.35 })
 local evExtraScroll = UI.scroll(evBody, { Name = "Extra", Size = UDim2.fromScale(1, 0.46), Position = UDim2.fromScale(0, 0.29), Gap = 0.03, Flat = true })
 local evMsg = UI.text(evBody, "", { Name = "Msg", Size = UDim2.fromScale(1, 0.07), Position = UDim2.fromScale(0, 0.77), Role = "Small", Color = "hpLow", AlignX = Enum.TextXAlignment.Left })
-local evSkipBtn = UI.button(evBody, { Name = "SkipEventBtn", Text = "IGNORAR E SEGUIR", Color = "grey", Size = UDim2.fromScale(0.36, 0.13), Position = UDim2.fromScale(0, 0.86), Role = "Small" })
-local evAcceptBtn = UI.button(evBody, { Name = "AcceptEventBtn", Text = "ACEITAR", Icon = "tick", Layout = "row", Color = "green", Size = UDim2.fromScale(0.58, 0.13), Position = UDim2.fromScale(1, 0.86), AnchorPoint = Vector2.new(1, 0), Role = "Body" })
+local evPauseBtn = UI.button(evBody, { Name = "PauseEventBtn", Text = "PAUSAR", Color = "slot", Size = UDim2.fromScale(0.18, 0.13), Position = UDim2.fromScale(0, 0.86), Role = "Small" })
+local evSkipBtn = UI.button(evBody, { Name = "SkipEventBtn", Text = "IGNORAR", Color = "grey", Size = UDim2.fromScale(0.24, 0.13), Position = UDim2.fromScale(0.20, 0.86), Role = "Small" })
+local evAcceptBtn = UI.button(evBody, { Name = "AcceptEventBtn", Text = "ACEITAR", Icon = "tick", Layout = "row", Color = "green", Size = UDim2.fromScale(0.53, 0.13), Position = UDim2.fromScale(1, 0.86), AnchorPoint = Vector2.new(1, 0), Role = "Body" })
 
 local currentEventPayload = nil
 local selectedSacrificeRelicId: string? = nil
+local altarButtons: { [string]: TextButton } = {}
 
 local function renderEventState(payload)
 	currentEventPayload = payload
 	selectedSacrificeRelicId = nil
+	table.clear(altarButtons)
 	evMsg.Text = ""
 	local ev = payload.Event or {}
 	evHeader.Text = string.format("Andar %d  |  %s  |  %d Fichas", tonumber(payload.Floor) or 1, tostring(ev.Name or "Evento"), tonumber(payload.Tokens) or 0)
@@ -1372,7 +1399,7 @@ local function renderEventState(payload)
 	elseif ev.Id == "AltarMisterioso" then
 		local ups = payload.Upgradeables or {}
 		for idx, u in ipairs(ups) do
-			UI.button(evExtraScroll, {
+			local btn = UI.button(evExtraScroll, {
 				Name = "AltarPick_" .. u.Id,
 				Text = string.format("Trocar %s (%s -> %s)", u.Name, u.Rarity, u.NextRarity),
 				Color = "panelAlt",
@@ -1383,10 +1410,14 @@ local function renderEventState(payload)
 				LayoutOrder = idx,
 				OnClick = function()
 					selectedSacrificeRelicId = u.Id
+					for otherId, ob in pairs(altarButtons) do
+						UI.paint(ob, if otherId == u.Id then "green" else "panelAlt")
+					end
 					evMsg.TextColor3 = T.Palette.gold
 					evMsg.Text = "Selecionada: " .. u.Name .. ". Clique em ACEITAR para trocar!"
 				end,
 			})
+			altarButtons[u.Id] = btn
 		end
 		UI.setDisabled(evAcceptBtn, #ups == 0, "purple")
 	else
@@ -1397,11 +1428,39 @@ local function renderEventState(payload)
 	eventWin.Open()
 end
 
+local function invokeEventAction(req)
+	if choiceBusy then
+		return nil
+	end
+	choiceBusy = true
+	local ok, res = Remotes:WaitForChild("TowerRunAction"):InvokeServer(req)
+	choiceBusy = false
+	if not ok then
+		evMsg.TextColor3 = T.Palette.hpLow
+		evMsg.Text = tostring(res or "Erro no evento.")
+		UI.play("error")
+		return nil
+	end
+	UI.play("click")
+	evMsg.Text = ""
+	return res
+end
+
+evPauseBtn.Activated:Connect(function()
+	if not currentEventPayload then
+		return
+	end
+	local res = invokeEventAction({ Action = "Pause", Format = currentEventPayload.Format })
+	if res then
+		eventWin.Close(true)
+	end
+end)
+
 evSkipBtn.Activated:Connect(function()
 	if not currentEventPayload then
 		return
 	end
-	local res = invokeChoiceAction({ Action = "ResolveEvent", Format = currentEventPayload.Format, Accept = false })
+	local res = invokeEventAction({ Action = "ResolveEvent", Format = currentEventPayload.Format, Accept = false })
 	if res then
 		eventWin.Close(true)
 	end
@@ -1417,18 +1476,17 @@ evAcceptBtn.Activated:Connect(function()
 		evMsg.Text = "Selecione primeiro qual Rel\u{ed}quia deseja trocar!"
 		return
 	end
-	local ok, res = Remotes:WaitForChild("TowerRunAction"):InvokeServer({
+	local res = invokeEventAction({
 		Action = "ResolveEvent",
 		Format = currentEventPayload.Format,
 		Accept = true,
 		SacrificeRelicId = selectedSacrificeRelicId,
 	})
-	if ok then
+	if res then
 		eventWin.Close(true)
-	else
-		evMsg.TextColor3 = T.Palette.hpLow
-		evMsg.Text = tostring(res or "Erro no evento.")
-		UI.play("error")
+		if typeof(res) == "table" and typeof(res.Message) == "string" and res.Message ~= "" then
+			UI.toast(res.Message, "good")
+		end
 	end
 end)
 

@@ -180,10 +180,13 @@ local function hideRunTooltip()
 	runTooltip.Visible = false
 end
 
+local currentRunHudData = nil
+
 local function updateTowerRunHud(hudData)
 	UI.clear(runHudChips)
 	hideRunTooltip()
-	if typeof(hudData) ~= "table" then
+	currentRunHudData = if typeof(hudData) == "table" then hudData else nil
+	if not currentRunHudData then
 		runHudBar.Visible = false
 		return
 	end
@@ -245,7 +248,10 @@ local function updateTowerRunHud(hudData)
 	for _, rel in ipairs(hudData.Relics or {}) do
 		local tone = if rel.Rarity == "Lendaria" then "lendario" elseif rel.Rarity == "Epica" then "epico" elseif rel.Rarity == "Rara" then "raro" else "panelAlt"
 		local cntTxt = if (rel.Count or 1) > 1 then ("x" .. tostring(rel.Count)) else ""
-		addChip(rel.Icon or "star", cntTxt, tone, string.format("<b>%s</b> (%s)", rel.Name, rel.Rarity or "Comum"), rel.Desc or "")
+		local holdersTxt = if typeof(rel.Holders) == "table" and #rel.Holders > 0
+			then ("\nPortador: " .. table.concat(rel.Holders, ", "))
+			else ""
+		addChip(rel.Icon or "star", cntTxt, tone, string.format("<b>%s</b> (%s)", rel.Name, rel.Rarity or "Comum"), (rel.Desc or "") .. holdersTxt)
 	end
 	for _, pact in ipairs(hudData.Pacts or {}) do
 		addChip(pact.Icon or "sword", "P", "red", string.format("<b>%s</b> (Pacto de Risco)", pact.Name), pact.Desc or "")
@@ -2284,11 +2290,34 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 			local m = current.State[side].Team[ev.Slot]
 			if m then
 				m.Hp = ev.Hp
+				if ev.Revived then
+					m.Fainted = false
+					m.Status = nil
+				end
 			end
 			if ev.Active then
 				local healSlot = ev.FieldSlot or 1
 				setHp(cardFor(side, healSlot), ev.Hp, ev.MaxHp)
+				if ev.Revived then
+					setStatus(cardFor(side, healSlot), nil)
+					StatusVfx.Clear(slotModelFor(side, healSlot))
+				end
 				popNumber(slotModelFor(side, healSlot), "+" .. ev.Amount, T.Palette.hpHigh)
+			end
+			if side == "Player" and ev.ItemId and currentRunHudData and currentRunHudData.RunItems and currentRunHudData.RunItems[ev.ItemId] then
+				currentRunHudData.RunItems[ev.ItemId] = math.max(0, currentRunHudData.RunItems[ev.ItemId] - 1)
+				if currentRunHudData.RunItems[ev.ItemId] <= 0 then
+					currentRunHudData.RunItems[ev.ItemId] = nil
+				end
+				updateTowerRunHud(currentRunHudData)
+			end
+		elseif ev.Kind == "ItemUsed" then
+			if side == "Player" and ev.ItemId and currentRunHudData and currentRunHudData.RunItems and currentRunHudData.RunItems[ev.ItemId] then
+				currentRunHudData.RunItems[ev.ItemId] = math.max(0, currentRunHudData.RunItems[ev.ItemId] - 1)
+				if currentRunHudData.RunItems[ev.ItemId] <= 0 then
+					currentRunHudData.RunItems[ev.ItemId] = nil
+				end
+				updateTowerRunHud(currentRunHudData)
 			end
 		elseif ev.Kind == "Miss" then
 			local targetSide = ev.TargetSide or (if side == "Player" then "Enemy" else "Player")

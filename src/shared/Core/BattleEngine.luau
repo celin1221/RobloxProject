@@ -245,7 +245,27 @@ function BattleEngine.New(opts)
 	self.FirstHitCritDone = false
 	-- [lado] = { slot1, ... } enquanto o dono precisa escolher o(s) proximo(s)
 	self.PendingReplace = {}
+	self:_SyncFallenAllyBonus("Player")
 	return self
+end
+
+function BattleEngine:_SyncFallenAllyBonus(side: string)
+	if side ~= "Player" or not self.RunRelics or not self.RunRelics.FallenAllyAtk or self.RunRelics.FallenAllyAtk <= 0 then
+		return
+	end
+	local fallen = 0
+	for _, m in ipairs(self.Sides[side].Team) do
+		if m.Hp <= 0 then
+			fallen += 1
+		end
+	end
+	local bonus = math.min(self.RunRelics.FallenAllyAtkCap or 0.30, fallen * self.RunRelics.FallenAllyAtk)
+	for _, m in ipairs(self.Sides[side].Team) do
+		m.RelicStatMults = m.RelicStatMults or {}
+		local baseAtk = m.RelicStatMults._BaseAttack or m.RelicStatMults.Attack or 1
+		m.RelicStatMults._BaseAttack = baseAtk
+		m.RelicStatMults.Attack = baseAtk * (1 + bonus)
+	end
 end
 
 function BattleEngine:IsDouble(): boolean
@@ -788,6 +808,7 @@ function BattleEngine:_CheckThresholdPassive(side: string, fieldSlot: number, ba
 				push({
 					Kind = "Heal",
 					Side = side,
+					Slot = self:ActiveIndex(side, fieldSlot),
 					FieldSlot = fieldSlot,
 					Active = true,
 					Amount = healed,
@@ -1010,10 +1031,27 @@ end
 
 -- Acao automatica quando o tempo do turno acaba (golpe aleatorio com PP, ou o golpe reserva)
 function BattleEngine:AutoAction(side: string)
-	if self:IsDouble() then
-		return AIController.ChooseActionsDouble("Facil", self.Sides[side], self.Sides[otherSide(side)], self.Rng)
+	local function clampChoiceLock(actor, act)
+		if act and act.Kind == "Move" and actor and actor.RelicMods and actor.RelicMods.ChoiceLock and actor.ChoiceLockedMoveId then
+			for idx, slot in ipairs(actor.Moves or {}) do
+				if slot.Id == actor.ChoiceLockedMoveId and slot.Pp > 0 then
+					act.Index = idx
+					break
+				end
+			end
+		end
+		return act
 	end
-	return AIController.ChooseAction("Facil", self:Active(side), self:Active(otherSide(side)), self.Rng)
+	if self:IsDouble() then
+		local act = AIController.ChooseActionsDouble("Facil", self.Sides[side], self.Sides[otherSide(side)], self.Rng)
+		if act and act.Kind == "Double" and typeof(act.Actions) == "table" then
+			for _, sub in ipairs(act.Actions) do
+				clampChoiceLock(self:ActiveAt(side, sub.FieldSlot), sub)
+			end
+		end
+		return act
+	end
+	return clampChoiceLock(self:Active(side), AIController.ChooseAction("Facil", self:Active(side), self:Active(otherSide(side)), self.Rng))
 end
 
 -- Substituicao automatica: proximo(s) de pe na ordem do time
@@ -1243,6 +1281,7 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 	local spreadMult = if isSpread and #targets >= 2 then DamageCalc.SPREAD_MULTIPLIER else 1
 	local multiTarget = #targets > 1
 	local selfFieldEffectDone = false
+	local dealtAnyDamage = false
 	local aPassive, aEff = passiveOf(actor)
 	local aRelic = actor.RelicMods
 	if aRelic and aRelic.ChoiceLock and not actor.ChoiceLockedMoveId and move.Id ~= Moves.FALLBACK_ID then
@@ -1386,6 +1425,7 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 					push({
 						Kind = "Heal",
 						Side = side,
+						Slot = self:ActiveIndex(side, fieldSlot),
 						FieldSlot = fieldSlot,
 						Active = true,
 						Amount = healed,
@@ -1396,11 +1436,15 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 				end
 			end
 
+			if finalDmg > 0 then
+				dealtAnyDamage = true
+			end
 			local targetFainted = t.Battler.Hp <= 0
 			if targetFainted then
-				self:_Faint(t.Side, t.FieldSlot, push)
+				local reallyFainted = self:_Faint(t.Side, t.FieldSlot, push)
+				targetFainted = reallyFainted
 				-- Passivas ao nocautear um adversario (Sede de Vitoria / Despertar Hollow)
-				if not self.Winner and t.Side ~= side and actor.Hp > 0 and aEff and (aEff.OnKoSelfBuff or aEff.OnKoHealFraction) then
+				if reallyFainted and not self.Winner and t.Side ~= side and actor.Hp > 0 and aEff and (aEff.OnKoSelfBuff or aEff.OnKoHealFraction) then
 					self:_PushPassive(side, fieldSlot, actor, push, actor.Name .. " ativou " .. (aPassive and aPassive.Name or "Passiva") .. "!")
 					if aEff.OnKoSelfBuff then
 						self:_ApplyStatStage(side, fieldSlot, actor, aEff.OnKoSelfBuff.Stat, aEff.OnKoSelfBuff.Stages, false, push, side)
@@ -1412,6 +1456,7 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 							push({
 								Kind = "Heal",
 								Side = side,
+								Slot = self:ActiveIndex(side, fieldSlot),
 								FieldSlot = fieldSlot,
 								Active = true,
 								Amount = koHeal,
@@ -1423,17 +1468,21 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 					end
 				end
 				-- Vontade do Fogo (Reliquia de Anime Naruto 3+): cura 5% do time ao derrotar inimigo
-				if not self.Winner and side == "Player" and t.Side ~= side and self.RunRelics and self.RunRelics.OnKoHealTeam and self.RunRelics.OnKoHealTeam > 0 then
+				if reallyFainted and not self.Winner and side == "Player" and t.Side ~= side and self.RunRelics and self.RunRelics.OnKoHealTeam and self.RunRelics.OnKoHealTeam > 0 then
 					local frac = self.RunRelics.OnKoHealTeam
+					local healedAny = false
 					for idx, ally in ipairs(self.Sides[side].Team) do
 						if ally.Hp > 0 and ally.Hp < ally.MaxHp then
 							local healAmt = math.min(ally.MaxHp - ally.Hp, math.max(1, math.floor(ally.MaxHp * frac)))
 							ally.Hp += healAmt
+							healedAny = true
 							local fs = self:FieldSlotOf(side, idx)
-							push({ Kind = "Heal", Side = side, FieldSlot = fs, Active = fs ~= nil, TeamIndex = idx, Amount = healAmt, Hp = ally.Hp, MaxHp = ally.MaxHp })
+							push({ Kind = "Heal", Side = side, Slot = idx, FieldSlot = fs, Active = fs ~= nil, Amount = healAmt, Hp = ally.Hp, MaxHp = ally.MaxHp })
 						end
 					end
-					push({ Kind = "Message", Text = "Vontade do Fogo restaurou o time!" })
+					if healedAny then
+						push({ Kind = "Message", Text = "Vontade do Fogo restaurou o time!" })
+					end
 				end
 			else
 				-- Passivas de limiar de HP no defensor (Instinto Zenkai / Vontade de D)
@@ -1453,25 +1502,6 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 					MaxHp = actor.MaxHp,
 					Recoil = true,
 					Text = actor.Name .. " sofreu " .. th .. " do Colete Espinhoso!",
-				})
-				if actor.Hp <= 0 then
-					self:_Faint(side, fieldSlot, push)
-				end
-			end
-
-			-- Pedra da Vida (Reliquia Equipavel: perde 10% do HP maximo ao atacar)
-			if not self.Winner and finalDmg > 0 and actor.Hp > 0 and aRelic and aRelic.LifeOrbRecoil then
-				local rec = math.max(1, math.floor(actor.MaxHp * aRelic.LifeOrbRecoil))
-				actor.Hp = math.max(0, actor.Hp - rec)
-				push({
-					Kind = "Damage",
-					Side = side,
-					FieldSlot = fieldSlot,
-					Amount = rec,
-					Hp = actor.Hp,
-					MaxHp = actor.MaxHp,
-					Recoil = true,
-					Text = actor.Name .. " perdeu " .. rec .. " HP pela Pedra da Vida!",
 				})
 				if actor.Hp <= 0 then
 					self:_Faint(side, fieldSlot, push)
@@ -1543,6 +1573,25 @@ function BattleEngine:_DoMove(side: string, fieldSlot: number, action, push)
 			else
 				self:_ApplyEffect(side, fieldSlot, t.Side, t.FieldSlot, move.Effect, true, multiTarget, push)
 			end
+		end
+	end
+
+	-- Pedra da Vida (Reliquia Equipavel: perde 10% do HP maximo 1x por ataque que causou dano)
+	if dealtAnyDamage and not self.Winner and actor.Hp > 0 and aRelic and aRelic.LifeOrbRecoil then
+		local rec = math.max(1, math.floor(actor.MaxHp * aRelic.LifeOrbRecoil))
+		actor.Hp = math.max(0, actor.Hp - rec)
+		push({
+			Kind = "Damage",
+			Side = side,
+			FieldSlot = fieldSlot,
+			Amount = rec,
+			Hp = actor.Hp,
+			MaxHp = actor.MaxHp,
+			Recoil = true,
+			Text = actor.Name .. " perdeu " .. rec .. " HP pela Pedra da Vida!",
+		})
+		if actor.Hp <= 0 then
+			self:_Faint(side, fieldSlot, push)
 		end
 	end
 end
@@ -1949,6 +1998,7 @@ function BattleEngine:_ApplyEffect(actorSide: string, actorSlot: number, hitSide
 		push({
 			Kind = "Heal",
 			Side = targetSide,
+			Slot = self:ActiveIndex(targetSide, targetSlot),
 			FieldSlot = targetSlot,
 			Active = true,
 			Amount = healed,
@@ -2029,6 +2079,7 @@ function BattleEngine:_DoSwitch(side: string, fieldSlot: number, index: number, 
 		outgoing.Stages = freshStages()
 		outgoing.Protected = false
 		outgoing.ProtectStreak = 0
+		outgoing.ChoiceLockedMoveId = nil
 		-- Veneno Grave reinicia o contador ao sair de campo (volta para 1/16 na proxima entrada)
 		if outgoing.Status == "Toxic" then
 			outgoing.StatusTurns = 0
@@ -2037,6 +2088,7 @@ function BattleEngine:_DoSwitch(side: string, fieldSlot: number, index: number, 
 	incoming.Protected = false
 	incoming.ProtectStreak = 0
 	incoming.SturdyUsed = false
+	incoming.ChoiceLockedMoveId = nil
 	if incoming.Status == "Toxic" then
 		incoming.StatusTurns = 0
 	end
@@ -2127,7 +2179,8 @@ function BattleEngine:_DoItem(side: string, fieldSlot: number, itemId: string, t
 		target.Status = nil
 		target.StatusTurns = 0
 		target.Stages = freshStages()
-		push({ Kind = "Heal", Side = side, Slot = targetIndex, FieldSlot = targetFieldSlot, Active = targetFieldSlot ~= nil, Amount = target.Hp, Hp = target.Hp, MaxHp = target.MaxHp, ItemId = itemId, Text = "Voc\u{ea} usou " .. item.Name .. ". " .. target.Name .. " voltou com " .. target.Hp .. " de HP!" })
+		self:_SyncFallenAllyBonus(side)
+		push({ Kind = "Heal", Side = side, Slot = targetIndex, FieldSlot = targetFieldSlot, Active = targetFieldSlot ~= nil, Revived = true, Amount = target.Hp, Hp = target.Hp, MaxHp = target.MaxHp, ItemId = itemId, Text = "Voc\u{ea} usou " .. item.Name .. ". " .. target.Name .. " voltou com " .. target.Hp .. " de HP!" })
 		return
 	end
 	if item.Kind == "HealHP" then
@@ -2162,10 +2215,11 @@ function BattleEngine:_DoFlee(side: string, push)
 	end
 end
 
-function BattleEngine:_Faint(side: string, fieldSlot: number, push)
+function BattleEngine:_Faint(side: string, fieldSlot: number, push): boolean
+	local teamIdx = self:ActiveIndex(side, fieldSlot)
 	local battler = self:ActiveAt(side, fieldSlot)
 	if not battler then
-		return
+		return false
 	end
 	if battler.RelicMods and typeof(battler.RelicMods.PhoenixRevive) == "number" and not battler.PhoenixUsed then
 		battler.PhoenixUsed = true
@@ -2175,34 +2229,21 @@ function BattleEngine:_Faint(side: string, fieldSlot: number, push)
 		push({
 			Kind = "Heal",
 			Side = side,
+			Slot = teamIdx,
 			FieldSlot = fieldSlot,
 			Active = true,
+			Revived = true,
 			Amount = battler.Hp,
 			Hp = battler.Hp,
 			MaxHp = battler.MaxHp,
 			Text = battler.Name .. " reviveu pela Pena da F\u{e9}nix!",
 		})
-		return
+		return false
 	end
 	battler.Status = nil
 	battler.StatusTurns = 0
 	push({ Kind = "Faint", Side = side, FieldSlot = fieldSlot, Text = battler.Name .. " desmaiou!" })
-	-- Sonho dos Mares (One Piece 3+): +10% ATK por aliado desmaiado (max 30%)
-	if side == "Player" and self.RunRelics and self.RunRelics.FallenAllyAtk and self.RunRelics.FallenAllyAtk > 0 then
-		local fallen = 0
-		for _, m in ipairs(self.Sides[side].Team) do
-			if m.Hp <= 0 then
-				fallen += 1
-			end
-		end
-		local bonus = math.min(self.RunRelics.FallenAllyAtkCap or 0.30, fallen * self.RunRelics.FallenAllyAtk)
-		for _, m in ipairs(self.Sides[side].Team) do
-			m.RelicStatMults = m.RelicStatMults or {}
-			local baseAtk = m.RelicStatMults._BaseAttack or m.RelicStatMults.Attack or 1
-			m.RelicStatMults._BaseAttack = baseAtk
-			m.RelicStatMults.Attack = baseAtk * (1 + bonus)
-		end
-	end
+	self:_SyncFallenAllyBonus(side)
 	if aliveCount(self.Sides[side]) == 0 then
 		self.Winner = otherSide(side)
 		self.EndReason = "Faint"
@@ -2210,6 +2251,7 @@ function BattleEngine:_Faint(side: string, fieldSlot: number, push)
 	elseif (self.Sides[side].SideEffects.MalevolentShrine or 0) > 0 and not self:_HasAliveSukunaOnField(side) then
 		self:_CollapseDomain(side, push, false)
 	end
+	return true
 end
 
 -- Fim do turno (GDD secao 5): queimadura, veneno, sono, passivas de regeneracao e efeitos de campo (Barrier/Tailwind)
@@ -2274,6 +2316,7 @@ function BattleEngine:_EndOfTurn(push)
 						push({
 							Kind = "Heal",
 							Side = side,
+							Slot = self:ActiveIndex(side, fs),
 							FieldSlot = fs,
 							Active = true,
 							Amount = healed,

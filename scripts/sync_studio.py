@@ -1895,16 +1895,126 @@ assert(sg.BattleGui.BattleClient.Source:find("TowerRunHud", 1, true) and sg.Towe
 assert(not sss.Tower.TowerService.Source:find("IsWeekendXp", 1, true) and sss.Tower.TowerService.Source:find("Retention.XpMultiplier", 1, true),
     "TowerService must use Retention.XpMultiplier(Clock.Now())")
 
--- Test 37: TorreRogueLikeEtapa2 (Events, Elite Challenge, Pacts, UI)
+-- Test 37: TorreRogueLikeEtapa2 (Events, Elite Challenge, Pacts, UI & Bug Audit Regressions)
 assert(#TowerRelics.EventOrder == 4, "Expected 4 Tower events")
 assert(#TowerRelics.PactOrder == 3, "Expected 3 Tower Pacts")
 assert(TowerRelics.NextRarity("Comum") == "Rara" and TowerRelics.NextRarity("Rara") == "Epica" and TowerRelics.NextRarity("Lendaria") == nil,
     "Expected NextRarity progression")
 local rolledEpica = TowerRelics.RollOneByRarity("Epica", {}, {}, Random.new(12))
 assert(rolledEpica ~= nil and TowerRelics.Get(rolledEpica).Rarity == "Epica", "Expected Epica relic roll")
+-- RollOneByRarity must NEVER return Equip relic when allowEquip ~= true, even when all non-Equip of that rarity are maxed
+local maxedNonEquipEpica = {}
+for _, rId in ipairs(TowerRelics.Order) do
+    local rd = TowerRelics.Get(rId)
+    if rd and rd.Rarity == "Epica" and rd.Category ~= "Equip" then
+        maxedNonEquipEpica[rId] = rd.MaxStacks or 1
+    end
+end
+assert(TowerRelics.RollOneByRarity("Epica", maxedNonEquipEpica, {}, Random.new(13), false) == nil,
+    "RollOneByRarity(allowEquip=false) must NOT return phantom Equip relics")
+assert(TowerRelics.HasFreeEquipSlot({ "u1" }, { u1 = { "FaixaFoco" } }) == true, "HasFreeEquipSlot expected true with 1/2")
+assert(TowerRelics.HasFreeEquipSlot({ "u1" }, { u1 = { "FaixaFoco", "PedraVida" } }) == false, "HasFreeEquipSlot expected false with 2/2")
 assert(TowerRelics.EliteChallenge.StatBonus == 0.25 and TowerRelics.Pacts.PactoSangue.GoldMult == 0.50, "Expected Elite & Pact configs")
-assert(sg.TowerGui.TowerClient.Source:find("RunEventWindow", 1, true) and sg.TowerGui.TowerClient.Source:find("ToggleEliteBtn", 1, true),
+
+-- Audit Regression 1: SonhoDosMares applies on BattleEngine.New for already-fainted allies and recalculates on Revive
+local bSonho = BattleEngine.New({
+    Player = { Team = {
+        { CharacterId = "Kaen", Level = 30, Moves = { "Fortificacao" } },
+        { CharacterId = "Raiko", Level = 30, Hp = 0, Moves = { "Fortificacao" } },
+    } },
+    Enemy = { Team = { { CharacterId = "San", Level = 30, Moves = { "Fortificacao" } } } },
+    RunRelics = { FallenAllyAtk = 0.10, FallenAllyAtkCap = 0.30 },
+    Bag = { Reviver = 1 },
+    Seed = 3701,
+})
+assert(math.abs((bSonho.Sides.Player.Team[1].RelicStatMults.Attack or 1) - 1.10) < 1e-6,
+    "SonhoDosMares must boost Attack at battle start when an ally enters fainted")
+local evRev = bSonho:ResolveTurn({ Kind = "Item", ItemId = "Reviver", TargetIndex = 2 }, { Kind = "Move", Index = 1 })
+assert(math.abs((bSonho.Sides.Player.Team[1].RelicStatMults.Attack or 1) - 1.00) < 1e-6,
+    "SonhoDosMares must recalculate back to 1.0 when fainted ally is revived")
+local sawRevEv = false
+for _, e in ipairs(evRev) do
+    if e.Kind == "Heal" and e.Revived == true and e.Slot == 2 then sawRevEv = true end
+end
+assert(sawRevEv, "Revive item must emit Heal event with Revived=true and Slot=2")
+
+-- Audit Regression 2: PenaFenix revive returns false (does NOT trigger OnKoHealTeam / VontadeDoFogo), emits Slot+Revived
+local bPhx = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Kaen", Level = 50, Hp = 40, Moves = { "CorteBasico" } } } },
+    Enemy = { Team = { { CharacterId = "Raiko", Level = 10, Hp = 1, RelicMods = { PhoenixRevive = 0.50 }, Moves = { "Fortificacao" } } } },
+    RunRelics = { OnKoHealTeam = 0.25 },
+    Seed = 3702,
+})
+local kaenHpBefore = bPhx.Sides.Player.Team[1].Hp
+local evPhx1 = bPhx:ResolveTurn({ Kind = "Move", Index = 1 }, { Kind = "Move", Index = 1 })
+assert(bPhx.Sides.Enemy.Team[1].PhoenixUsed == true and bPhx.Sides.Enemy.Team[1].Hp > 0, "PenaFenix must revive enemy with >0 HP")
+assert(bPhx.Sides.Player.Team[1].Hp == kaenHpBefore, "OnKoHealTeam must NOT heal when defender revived via PenaFenix")
+local sawPhxRev = false
+for _, e in ipairs(evPhx1) do
+    if e.Kind == "Heal" and e.Side == "Enemy" and e.Slot == 1 and e.Revived == true then sawPhxRev = true end
+end
+assert(sawPhxRev, "PenaFenix must emit Heal event with Slot=1 and Revived=true")
+
+-- Audit Regression 3: FaixaEscolha (ChoiceLock) obeyed by AutoAction and cleared on Switch
+local bChoice = BattleEngine.New({
+    Player = { Team = {
+        { CharacterId = "Kaen", Level = 30, RelicMods = { ChoiceLock = true }, Moves = { "CorteBasico", "Fortificacao" } },
+        { CharacterId = "Raiko", Level = 30, Moves = { "Fortificacao" } },
+    } },
+    Enemy = { Team = { { CharacterId = "San", Level = 30, Moves = { "Fortificacao" } } } },
+    Seed = 3703,
+})
+bChoice:ResolveTurn({ Kind = "Move", Index = 1 }, { Kind = "Move", Index = 1 })
+assert(bChoice.Sides.Player.Team[1].ChoiceLockedMoveId == "CorteBasico", "FaixaEscolha must lock onto CorteBasico")
+for _ = 1, 5 do
+    local autoAct = bChoice:AutoAction("Player")
+    assert(autoAct.Kind == "Move" and autoAct.Index == 1, "AutoAction must obey ChoiceLockedMoveId")
+end
+bChoice:ResolveTurn({ Kind = "Switch", Index = 2 }, { Kind = "Move", Index = 1 })
+assert(bChoice.Sides.Player.Team[1].ChoiceLockedMoveId == nil, "FaixaEscolha lock must clear when switching out")
+
+-- Audit Regression 4: PedraVida (LifeOrbRecoil) triggers ONCE per attack on 2x2 spread move hitting 2 targets
+local bOrb = BattleEngine.New({
+    Format = "2x2",
+    Player = { Team = {
+        { CharacterId = "Kaen", Level = 30, RelicMods = { LifeOrbRecoil = 0.10, DamageBonus = 0.30 }, Moves = { "CorteGiratorio" } },
+        { CharacterId = "Raiko", Level = 30, Moves = { "Fortificacao" } },
+    } },
+    Enemy = { Team = {
+        { CharacterId = "San", Level = 40, Moves = { "Fortificacao" } },
+        { CharacterId = "Byakuya", Level = 40, Moves = { "Fortificacao" } },
+    } },
+    Seed = 3704,
+})
+local evOrb = bOrb:ResolveTurn(
+    { Kind = "Double", Actions = { { FieldSlot = 1, Kind = "Move", Index = 1 }, { FieldSlot = 2, Kind = "Move", Index = 1 } } },
+    { Kind = "Double", Actions = { { FieldSlot = 1, Kind = "Move", Index = 1 }, { FieldSlot = 2, Kind = "Move", Index = 1 } } }
+)
+local orbRecoilCount = 0
+for _, e in ipairs(evOrb) do
+    if e.Kind == "Damage" and e.Recoil == true and typeof(e.Text) == "string" and e.Text:find("Pedra da Vida", 1, true) then
+        orbRecoilCount += 1
+    end
+end
+assert(orbRecoilCount == 1, "PedraVida must trigger exactly ONCE on 2x2 spread move, got " .. tostring(orbRecoilCount))
+
+-- Audit Regression 5: Server & Client guardrails (NextTransition PendingEvent, HealHP, Pause, InventoryService unlock, Event UI)
+local tsSrc37 = sss.Tower.TowerService.Source
+assert(tsSrc37:find("sr.PendingChoice or sr.PendingEvent", 1, true), "TowerService NextTransition must suppress curtain on PendingEvent")
+assert(tsSrc37:find('item.Kind == "HealHP"', 1, true) and tsSrc37:find("item.Percent", 1, true), "TowerService UseRunItem must match Items.luau HealHP/Percent schema")
+assert(tsSrc37:find('act == "Pause"', 1, true) and tsSrc37:find("grantRunRelic", 1, true) and tsSrc37:find("memberRunMaxHp", 1, true), "TowerService must support Pause, grantRunRelic and memberRunMaxHp")
+assert(tsSrc37:find('sacDef.Category == "Equip"', 1, true), "AltarMisterioso must reject Equip relics server-side")
+local invSrc37 = sss.Economy.InventoryService.Source
+local _, invLockCnt = invSrc37:gsub("LockRunReason", "")
+assert(invLockCnt == 1, "InventoryService must only lock UseCandy (not out-of-battle Use potions), got " .. tostring(invLockCnt))
+local tcSrc37 = sg.TowerGui.TowerClient.Source
+assert(tcSrc37:find("RunEventWindow", 1, true) and tcSrc37:find("ToggleEliteBtn", 1, true),
     "TowerClient must include RunEventWindow and ToggleEliteBtn")
+assert(tcSrc37:find("PauseRunBtn", 1, true) and tcSrc37:find("PauseEventBtn", 1, true) and tcSrc37:find("invokeEventAction", 1, true),
+    "TowerClient must include PauseRunBtn, PauseEventBtn and invokeEventAction")
+local bcSrc37 = sg.BattleGui.BattleClient.Source
+assert(bcSrc37:find("ev.Revived", 1, true) and bcSrc37:find("rel.Holders", 1, true) and bcSrc37:find('ev.Kind == "ItemUsed"', 1, true),
+    "BattleClient must handle ev.Revived, Equip Holders tooltip, and live RunItems decrement")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
