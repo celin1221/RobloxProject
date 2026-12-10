@@ -98,11 +98,11 @@ end
 --------------------------------------------------------------------
 local canvas = UI.screen(gui)
 
--- HUD minimalista da Torre Infinita Rogue-like (sempre visivel na batalha com hover tooltip)
+-- HUD minimalista da Torre Infinita Rogue-like (posicionado ABAIXO do Log de batalha + linha de Modificadores)
 local runHudBar = UI.panel(canvas, {
 	Name = "TowerRunHud",
 	Size = UDim2.fromScale(0.46, 0.105),
-	Position = UDim2.fromScale(0.015, 0.015),
+	Position = UDim2.fromScale(0.015, 0.175),
 	MaxSize = Vector2.new(540, 62),
 	Color = "panel",
 	Corner = 0.24,
@@ -112,13 +112,39 @@ local runHudBar = UI.panel(canvas, {
 local runHudFace = runHudBar:FindFirstChild("Face") :: Frame
 local runHudHeader = UI.text(runHudFace, "", {
 	Name = "RunHeader",
-	Size = UDim2.fromScale(0.96, 0.36),
+	Size = UDim2.fromScale(0.76, 0.36),
 	Position = UDim2.fromScale(0.02, 0.04),
 	Role = "Small",
 	Color = "gold",
 	AlignX = Enum.TextXAlignment.Left,
 	StrokeMult = 0.4,
 	ZIndex = 13,
+})
+local runHudTokBox = UI.frame(runHudFace, {
+	Name = "TokenBox",
+	Size = UDim2.fromScale(0.20, 0.38),
+	Position = UDim2.fromScale(0.98, 0.03),
+	AnchorPoint = Vector2.new(1, 0),
+	ZIndex = 13,
+})
+UI.icon(runHudTokBox, "tower_token", {
+	Name = "TokenIcon",
+	Size = UDim2.fromScale(0.32, 0.92),
+	Position = UDim2.fromScale(0.02, 0.5),
+	AnchorPoint = Vector2.new(0, 0.5),
+	AspectAxis = Enum.DominantAxis.Height,
+	ZIndex = 14,
+})
+local runHudTokensLbl = UI.text(runHudTokBox, "0", {
+	Name = "TokenQty",
+	Size = UDim2.fromScale(0.66, 0.94),
+	Position = UDim2.fromScale(0.98, 0.5),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Role = "Small",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Right,
+	StrokeMult = 0.45,
+	ZIndex = 14,
 })
 local runHudChips = UI.frame(runHudFace, {
 	Name = "Chips",
@@ -134,10 +160,25 @@ do
 	hl.SortOrder = Enum.SortOrder.LayoutOrder
 	hl.Parent = runHudChips
 end
+-- Linha leve de modificadores/buffs gerais do time (sem card, logo abaixo do HUD de itens/reliquias)
+local runModifiersLabel = UI.text(canvas, "", {
+	Name = "TowerRunModifiers",
+	Size = UDim2.fromScale(0.50, 0.055),
+	Position = UDim2.fromScale(0.015, 0.285),
+	MaxSize = Vector2.new(580, 38),
+	Role = "Small",
+	Color = "inkSoft",
+	AlignX = Enum.TextXAlignment.Left,
+	Wrap = true,
+	Rich = true,
+	StrokeMult = 0.65,
+	Visible = false,
+	ZIndex = 12,
+})
 local runTooltip, runTooltipFace = UI.panel(canvas, {
 	Name = "TowerRunTooltip",
 	Size = UDim2.fromScale(0.32, 0.14),
-	Position = UDim2.fromScale(0.015, 0.13),
+	Position = UDim2.fromScale(0.015, 0.29),
 	MaxSize = Vector2.new(380, 96),
 	Color = "slot",
 	Corner = 0.20,
@@ -189,13 +230,15 @@ local function updateTowerRunHud(hudData)
 	currentRunHudData = if typeof(hudData) == "table" then hudData else nil
 	if not currentRunHudData then
 		runHudBar.Visible = false
+		runModifiersLabel.Visible = false
 		return
 	end
 	runHudBar.Visible = true
 	local kindTag = if hudData.IsElite then " [ELITE]" elseif hudData.FloorKind == "Boss" then " [CHEFE]" elseif hudData.FloorKind == "Trainer" then " [TREINADOR]" else ""
 	local curseTag = if (hudData.CurseFloors or 0) > 0 then (" | Mald." .. tostring(hudData.CurseFloors)) else ""
-	runHudHeader.Text = string.format("ANDAR %d%s  |  %s  |  %d Fichas%s",
-		tonumber(hudData.Floor) or 1, kindTag, tostring(hudData.BiomeName or ""), tonumber(hudData.Tokens) or 0, curseTag)
+	runHudHeader.Text = string.format("ANDAR %d%s  |  %s%s",
+		tonumber(hudData.Floor) or 1, kindTag, tostring(hudData.BiomeName or ""), curseTag)
+	runHudTokensLbl.Text = tostring(tonumber(hudData.Tokens) or 0)
 
 	local order = 0
 	local function addChip(iconName: string, badgeTxt: string, colorTone: string, tipTitle: string, tipDesc: string)
@@ -273,6 +316,14 @@ local function updateTowerRunHud(hudData)
 			StrokeMult = 0.3,
 			ZIndex = 14,
 		})
+	end
+	local mods = hudData.Modifiers
+	if typeof(mods) == "table" and #mods > 0 then
+		runModifiersLabel.Text = "<font color='#FFD84A'><b>Modificadores:</b></font> " .. table.concat(mods, "  \u{b7}  ")
+		runModifiersLabel.Visible = true
+	else
+		runModifiersLabel.Text = ""
+		runModifiersLabel.Visible = false
 	end
 end
 gui.DisplayOrder = 10
@@ -454,8 +505,9 @@ local function showPassiveBanner(side: string?, actorName: string?, passiveName:
 	UI.setIcon(passiveBannerIcon, if tier == "Secret" or tier == "Unique" then "star" else "sparkle")
 	passiveBannerTitle.Text = string.format("<font color='%s'><b>%s</b></font>  \u{b7}  %s", tierHex, passiveName or "Passiva", actorName or "")
 	passiveBanner.AnchorPoint = Vector2.new(if isEnemy then 1 else 0, 0)
-	local startPos = UDim2.fromScale(if isEnemy then 1.04 else -0.04, 0.185)
-	local endPos = UDim2.fromScale(if isEnemy then 0.985 else 0.015, 0.185)
+	local bannerY = if (not isEnemy and runHudBar.Visible) then 0.345 else 0.185
+	local startPos = UDim2.fromScale(if isEnemy then 1.04 else -0.04, bannerY)
+	local endPos = UDim2.fromScale(if isEnemy then 0.985 else 0.015, bannerY)
 	passiveBanner.Position = startPos
 	passiveBanner.Visible = true
 	TweenService:Create(passiveBanner, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = endPos }):Play()
@@ -1536,7 +1588,7 @@ local function refreshAll(instant: boolean?)
 	refreshActorPrompt()
 	UI.setText(fleeButton, if current.State.CanFlee then "FUGIR" else "DESISTIR")
 	UI.setIcon(fleeButton.Face.Icon, if current.State.CanFlee then "run" else "flag")
-	local noItems = current.State.Mode == "PvP" or current.State.Mode == "Practice"
+	local noItems = current.State.Mode == "PvP" or current.State.Mode == "Practice" or current.State.NoItems == true
 	UI.setDisabled(bagButton, noItems, "green")
 end
 
@@ -1855,6 +1907,7 @@ local function closeBattle()
 	setInBattle(false)
 	resultLabel.Visible = false
 	runHudBar.Visible = false
+	runModifiersLabel.Visible = false
 	hideRunTooltip()
 	restoreCamera()
 	setControls(true)
@@ -1887,6 +1940,9 @@ bagButton.Activated:Connect(function()
 			return
 		elseif current.State.Mode == "Practice" then
 			log("Itens desativados no Treino.")
+			return
+		elseif current.State.NoItems == true then
+			log("Itens desativados na Torre Infinita (use a Loja entre andares).")
 			return
 		end
 		refreshBag()

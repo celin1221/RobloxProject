@@ -1850,7 +1850,7 @@ assert(Tower.FloorKind(10) == "Boss" and Tower.FloorKind(30) == "Boss", "Expecte
 assert(Tower.IsChoiceFloor(5) and Tower.IsChoiceFloor(15) and Tower.IsChoiceFloor(30) and not Tower.IsChoiceFloor(6), "Expected Choice floors every 5")
 assert(Tower.EnemyCountForFloor(1, "1x1") == 1 and Tower.EnemyCountForFloor(1, "2x2") == 2, "Expected 1/2 enemies on normal floor")
 assert(Tower.EnemyCountForFloor(3, "1x1") == 2 and Tower.EnemyCountForFloor(15, "1x1") == 3 and Tower.EnemyCountForFloor(3, "2x2") == 4, "Expected Trainer count")
-assert(Tower.EnemyCountForFloor(10, "1x1") == 6, "Expected 6 enemies on Boss floor")
+assert(Tower.EnemyCountForFloor(10, "1x1") == 4 and Tower.EnemyCountForFloor(10, "2x2") == 4, "Expected 4 enemies on Boss floor")
 assert(Tower.FloorLevel(1) == 25 and Tower.FloorLevel(3) == 26 and Tower.FloorLevel(51) == 50, "Expected fixed floor level starting at 25")
 assert(Tower.Modes.Infinito.HealBetweenFloors == 0, "Expected no automatic heal between normal Infinite floors")
 local b1 = Tower.FloorRarityWeights(1, false)
@@ -1998,10 +1998,27 @@ for _, e in ipairs(evOrb) do
 end
 assert(orbRecoilCount == 1, "PedraVida must trigger exactly ONCE on 2x2 spread move, got " .. tostring(orbRecoilCount))
 
--- Audit Regression 5: Server & Client guardrails (NextTransition PendingEvent, HealHP, Pause, InventoryService unlock, Event UI)
+-- Audit Regression 5: Server & Client guardrails (Instant Shop, NoItems, Modifiers HUD, tower_token icon, Global RewardPopup)
+assert(#TowerRelics.ShopItems == 6, "Expected 6 instant-use ShopItems, got " .. tostring(#TowerRelics.ShopItems))
+assert(TowerRelics.ShopById.Pocao50Run and TowerRelics.ShopById.Pocao50Run.Cost == 6 and TowerRelics.ShopById.ElixirTimeRun and TowerRelics.ShopById.ElixirSupremoRun,
+    "Expected Pocao50Run (6), ElixirTimeRun (10) and ElixirSupremoRun (12)")
+assert(TowerRelics.ShopById.PocaoRun == nil, "Legacy PocaoRun (+20 HP) must be removed")
+local bNoIt = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Kaen", Level = 30, Hp = 50, Moves = { "Fortificacao" } } } },
+    Enemy = { Team = { { CharacterId = "San", Level = 30, Moves = { "Fortificacao" } } } },
+    NoItems = true,
+    Bag = { Pocao = 3 },
+    Seed = 3705,
+})
+local okIt, errIt = bNoIt:ValidateAction("Player", { Kind = "Item", ItemId = "Pocao", TargetIndex = 1 })
+assert(not okIt and bNoIt:Snapshot().NoItems == true and #bNoIt:Snapshot().Bag == 0,
+    "BattleEngine NoItems=true must block items and send empty Bag in Snapshot")
+
 local tsSrc37 = sss.Tower.TowerService.Source
-assert(tsSrc37:find("sr.PendingChoice or sr.PendingEvent", 1, true), "TowerService NextTransition must suppress curtain on PendingEvent")
-assert(tsSrc37:find('item.Kind == "HealHP"', 1, true) and tsSrc37:find("item.Percent", 1, true), "TowerService UseRunItem must match Items.luau HealHP/Percent schema")
+assert(tsSrc37:find('shopDef.Kind == "HealPct"', 1, true) and tsSrc37:find('shopDef.Kind == "HealTeamPct"', 1, true) and tsSrc37:find('shopDef.Kind == "FullRestore"', 1, true),
+    "TowerService BuyShop must apply instant-use HealPct, HealTeamPct and FullRestore")
+assert(tsSrc37:find("RewardPopupService.ShowAndWait", 1, true) and tsSrc37:find("RewardPopupService.Show(", 1, true) and tsSrc37:find("NoItems = noItems == true", 1, true),
+    "TowerService must wire RewardPopupService (floor-by-floor in Infinite + completion in Classic/Gym) and NoItems")
 assert(tsSrc37:find('act == "Pause"', 1, true) and tsSrc37:find("grantRunRelic", 1, true) and tsSrc37:find("memberRunMaxHp", 1, true), "TowerService must support Pause, grantRunRelic and memberRunMaxHp")
 assert(tsSrc37:find('sacDef.Category == "Equip"', 1, true), "AltarMisterioso must reject Equip relics server-side")
 local invSrc37 = sss.Economy.InventoryService.Source
@@ -2012,11 +2029,20 @@ assert(tcSrc37:find("RunEventWindow", 1, true) and tcSrc37:find("ToggleEliteBtn"
     "TowerClient must include RunEventWindow and ToggleEliteBtn")
 assert(tcSrc37:find("PauseRunBtn", 1, true) and tcSrc37:find("PauseEventBtn", 1, true) and tcSrc37:find("invokeEventAction", 1, true),
     "TowerClient must include PauseRunBtn, PauseEventBtn and invokeEventAction")
+assert(tcSrc37:find("tower_token", 1, true) and tcSrc37:find("pendingShopBuy", 1, true),
+    "TowerClient must display tower_token icon and instant-use shop picker")
 local bcSrc37 = sg.BattleGui.BattleClient.Source
 assert(bcSrc37:find("ev.Revived", 1, true) and bcSrc37:find("rel.Holders", 1, true) and bcSrc37:find('ev.Kind == "ItemUsed"', 1, true),
     "BattleClient must handle ev.Revived, Equip Holders tooltip, and live RunItems decrement")
 assert(bcSrc37:find('local Items = require(DataFolder:WaitForChild("Items"))', 1, true) and bcSrc37:find("pcall(updateTowerRunHud", 1, true) and bcSrc37:find("data.CloseDelay", 1, true),
-    "BattleClient must require Items for RunItems chips, pcall updateTowerRunHud, and obey CloseDelay")
+    "BattleClient must require Items, pcall updateTowerRunHud, and obey CloseDelay")
+assert(bcSrc37:find("TowerRunModifiers", 1, true) and bcSrc37:find("tower_token", 1, true) and bcSrc37:find("current.State.NoItems", 1, true),
+    "BattleClient must render TowerRunModifiers below TowerRunHud, tower_token icon, and disable Bag when NoItems=true")
+local uiMod37 = require(rs.UI:Clone())
+assert(uiMod37.Icons.tower_token == 104480814023918, "UI.Icons.tower_token must be registered with approved Image ID")
+assert(sg:FindFirstChild("RewardPopupGui") and sg.RewardPopupGui:IsA("ScreenGui") and sg.RewardPopupGui:FindFirstChild("RewardPopupClient"),
+    "StarterGui.RewardPopupGui must exist as ScreenGui with RewardPopupClient")
+assert(sss.Battle:FindFirstChild("RewardPopupService"), "Missing ServerScriptService.Battle.RewardPopupService")
 local bCfg37 = require(sss.Battle.BattleConfig:Clone())
 assert((bCfg37.EventDelay.Faint or 9) <= 0.9 and (bCfg37.EventDelay.Summary or 9) <= 0.1 and (bCfg37.EventDelay.SummaryMaxTotal or 9) <= 0.5,
     "BattleConfig must keep post-KO Faint + SummaryMaxTotal fast (<= 0.9s + 0.5s)")

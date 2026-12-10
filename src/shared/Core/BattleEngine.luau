@@ -235,7 +235,8 @@ function BattleEngine.New(opts)
 	self.CaptureBlocked = opts.CaptureBlocked
 	-- GDD secao 5: fugir so contra selvagens; torre e PvP tem Desistir (derrota)
 	self.CanFlee = if opts.CanFlee ~= nil then opts.CanFlee == true else self.Mode == "Wild"
-	self.Bag = table.clone(opts.Bag or {})
+	self.NoItems = opts.NoItems == true
+	self.Bag = if self.NoItems then {} else table.clone(opts.Bag or {})
 	self.Turn = 1
 	self.State = "WaitingForInput"
 	self.Winner = nil -- "Player" | "Enemy" | "None"
@@ -502,8 +503,8 @@ function BattleEngine:_ValidateSlotAction(side: string, fieldSlot: number, actio
 		end
 		return true
 	elseif action.Kind == "Item" then
-		if self.Mode == "PvP" then
-			return false, "Itens desativados no PvP."
+		if self.Mode == "PvP" or self.NoItems then
+			return false, if self.Mode == "PvP" then "Itens desativados no PvP." else "Itens desativados na Torre Infinita (use a Loja entre andares)."
 		end
 		if side ~= "Player" then
 			return false, "A\u{e7}\u{e3}o inv\u{e1}lida."
@@ -2484,12 +2485,13 @@ function BattleEngine:Snapshot(view: string?)
 		State = if self.State == "WaitingForReplacement" and not self.PendingReplace.Player then "WaitingForOpponent" else self.State,
 		Mode = self.Mode,
 		CanFlee = self.CanFlee,
+		NoItems = self.NoItems == true,
 		MustStruggle = not hasUsableMove(self:Active("Player")),
 		MustStruggleSlots = struggleSlots("Player"),
 		PendingReplaceSlots = pendingSlots("Player"),
 		Player = sideInfo("Player"),
 		Enemy = sideInfo("Enemy"),
-		Bag = if self.Mode == "PvP" then {} else bag,
+		Bag = if self.Mode == "PvP" or self.NoItems then {} else bag,
 	}
 end
 

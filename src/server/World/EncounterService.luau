@@ -22,6 +22,7 @@ local Benefits = require(Data.Benefits)
 local Genetics = require(Data:WaitForChild("Genetics"))
 
 local BattleService = require(ServerScriptService:WaitForChild("Battle"):WaitForChild("BattleService"))
+local RewardPopupService = require(ServerScriptService.Battle:WaitForChild("RewardPopupService"))
 local CharacterLibrary = require(ServerScriptService:WaitForChild("CharacterLibrary"))
 local PlayerDataService = require(ServerScriptService:WaitForChild("Data"):WaitForChild("PlayerDataService"))
 local ProgressionService = require(ServerScriptService.Data:WaitForChild("ProgressionService"))
@@ -209,6 +210,7 @@ startEncounter = function(player: Player, model: Model)
 		KeepPlayer = true,
 		OnEnd = function(battle, result)
 			local lines = {}
+			local popItems = {}
 			local profile = PlayerDataService.Get(player)
 			if not profile then
 				return lines
@@ -217,14 +219,24 @@ startEncounter = function(player: Player, model: Model)
 				local toTeam = #profile.Team < MAX_TEAM
 				local _, albumLines = ProgressionService.AddCharacter(player, battle.Captured.CharacterId, battle.Captured.Level, toTeam, nil, battle.Captured.Genetics, { Source = "Capture" })
 				table.insert(lines, def.Name .. " entrou para " .. (if toTeam then "o seu time." else "a sua cole\u{e7}\u{e3}o (base)."))
+				table.insert(popItems, { Icon = "seal_superior", Label = def.Name .. " (Nv. " .. info.Level .. ")", Tone = "lendario", Tag = "CAPTURA" })
 				for _, l in ipairs(albumLines or {}) do
 					table.insert(lines, l)
 				end
 				info.Outcome = "Captured"
 			elseif result == "Win" then
 				info.Outcome = "Defeated"
+				table.insert(popItems, { Icon = "sparkle", Label = "Vit\u{f3}ria + XP ganho", Tone = "teal" })
 			else
 				info.Outcome = result
+			end
+			if #popItems > 0 then
+				info.PendingPopup = {
+					Title = if info.Outcome == "Captured" then "PERSONAGEM CAPTURADO!" else "BATALHA VENCIDA!",
+					Subtitle = def.Name .. " · Nv. " .. info.Level,
+					Accent = if info.Outcome == "Captured" then "lendario" else "green",
+					Items = popItems,
+				}
 			end
 			PlayerDataService.MarkChanged(player)
 			task.spawn(PlayerDataService.SaveNow, player)
@@ -240,12 +252,17 @@ startEncounter = function(player: Player, model: Model)
 			if r then
 				r.Anchored = false
 			end
+			local pop = info.PendingPopup
+			info.PendingPopup = nil
 			if info.Outcome == "Captured" or info.Outcome == "Defeated" then
 				removeWild(model, true)
 			else
 				info.Busy = false
 				info.Outcome = nil
 				model.Parent = info.Folder
+			end
+			if pop then
+				RewardPopupService.Show(player, pop)
 			end
 		end,
 	})

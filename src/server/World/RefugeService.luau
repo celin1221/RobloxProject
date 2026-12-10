@@ -34,6 +34,7 @@ local PlayerDataService = require(ServerScriptService:WaitForChild("Data"):WaitF
 local AccountLevelService = require(ServerScriptService.Data:WaitForChild("AccountLevelService"))
 local ProgressionService = require(ServerScriptService.Data:WaitForChild("ProgressionService"))
 local BattleService = require(ServerScriptService:WaitForChild("Battle"):WaitForChild("BattleService"))
+local RewardPopupService = require(ServerScriptService.Battle:WaitForChild("RewardPopupService"))
 local TowerService = require(ServerScriptService:WaitForChild("Tower"):WaitForChild("TowerService"))
 local BaseService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("BaseService"))
 local AwakeningService = require(ServerScriptService.Economy:WaitForChild("AwakeningService"))
@@ -681,6 +682,7 @@ startWild = function(player: Player, entryId)
 		KeepPlayer = true,
 		OnEnd = function(battle, result)
 			local lines = {}
+			local popItems = {}
 			local profile = PlayerDataService.Get(player)
 			if not profile then
 				return lines
@@ -690,19 +692,23 @@ startWild = function(player: Player, entryId)
 				local toTeam = #profile.Team < MAX_TEAM
 				local _, albumLines = ProgressionService.AddCharacter(player, battle.Captured.CharacterId, battle.Captured.Level, toTeam, nil, battle.Captured.Genetics, { Source = "Refuge" })
 				table.insert(lines, def.Name .. " entrou para " .. (if toTeam then "o seu time." else "a sua cole\u{e7}\u{e3}o."))
+				table.insert(popItems, { Icon = "seal_superior", Label = def.Name .. " (Nv. " .. entry.Level .. ")", Tone = "lendario", Tag = "CAPTURA" })
 				for _, l in ipairs(albumLines or {}) do
 					table.insert(lines, l)
 				end
 				rr.Captures += 1
 				outcome = "Captured"
 				AccountLevelService.AddXp(player, AccountLevel.XpSources.RefugeCapture, "Captura no Ref\u{fa}gio", true)
+				table.insert(popItems, { Icon = "sparkle", Label = "+" .. AccountLevel.XpSources.RefugeCapture .. " XP Conta", Tone = "blue" })
 			elseif result == "Win" then
 				local gold = Refuge.GoldPerLevel * entry.Level
 				profile.Gold += gold
 				table.insert(lines, "+" .. gold .. " gold.")
+				table.insert(popItems, { Icon = "coin", Label = "+" .. gold .. " Gold", Tone = "gold" })
 				rr.WildDefeated += 1
 				outcome = "Defeated"
 				AccountLevelService.AddXp(player, AccountLevel.XpSources.RefugeWildDefeat, "Selvagem no Ref\u{fa}gio", true)
+				table.insert(popItems, { Icon = "sparkle", Label = "+" .. AccountLevel.XpSources.RefugeWildDefeat .. " XP Conta", Tone = "blue" })
 			end
 			if outcome then
 				removePending(rr, entryId)
@@ -713,9 +719,11 @@ startWild = function(player: Player, entryId)
 				end
 				if id and id ~= "full" then
 					table.insert(lines, "Algo caiu no Ba\u{fa}: " .. (if qty > 1 then qty .. " de " else "") .. itemName(id) .. "!")
+					table.insert(popItems, { Icon = RewardPopupService.IconForItem(id), Label = "+" .. qty .. " " .. itemName(id), Tone = RewardPopupService.ToneForItem(id), Tag = "BA\u{da}" })
 				end
 				if candy and candy ~= "full" then
 					table.insert(lines, "Um " .. itemName(candy) .. " caiu no Ba\u{fa}!")
+					table.insert(popItems, { Icon = RewardPopupService.IconForItem(candy), Label = "+1 " .. itemName(candy), Tone = RewardPopupService.ToneForItem(candy), Tag = "BA\u{da}" })
 				end
 				-- Essencia de Classe do selvagem derrotado/capturado (28%)
 				local essId = def and Awakening.ClassEssence[def.Type]
@@ -724,8 +732,17 @@ startWild = function(player: Player, entryId)
 					if given > 0 then
 						local matDef = Awakening.GetMaterial(essId)
 						table.insert(lines, "Material obtido: +1x " .. (matDef and matDef.Name or essId) .. "!")
+						table.insert(popItems, { Icon = RewardPopupService.IconForMaterial(essId), Label = "+1 " .. (matDef and matDef.Name or essId), Tone = "teal" })
 					end
 				end
+			end
+			if #popItems > 0 then
+				model:SetAttribute("_PendingPopup", game:GetService("HttpService"):JSONEncode({
+					Title = if outcome == "Captured" then "CAPTURA NO REF\u{da}GIO!" else "VIT\u{d3}RIA NO REF\u{da}GIO!",
+					Subtitle = def.Name .. " · Nv. " .. entry.Level,
+					Accent = if outcome == "Captured" then "lendario" else "green",
+					Items = popItems,
+				}))
 			end
 			changed(player, true)
 			return lines
@@ -733,6 +750,7 @@ startWild = function(player: Player, entryId)
 		OnClosed = function(result)
 			fighting[player] = nil
 			busy[player] = nil
+			local rawPop = model and model:GetAttribute("_PendingPopup")
 			local refuge = refugeOf(player)
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -752,6 +770,14 @@ startWild = function(player: Player, entryId)
 			end
 			updateBau(player)
 			syncWild(player)
+			if typeof(rawPop) == "string" then
+				local okDec, dec = pcall(function()
+					return game:GetService("HttpService"):JSONDecode(rawPop)
+				end)
+				if okDec and typeof(dec) == "table" then
+					RewardPopupService.Show(player, dec)
+				end
+			end
 		end,
 	})
 	if not ok then

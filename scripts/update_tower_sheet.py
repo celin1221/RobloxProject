@@ -64,15 +64,16 @@ def parse_relics():
 def parse_shop():
     items = []
     pattern = re.compile(
-        r"\{\s*Id\s*=\s*\"([^\"]+)\",\s*ItemId\s*=\s*\"([^\"]+)\",\s*Name\s*=\s*\"([^\"]+)\",\s*Desc\s*=\s*\"([^\"]+)\",\s*Cost\s*=\s*(\d+),\s*Icon\s*=\s*\"([^\"]+)\"\s*\}"
+        r"\{\s*Id\s*=\s*\"([^\"]+)\",\s*Kind\s*=\s*\"([^\"]+)\"[^}]*?Target\s*=\s*\"([^\"]+)\",\s*Name\s*=\s*\"([^\"]+)\",\s*Desc\s*=\s*\"([^\"]+)\",\s*Cost\s*=\s*(\d+),\s*Icon\s*=\s*\"([^\"]+)\"\s*\}"
     )
     for m in pattern.finditer(RELICS_LUA):
         items.append({
             "Id": m.group(1),
-            "ItemId": m.group(2),
-            "Name": decode_luau_str(m.group(3)),
-            "Desc": decode_luau_str(m.group(4)),
-            "Cost": int(m.group(5)),
+            "Kind": m.group(2),
+            "Target": "Time" if m.group(3) == "Team" else "1 Aliado",
+            "Name": decode_luau_str(m.group(4)),
+            "Desc": decode_luau_str(m.group(5)),
+            "Cost": int(m.group(6)),
         })
     return items
 
@@ -103,11 +104,11 @@ def build():
         ("Modos Clássicos", "Fácil / Médio / Difícil", "Fácil: 2 lutas x 2 inimigos (700g + Doce Comum) | Médio: 3 lutas x 3 (2.200g + Superpoção + Doce Raro) | Difícil: 4 lutas x 4 (6.500g + Hiperpoção + Reviver + Doce Épico + 8 Gemas/dia)."),
         ("Identidade", "Substituição do Infinito", "Substitui o Infinito em 1x1 e 2x2 (placares independentes). Sem captura e sem drop de personagem."),
         ("Nível Fixo", "Nível inicial e escala", "Fixo: começa no Nv. 25 (menor nível da Torre Difícil) e sobe +1 nível a cada 2 andares (teto Nv. 50). +2% atributos/andar a partir do 10."),
-        ("Tipos de Andar", "Normal / Treinador / Chefe", "Normal: 1 inimigo (2 no 2x2). Treinador (a cada 3): 2-3 (4 no 2x2). Chefe do Bioma (a cada 10): 6 com Passiva (+20% atributos)."),
+        ("Tipos de Andar", "Normal / Treinador / Chefe", "Normal: 1 inimigo (2 no 2x2). Treinador (a cada 3): 2-3 (4 no 2x2). Chefe do Bioma (a cada 10): 4 com Passiva (+20% atributos)."),
         ("Múltiplos 3, 5 e 10", "Andar 15 (3 e 5)", "Luta de Treinador prevalece; acumula drops e abre Escolha da Run ao vencer."),
         ("Múltiplos 3, 5 e 10", "Andar 10, 20, 40, 50 (5 e 10)", "Chefe do Bioma; cura total + reviver, Baú de Marco e Escolha da Run com 1 Relíquia Épica garantida."),
         ("Múltiplos 3, 5 e 10", "Andar 30, 60, 90 (3, 5 e 10)", "Chefe do Bioma prevalece sobre Treinador; inclui Token Shiny 100% garantido + 2 Tokens de Passiva."),
-        ("Cura", "Entre andares", "HP, PP e status continuam sem cura automática entre lutas (use itens da run, Fonte Sagrada ou Amuleto Vital); cura total + reviver após Chefe."),
+        ("Cura e Loja", "Entre andares / Uso imediato", "Sem cura automática entre lutas e botão MOCHILA desativado em batalha na Infinita. Itens comprados na Loja de Fichas (Poção Vital 50%, Cura-Status, Éter PP, Reviver 50%, Elixir do Time +30% e Elixir Supremo 100%) são aplicados imediatamente na compra. Cura total + reviver após Chefe."),
         ("Tranca do Time", "Fora da Torre Infinita", "Membros em run ativa podem lutar fora, mas NÃO ganham XP nem recebem Doces, Estrelas, Passiva, Despertar, Shiny, Treino, venda ou fusão."),
         ("Salvamento", "DataStore por andar", "Salva andar, ordem, HP, Status, PP, Relíquias, Equipáveis, Fichas, Itens da Run, Escolha pendente e Bolsa da Run."),
         ("Bolsa da Run", "Entrega de recompensas", "100% entregue ao perder ou clicar Encerrar Run. XP dos personagens entra na hora por vitória."),
@@ -157,14 +158,14 @@ def build():
                 cell.fill = fill
     style_sheet(ws3, [20, 22, 14, 12, 14, 18, 66])
 
-    # Aba 4: Loja de Fichas
+    # Aba 4: Loja de Fichas (Uso Imediato)
     ws4 = wb.create_sheet("Loja de Fichas")
-    ws4.append(["ID Loja", "Item Real", "Nome", "Custo (Fichas)", "Descrição"])
+    ws4.append(["ID Loja", "Alvo", "Nome", "Custo (Fichas)", "Descrição (Uso Imediato na Compra)"])
     for i, s in enumerate(shop, start=2):
-        ws4.append([s["Id"], s["ItemId"], s["Name"], s["Cost"], s["Desc"]])
-    ws4.append(["Reroll_Gratis", "-", "1º Reroll por Escolha", 0, "1 reroll grátis em cada tela de Escolha (a cada 5 andares)."])
-    ws4.append(["Reroll_Pago", "-", "Rerolls Extras", "3 + 2*(n-1)", "Custa 3 Fichas no 1º extra, +2 a cada novo reroll na mesma escolha."])
-    style_sheet(ws4, [18, 16, 26, 16, 62])
+        ws4.append([s["Id"], s["Target"], s["Name"], s["Cost"], s["Desc"]])
+    ws4.append(["Reroll_Gratis", "Escolha", "1º Reroll por Escolha", 0, "1 reroll grátis em cada tela de Escolha (a cada 5 andares)."])
+    ws4.append(["Reroll_Pago", "Escolha", "Rerolls Extras", "3 + 2*(n-1)", "Custa 3 Fichas no 1º extra, +2 a cada novo reroll na mesma escolha."])
+    style_sheet(ws4, [18, 14, 28, 16, 64])
 
     # Aba 5: Eventos, Elite & Pactos (Etapa 2)
     ws5 = wb.create_sheet("Eventos, Elite & Pactos")

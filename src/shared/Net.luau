@@ -27,6 +27,8 @@ export type RemoteEventName =
 	| "AccountXpGain" -- Server -> Client: ganho de XP / subida de nivel da conta
 	| "RaidState"     -- Server -> Client: status global da Raid, lobby, combate 4x1 e captura pos-raid
 	| "TowerRunChoice"-- Server -> Client: abre/atualiza tela de Escolha da Run (a cada 5 andares) ou resumo final da run
+	| "ShowRewardPopup" -- Server -> Client: HUD rapido global de ganhos/drops pos-batalha (fecha com 1 clique em qualquer lugar)
+	| "RewardPopupAck"  -- Client -> Server: confirma que o jogador clicou para fechar o HUD de drops (usado para avancar andares da Torre Infinita)
 
 export type RemoteFunctionName =
 	"GetProfile"      -- Client -> Server: retorna snapshot do perfil salvo

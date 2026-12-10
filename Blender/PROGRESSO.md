@@ -2184,3 +2184,22 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - **Atraso longo entre derrotar o inimigo e exibir `"VITÓRIA!"` (`BattleConfig.luau`, `BattleService.luau`, `TowerService.luau`):**
   - Substituída a espera de `1,0s` por linha de resumo pós-batalha (XP/Gold/Doces/Recordes, que somava `5–12s` parados após o KO) por atraso escalonado com teto máximo `SummaryMaxTotal = 0,36s` (`Summary = 0,08s`), `Faint` ajustado de `1,4s` → `0,85s`, `Intro = 0,45s`, e `EndWait = 0,95s` quando há Escolha/Evento pendente na Torre Infinita (reduzindo o atraso total pós-KO de `12,40s` para `1,21s`).
 - **Validado:** `132/132 scripts 100% in sync`, **`Test 1..37 PASS`**, reprodução ao vivo em Play Mode com `RunItems = { Pocao = 1 }` confirmada verde (`InBattle=true`, `Root.Visible=true`, `CameraType=Scriptable`, **`0` erros no Console**). Place salvo na **versão 477** (`TeamCreate`).
+
+### Reformulação UX da Torre Infinita + HUD Global de Drops (1 Clique) + Ícone da Moeda da Torre (10/12/2026)
+- **Chefe mais dinâmico (`src/shared/Data/Tower.luau`):**
+  - Chefes de Bioma (a cada 10 andares, 1x1 e 2x2) reduzidos de `6` para **`4` personagens** (`TeamSize = 4`).
+- **Ícone próprio da Moeda/Ficha da Torre Infinita (`tower_token`):**
+  - Criado script `scripts/build_tower_token_icon.py` gerando `Blender/UI/icones/tower_token.png` (256×256 RGBA, contorno `#1A1233`, medalhão octogonal violeta/dourado com emblema da torre), enviado via Open Cloud (**Image ID `104480814023918`**, `Approved`) e registrado em `UI.Icons.tower_token`.
+  - Exibido no `TowerRunHud` em batalha, nas telas de Escolha/Evento (`RunChoiceWindow`/`RunEventWindow`), no menu da Torre e no novo HUD global de drops.
+- **Reposicionamento do HUD da Run & Modificadores Gerais (`BattleClient.client.luau`, `TowerService.luau`):**
+  - `TowerRunHud` movido para **abaixo** do log de batalha (`Y = 0.175`, zero sobreposição com `Log` que termina em `0.165`) e `PassiveCallout` esquerdo ajustado automaticamente.
+  - Adicionada linha limpa sem card **`TowerRunModifiers`** logo abaixo do HUD (`Y = 0.285`), listando automaticamente os modificadores/buffs gerais ativos do time (`ATQ`, `DEF`, `VEL`, `HP`, `CRIT`, `GOLD`, `DOCES`, `XP`, sinergias de Classe/Anime).
+- **Loja de Fichas com Uso Imediato (6 itens) + Mochila desativada na Infinita (`TowerRelics.luau`, `BattleEngine.luau`, `BattleService.luau`, `TowerService.luau`, `TowerClient.client.luau`):**
+  - Removida `Poção (+20 HP)` e a mochila de itens em batalha da Infinita (`NoItems = true` no `BattleEngine` + botão `MOCHILA` desativado em `BattleClient`).
+  - Nova loja de **6 itens aplicados imediatamente no ato da compra**: **Poção Vital 50% HP (`6`)**, **Cura-Status (`3`)**, **Éter +10 PP (`5`)**, **Reviver 50% HP (`8`)**, **Elixir do Time +30% HP em todos os vivos (`10`)** e **Elixir Supremo 100% HP + Status + PP (`12`)**.
+- **Novo HUD Global de Drops/Ganhos (`RewardPopupService.luau` + `RewardPopupGui/RewardPopupClient.client.luau` + `Net.luau`):**
+  - Popup rápido e minimalista que exibe os ganhos com ícones reais (incluindo `tower_token`, `coin`, `gem`, `doce_*`, `insignia_*`, `ore_*`, `star`, `trophy`) e **fecha com 1 clique em qualquer lugar da tela** (ou `Espaço`/`Enter`/`E`).
+  - Integrado em **todos os modos do jogo**: **Torre Infinita** (aparece **a cada andar vencido** e o 1 clique já avança para o próximo andar/Escolha/Evento via `RewardPopupAck`), **Torre Clássica** (ao concluir), **Ginásios** (ao vencer o Líder), **Refúgio e Encontros Selvagens** (ao vencer/capturar), **Raid Global** (ao concluir/sair) e **PvP Casual/Competitivo** (ao finalizar partida).
+- **Planilha, Docs & Validação:**
+  - Atualizados `scripts/update_tower_sheet.py` → `Planilha_Torre.xlsx` / `Blender/Planilha_Torre.xlsx`, `Blender/Torre_Roguelike.md`, `Blender/GDD.md` e `Test 36`/`Test 37` em `scripts/sync_studio.py`.
+  - `134/134 scripts 100% in sync`, **`Test 1..37 PASS`**, Play Mode E2E ao vivo confirmado (`BATTLE_HUD_OK LogEnd=0.165 < HudY=0.175 < ModY=0.285 | Tok=14`, `POPUP_VISIBLE_OK chips=5, tower_token=true`, clique real fechando e confirmando `RewardPopupAck` no servidor, **`0` erros no Console**). Place salvo na **versão 478** (`TeamCreate`).

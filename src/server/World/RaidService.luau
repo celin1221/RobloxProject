@@ -40,6 +40,7 @@ local Clock = require(DataSvc:WaitForChild("Clock"))
 
 local BattleFolder = ServerScriptService:WaitForChild("Battle")
 local BattleService = require(BattleFolder:WaitForChild("BattleService"))
+local RewardPopupService = require(BattleFolder:WaitForChild("RewardPopupService"))
 local ArenaManager = require(BattleFolder:WaitForChild("ArenaManager"))
 local CharacterLibrary = require(ServerScriptService:WaitForChild("CharacterLibrary"))
 
@@ -459,6 +460,11 @@ local function cleanupRaid(raid)
 			ArenaManager.ReturnToPlaza(p)
 			if p.Parent then
 				RaidStateRE:FireClient(p, "RaidClosed", {})
+				local pop = raid.PendingPopups and raid.PendingPopups[p]
+				if pop then
+					raid.PendingPopups[p] = nil
+					RewardPopupService.Show(p, pop)
+				end
 			end
 		end
 	end
@@ -479,6 +485,11 @@ local function releasePlayerFromRaid(player: Player, raid)
 	ArenaManager.ReturnToPlaza(player)
 	if player.Parent then
 		RaidStateRE:FireClient(player, "RaidClosed", {})
+		local pop = raid.PendingPopups and raid.PendingPopups[player]
+		if pop then
+			raid.PendingPopups[player] = nil
+			RewardPopupService.Show(player, pop)
+		end
 	end
 	-- Verifica se ainda restou algum humano conectado na Raid
 	local anyLeft = false
@@ -699,6 +710,34 @@ local function runRaidLoop(raid)
 					PlayerDataService.MarkChanged(p)
 					task.spawn(PlayerDataService.SaveNow, p)
 					canCapture = true
+					raid.PendingPopups = raid.PendingPopups or {}
+					local rItems = {}
+					if (rewards.Gold or 0) > 0 then
+						table.insert(rItems, { Icon = "coin", Label = "+" .. rewards.Gold .. " Gold", Tone = "gold", Tag = if isMvp then "MVP" else nil })
+					end
+					if (rewards.CharXp or 0) > 0 then
+						table.insert(rItems, { Icon = "sparkle", Label = "+" .. rewards.CharXp .. " XP Lutador", Tone = "teal" })
+					end
+					if (rewards.AccountXp or 0) > 0 then
+						table.insert(rItems, { Icon = "star", Label = "+" .. rewards.AccountXp .. " XP Conta", Tone = "blue" })
+					end
+					if (rewards.OrePerStat or 0) > 0 then
+						table.insert(rItems, { Icon = "ore_atq", Label = "+" .. rewards.OrePerStat .. " Min\u{e9}rios (cada)", Tone = "raro" })
+					end
+					if (rewards.PassiveTokens or 0) > 0 then
+						table.insert(rItems, { Icon = "star", Label = "+" .. rewards.PassiveTokens .. " Token Passiva", Tone = "epico" })
+					end
+					if (rewards.ShinyTokens or 0) > 0 then
+						table.insert(rItems, { Icon = "sparkle", Label = "+" .. rewards.ShinyTokens .. " Token Shiny", Tone = "lendario" })
+					end
+					if #rItems > 0 then
+						raid.PendingPopups[p] = {
+							Title = "RAID " .. tostring(raid.Stars) .. " ESTRELAS CONCLU\u{cd}DA!",
+							Subtitle = engine.Boss.Name .. (if isMvp then " · Voc\u{ea} foi o MVP!" else ""),
+							Accent = "lendario",
+							Items = rItems,
+						}
+					end
 				end
 
 				raid.CaptureEligibility[p] = {

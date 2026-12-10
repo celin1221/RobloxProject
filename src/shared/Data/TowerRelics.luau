@@ -57,13 +57,14 @@ function TowerRelics.BiomeForFloor(floor: number)
 	return TowerRelics.Biomes[idx]
 end
 
--- Loja rapida na tela de Escolha (paga com Fichas da Torre ganhas na run)
+-- Loja rapida na tela de Escolha (paga com Fichas da Torre ganhas na run; uso IMEDIATO no ato da compra!)
 TowerRelics.ShopItems = {
-	{ Id = "PocaoRun", ItemId = "Pocao", Name = "Poção (+20 HP)", Desc = "Restaura 20 HP de um aliado na run.", Cost = 2, Icon = "heal" },
-	{ Id = "SuperpocaoRun", ItemId = "Superpocao", Name = "Superpoção (+50 HP)", Desc = "Restaura 50 HP de um aliado na run.", Cost = 4, Icon = "heal" },
-	{ Id = "CuraStatusRun", ItemId = "CuraStatus", Name = "Cura-Status", Desc = "Remove qualquer status negativo de um aliado.", Cost = 3, Icon = "potion" },
-	{ Id = "EterRun", ItemId = "Eter", Name = "Éter (+10 PP)", Desc = "Restaura 10 PP de um golpe.", Cost = 5, Icon = "potion" },
-	{ Id = "ReviverRun", ItemId = "Reviver", Name = "Reviver (50% HP)", Desc = "Revive um aliado desmaiado com 50% do HP.", Cost = 7, Icon = "heart" },
+	{ Id = "Pocao50Run", Kind = "HealPct", Fraction = 0.50, Target = "Single", Name = "Po\u{e7}\u{e3}o Vital (50% HP)", Desc = "Restaura 50% do HP M\u{e1}ximo de 1 aliado vivo na hora.", Cost = 6, Icon = "heal" },
+	{ Id = "CuraStatusRun", Kind = "CureStatus", Target = "Single", Name = "Cura-Status", Desc = "Remove qualquer status negativo de 1 aliado na hora.", Cost = 3, Icon = "potion" },
+	{ Id = "EterRun", Kind = "RestorePP", Amount = 10, Target = "Single", Name = "\u{c9}ter (+10 PP)", Desc = "Restaura +10 PP nos golpes de 1 aliado na hora.", Cost = 5, Icon = "potion" },
+	{ Id = "ReviverRun", Kind = "Revive", Fraction = 0.50, Target = "Single", Name = "Reviver (50% HP)", Desc = "Revive 1 aliado desmaiado com 50% do HP na hora.", Cost = 8, Icon = "heart" },
+	{ Id = "ElixirTimeRun", Kind = "HealTeamPct", Fraction = 0.30, Target = "Team", Name = "Elixir do Time (+30% HP)", Desc = "Restaura +30% do HP M\u{e1}ximo de TODOS os aliados vivos na hora.", Cost = 10, Icon = "heal" },
+	{ Id = "ElixirSupremoRun", Kind = "FullRestore", Target = "Single", Name = "Elixir Supremo (100%)", Desc = "Restaura 100% HP, cura status e enche todo o PP de 1 aliado vivo.", Cost = 12, Icon = "sparkle" },
 }
 
 TowerRelics.ShopById = {}

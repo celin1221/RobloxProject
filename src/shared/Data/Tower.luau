@@ -37,7 +37,7 @@ Tower.Modes = {
 		Reward = { Gold = 6500, Items = { "Hiperpocao", "Reviver", "DoceEpico" }, DailyGems = 8 },
 	},
 	Infinito = {
-		Name = "Infinito", Battles = nil, TeamSize = 6, AI = "Dificil",
+		Name = "Infinito", Battles = nil, TeamSize = 4, AI = "Dificil",
 		BaseLevel = 25, LevelStepFloors = 2,
 		RarityWeights = { Comum = 16, Raro = 34, Epico = 34, Lendario = 14, Secreto = 2 },
 		RarityBands = {
@@ -101,7 +101,7 @@ end
 function Tower.EnemyCountForFloor(floor: number, format: string): number
 	local kind = Tower.FloorKind(floor)
 	if kind == "Boss" then
-		return 6
+		return 4
 	elseif kind == "Trainer" then
 		if format == "2x2" then
 			return 4

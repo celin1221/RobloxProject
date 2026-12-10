@@ -523,6 +523,7 @@ function BattleService.StartBattle(player: Player, opts): boolean
 		Format = opts.Format,
 		Mode = opts.Mode or Config.Mode,
 		CanFlee = opts.CanFlee,
+		NoItems = opts.NoItems == true,
 		CaptureBlocked = opts.CaptureBlocked,
 		RunRelics = opts.RunRelics,
 		Bag = opts.Bag or (hooks.BagFor and hooks.BagFor(player)) or Config.StartingBag,

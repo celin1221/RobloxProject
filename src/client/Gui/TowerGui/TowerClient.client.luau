@@ -172,6 +172,16 @@ for i, id in ipairs(Tower.Order) do
 		Color = modeColor,
 		AlignX = Enum.TextXAlignment.Left,
 	})
+	local infTokenPill, infTokenLbl = nil, nil
+	if id == "Infinito" then
+		infTokenPill, infTokenLbl = UI.pill(face, "tower_token", "gold", {
+			Name = "InfTokensPill",
+			Size = UDim2.fromScale(0.16, 0.30),
+			Position = UDim2.fromScale(0.32, 0.09),
+			Role = "Small",
+			Visible = false,
+		})
+	end
 	local infoLabel = UI.text(face, "", {
 		Name = "Info",
 		Size = UDim2.fromScale(0.66, 0.24),
@@ -253,7 +263,7 @@ for i, id in ipairs(Tower.Order) do
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Visible = false,
 	})
-	modeRows[id] = { Button = b, Abandon = abandonBtn, Lock = lockIcon, Info = infoLabel, Open = false, Mode = m }
+	modeRows[id] = { Button = b, Abandon = abandonBtn, Lock = lockIcon, Info = infoLabel, TokenPill = infTokenPill, TokenLbl = infTokenLbl, Open = false, Mode = m }
 end
 
 -- Placar da temporada do Infinito (independente para 1x1 e 2x2)
@@ -397,9 +407,16 @@ refreshTowerView = function()
 		if m.Battles then
 			r.Info.Text = string.format("%d lutas \u{b7} %d/NPC \u{b7} nv. %d-%d \u{b7} sem cura%s", m.Battles, m.TeamSize, m.MinLevel, m.MaxLevel, suffix2x2)
 		elseif activeRun then
-			r.Info.Text = string.format("RUN ATIVA: Andar %d | %d Fichas | %d Gold na Bolsa%s", activeRun.Floor or 1, activeRun.Tokens or 0, activeRun.Gold or 0, suffix2x2)
+			r.Info.Text = string.format("RUN ATIVA: Andar %d | %d Gold na Bolsa%s", activeRun.Floor or 1, activeRun.Gold or 0, suffix2x2)
 		else
-			r.Info.Text = string.format("Rogue-like | Rel\u{ed}quias a cada 5 | Chefe a cada 10%s", suffix2x2)
+			r.Info.Text = string.format("Rogue-like | Rel\u{ed}quias a cada 5 | Chefe (4) a cada 10%s", suffix2x2)
+		end
+		if r.TokenPill and r.TokenLbl then
+			local showTok = id == "Infinito" and activeRun ~= nil
+			r.TokenPill.Visible = showTok
+			if showTok then
+				r.TokenLbl.Text = tostring(activeRun.Tokens or 0)
+			end
 		end
 		local open = Tower.IsUnlocked(unlocked, id)
 		r.Open = open
@@ -897,8 +914,8 @@ local tutWin = UI.window(canvas, {
 do
 	local tb = tutWin.Body
 	local tips = {
-		{ "1. Sobreviv\u{ea}ncia", "HP, PP e status continuam entre os andares (sem cura autom\u{e1}tica entre lutas; cura total nos Chefes a cada 10).", "heart", "green" },
-		{ "2. Escolha da Run (a cada 5)", "Escolha 1 de 3 Rel\u{ed}quias para montar sinergias e gaste Fichas da Torre na loja de itens.", "star", "purple" },
+		{ "1. Sobreviv\u{ea}ncia", "HP, PP e status continuam entre andares (sem cura autom\u{e1}tica; Chefes com 4 inimigos a cada 10 andares curam 100%).", "heart", "green" },
+		{ "2. Escolha & Loja (a cada 5)", "Escolha 1 de 3 Rel\u{ed}quias e gaste Fichas da Torre em curas/PP usados na hora da compra (sem mochila em batalha).", "tower_token", "purple" },
 		{ "3. Time Trancado na Run", "Seus her\u{f3}is ainda podem lutar em Raids e PvP, mas n\u{e3}o ganham XP nem evoluem fora da torre at\u{e9} encerrar a run.", "lock", "orange" },
 		{ "4. Bolsa 100% Segura", "Todo Gold, Doces e Tokens ficam na Bolsa da Run e s\u{e3}o entregues 100% quando voc\u{ea} perder ou encerrar.", "gift", "gold" },
 	}
@@ -1009,7 +1026,14 @@ local choiceWin = UI.window(canvas, {
 choiceWin.CloseButton.Visible = false
 
 local cBody = choiceWin.Body
-local cTop = UI.text(cBody, "", { Name = "Top", Size = UDim2.fromScale(1, 0.08), Position = UDim2.fromScale(0, 0), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local cTop = UI.text(cBody, "", { Name = "Top", Size = UDim2.fromScale(0.76, 0.08), Position = UDim2.fromScale(0, 0), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local cTokPill, cTokLbl = UI.pill(cBody, "tower_token", "gold", {
+	Name = "ChoiceTokenPill",
+	Size = UDim2.fromScale(0.22, 0.08),
+	Position = UDim2.fromScale(1, 0),
+	AnchorPoint = Vector2.new(1, 0),
+	Role = "Small",
+})
 local cCardsBox = UI.frame(cBody, { Name = "Cards", Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0, 0.10) })
 local cSidePanel = UI.panel(cBody, { Name = "Side", Size = UDim2.fromScale(0.36, 0.74), Position = UDim2.fromScale(0.64, 0.10), Color = "slot", Corner = 0.08, Shadow = false })
 local cSideScroll = UI.scroll(cSidePanel:FindFirstChild("Face"), { Name = "Scroll", Size = UDim2.fromScale(0.94, 0.94), Position = UDim2.fromScale(0.03, 0.03), Gap = 0.025, Flat = true })
@@ -1022,7 +1046,7 @@ local cContinueBtn = UI.button(cBody, { Name = "ContinueBtn", Text = "CONTINUAR"
 
 local currentChoiceState = nil
 local pendingEquipRelicId: string? = nil
-local pendingItemToUse: string? = nil
+local pendingShopBuy: any = nil
 local choiceBusy = false
 
 local function invokeChoiceAction(req)
@@ -1047,8 +1071,13 @@ local renderChoiceState
 renderChoiceState = function(payload)
 	currentChoiceState = payload
 	local run = payload.Run or {}
-	cTop.Text = string.format("Andar %d vencido!  |  Pr\u{f3}ximo: Andar %d (%s)  |  Fichas: %d",
-		tonumber(payload.ClearedFloor) or 5, tonumber(payload.NextFloor) or 6, tostring(run.BiomeName or ""), tonumber(run.Tokens) or 0)
+	cTop.Text = string.format("Andar %d vencido!  |  Pr\u{f3}ximo: Andar %d (%s)",
+		tonumber(payload.ClearedFloor) or 5, tonumber(payload.NextFloor) or 6, tostring(run.BiomeName or ""))
+	cTokLbl.Text = tostring(tonumber(run.Tokens) or 0) .. " Fichas"
+	if typeof(payload.ShopMessage) == "string" and payload.ShopMessage ~= "" then
+		cMsg.TextColor3 = T.Palette.hpHigh
+		cMsg.Text = payload.ShopMessage
+	end
 
 	UI.clear(cCardsBox)
 	if pendingEquipRelicId then
@@ -1088,9 +1117,9 @@ renderChoiceState = function(payload)
 				renderChoiceState(currentChoiceState)
 			end,
 		})
-	elseif pendingItemToUse then
-		local it = Items.Get(pendingItemToUse)
-		UI.text(cCardsBox, "Usar " .. (it and it.Name or pendingItemToUse) .. " em qual aliado?", {
+	elseif pendingShopBuy then
+		local sDef = pendingShopBuy
+		UI.text(cCardsBox, string.format("Comprar e usar %s (%d Fichas) em qual aliado?", sDef.Name, sDef.Cost or 0), {
 			Name = "UseHdr", Size = UDim2.fromScale(1, 0.12), Role = "Body", Color = "teal", AlignX = Enum.TextXAlignment.Left,
 		})
 		local uScroll = UI.scroll(cCardsBox, { Name = "UseScroll", Size = UDim2.fromScale(1, 0.72), Position = UDim2.fromScale(0, 0.14), Gap = 0.03, Flat = true })
@@ -1099,29 +1128,33 @@ renderChoiceState = function(payload)
 			local hpTxt = if mem.Hp == 0 then "DESMAIADO"
 				elseif mem.Hp == nil then (if maxH then string.format("HP %d/%d", maxH, maxH) else "HP Cheio")
 				else (if maxH then string.format("HP %d/%d", mem.Hp, maxH) else ("HP " .. tostring(mem.Hp)))
+			local extraTag = (if mem.Status then (" | " .. mem.Status) else "") .. (if mem.HasLowPp then " | PP baixo" else "")
 			UI.button(uScroll, {
 				Name = "UseMem_" .. idx,
-				Text = string.format("%s (%s%s)", mem.Name, hpTxt, if mem.Status then (" | " .. mem.Status) else ""),
-				Color = "panelAlt",
+				Text = string.format("%s (%s%s)", mem.Name, hpTxt, extraTag),
+				Color = if mem.Hp == 0 then "red" else "panelAlt",
 				Size = UDim2.fromScale(1, 0),
 				Aspect = 8,
 				RowMax = 44,
 				Role = "Small",
 				LayoutOrder = idx,
 				OnClick = function()
-					local itemId = pendingItemToUse
-					pendingItemToUse = nil
-					local res = invokeChoiceAction({ Action = "UseRunItem", Format = payload.Format, ItemId = itemId, TargetUid = mem.Uid })
+					local shopId = sDef.Id
+					pendingShopBuy = nil
+					local res = invokeChoiceAction({ Action = "BuyShop", Format = payload.Format, ShopId = shopId, TargetUid = mem.Uid })
 					if res then
+						UI.play("purchase")
 						renderChoiceState(res)
+					else
+						renderChoiceState(currentChoiceState)
 					end
 				end,
 			})
 		end
 		UI.button(cCardsBox, {
-			Name = "CancelUse", Text = "VOLTAR", Color = "red", Size = UDim2.fromScale(0.35, 0.12), Position = UDim2.fromScale(0, 0.88), Role = "Small",
+			Name = "CancelUse", Text = "VOLTAR \u{c0}S CARTAS", Color = "red", Size = UDim2.fromScale(0.4, 0.12), Position = UDim2.fromScale(0, 0.88), Role = "Small",
 			OnClick = function()
-				pendingItemToUse = nil
+				pendingShopBuy = nil
 				renderChoiceState(currentChoiceState)
 			end,
 		})
@@ -1174,57 +1207,41 @@ renderChoiceState = function(payload)
 		UI.text(cSideScroll, txt, { Name = "H_" .. ord, Size = UDim2.fromScale(1, 0), Aspect = 11, RowMax = 24, Role = "Small", Color = col or "gold", AlignX = Enum.TextXAlignment.Left, LayoutOrder = ord })
 	end
 
-	addHdr("LOJA DE FICHAS (" .. tostring(run.Tokens or 0) .. " dispon\u{ed}veis)", "gold")
+	addHdr("LOJA DE USO IMEDIATO (" .. tostring(run.Tokens or 0) .. " FICHAS)", "gold")
 	for _, sItem in ipairs(payload.Shop or {}) do
 		ord += 1
 		local canBuy = (run.Tokens or 0) >= sItem.Cost
 		UI.button(cSideScroll, {
 			Name = "Shop_" .. sItem.Id,
-			Text = string.format("%s (%d Fichas)", sItem.Name, sItem.Cost),
-			Color = if canBuy then "teal" else "grey",
+			Text = string.format("%s (%d)", sItem.Name, sItem.Cost),
+			Icon = "tower_token",
+			Layout = "row",
+			Color = if canBuy then (if sItem.Target == "Team" then "green" elseif sItem.Kind == "FullRestore" then "purple" else "teal") else "grey",
 			Size = UDim2.fromScale(1, 0),
-			Aspect = 8.5,
+			Aspect = 8.2,
 			RowMax = 38,
 			Role = "Small",
 			LayoutOrder = ord,
 			OnClick = function()
 				if not canBuy then
+					cMsg.TextColor3 = T.Palette.hpLow
+					cMsg.Text = "Fichas insuficientes (" .. tostring(sItem.Cost) .. " necess\u{e1}rias)."
+					UI.play("error")
 					return
 				end
-				local res = invokeChoiceAction({ Action = "BuyShop", Format = payload.Format, ShopId = sItem.Id })
-				if res then
-					renderChoiceState(res)
+				if sItem.Target == "Team" then
+					local res = invokeChoiceAction({ Action = "BuyShop", Format = payload.Format, ShopId = sItem.Id })
+					if res then
+						UI.play("purchase")
+						renderChoiceState(res)
+					end
+				else
+					pendingEquipRelicId = nil
+					pendingShopBuy = sItem
+					renderChoiceState(currentChoiceState)
 				end
 			end,
 		})
-	end
-
-	addHdr("ITENS NA RUN (CLIQUE P/ USAR)", "teal")
-	local hasRunItems = false
-	for itemId, qty in pairs(run.RunItems or {}) do
-		if qty > 0 then
-			hasRunItems = true
-			ord += 1
-			local it = Items.Get(itemId)
-			UI.button(cSideScroll, {
-				Name = "Use_" .. itemId,
-				Text = string.format("Usar %s (x%d)", it and it.Name or itemId, qty),
-				Color = "green",
-				Size = UDim2.fromScale(1, 0),
-				Aspect = 8.5,
-				RowMax = 36,
-				Role = "Small",
-				LayoutOrder = ord,
-				OnClick = function()
-					pendingItemToUse = itemId
-					renderChoiceState(currentChoiceState)
-				end,
-			})
-		end
-	end
-	if not hasRunItems then
-		ord += 1
-		UI.text(cSideScroll, "Nenhum item comprado ainda.", { Name = "NoItems", Size = UDim2.fromScale(1, 0), Aspect = 12, RowMax = 24, Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, LayoutOrder = ord })
 	end
 
 	addHdr("DESAFIO ELITE (PR\u{d3}XIMO ANDAR)", "orange")
@@ -1367,7 +1384,14 @@ local eventWin = UI.window(canvas, {
 })
 eventWin.CloseButton.Visible = false
 local evBody = eventWin.Body
-local evHeader = UI.text(evBody, "", { Name = "Hdr", Size = UDim2.fromScale(1, 0.10), Position = UDim2.fromScale(0, 0), Role = "Heading", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local evHeader = UI.text(evBody, "", { Name = "Hdr", Size = UDim2.fromScale(0.74, 0.10), Position = UDim2.fromScale(0, 0), Role = "Heading", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local evTokPill, evTokLbl = UI.pill(evBody, "tower_token", "gold", {
+	Name = "EventTokenPill",
+	Size = UDim2.fromScale(0.24, 0.10),
+	Position = UDim2.fromScale(1, 0),
+	AnchorPoint = Vector2.new(1, 0),
+	Role = "Small",
+})
 local evDesc = UI.text(evBody, "", { Name = "Desc", Size = UDim2.fromScale(1, 0.16), Position = UDim2.fromScale(0, 0.11), Role = "Body", Color = "onDark", AlignX = Enum.TextXAlignment.Left, Wrap = true, StrokeMult = 0.35 })
 local evExtraScroll = UI.scroll(evBody, { Name = "Extra", Size = UDim2.fromScale(1, 0.46), Position = UDim2.fromScale(0, 0.29), Gap = 0.03, Flat = true })
 local evMsg = UI.text(evBody, "", { Name = "Msg", Size = UDim2.fromScale(1, 0.07), Position = UDim2.fromScale(0, 0.77), Role = "Small", Color = "hpLow", AlignX = Enum.TextXAlignment.Left })
@@ -1385,7 +1409,8 @@ local function renderEventState(payload)
 	table.clear(altarButtons)
 	evMsg.Text = ""
 	local ev = payload.Event or {}
-	evHeader.Text = string.format("Andar %d  |  %s  |  %d Fichas", tonumber(payload.Floor) or 1, tostring(ev.Name or "Evento"), tonumber(payload.Tokens) or 0)
+	evHeader.Text = string.format("Andar %d  |  %s", tonumber(payload.Floor) or 1, tostring(ev.Name or "Evento"))
+	evTokLbl.Text = tostring(tonumber(payload.Tokens) or 0) .. " Fichas"
 	evDesc.Text = tostring(ev.Desc or "")
 	UI.clear(evExtraScroll)
 
@@ -1495,7 +1520,7 @@ Remotes:WaitForChild("TowerRunChoice").OnClientEvent:Connect(function(payload)
 		return
 	end
 	pendingEquipRelicId = nil
-	pendingItemToUse = nil
+	pendingShopBuy = nil
 	if payload.Mode == "Summary" then
 		choiceWin.Close(true)
 		eventWin.Close(true)

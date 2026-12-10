@@ -40,6 +40,7 @@ local Benefits = require(Data.Benefits)
 local AccountLevel = require(Data:WaitForChild("AccountLevel"))
 
 local BattleService = require(script.Parent.BattleService)
+local RewardPopupService = require(script.Parent.RewardPopupService)
 local Config = require(script.Parent.BattleConfig)
 local PlayerDataService = require(ServerScriptService:WaitForChild("Data"):WaitForChild("PlayerDataService"))
 local AccountLevelService = require(ServerScriptService.Data:WaitForChild("AccountLevelService"))
@@ -400,22 +401,35 @@ local function recordPvPResult(winner: Player?, loser: Player?, mode: string, fm
 	-- Fila Casual: sem ELO, mas paga recompensa diaria enxuta (compartilhada no teto 3x/dia)
 	if mode == "Casual" then
 		local bonusText = ""
+		local winItems = {}
 		if (wp.DailyRewards or 0) < PvPRank.DailyRewardCap then
 			wp.DailyRewards = (wp.DailyRewards or 0) + 1
 			local rw = if fmt == "2x2" then PvPRank.WinReward.Casual2x2 else PvPRank.WinReward.Casual1x1
 			if rw and rw.Gold and rw.Gold > 0 then
 				wData.Gold += rw.Gold
 				bonusText = string.format(" · +%d gold (%d/%d hoje)", rw.Gold, wp.DailyRewards, PvPRank.DailyRewardCap)
+				table.insert(winItems, { Icon = "coin", Label = "+" .. rw.Gold .. " Gold", Tone = "gold", Tag = wp.DailyRewards .. "/" .. PvPRank.DailyRewardCap })
 			end
-			AccountLevelService.AddXp(winner, math.floor(AccountLevel.XpSources.PvPWin * 0.6), "Vit\u{f3}ria Casual " .. fmt, true)
+			local xpC = math.floor(AccountLevel.XpSources.PvPWin * 0.6)
+			AccountLevelService.AddXp(winner, xpC, "Vit\u{f3}ria Casual " .. fmt, true)
+			table.insert(winItems, { Icon = "sparkle", Label = "+" .. xpC .. " XP Conta", Tone = "blue" })
 		end
 		local loseText = ""
+		local loseItems = {}
 		if reason ~= "Disconnected" and reason ~= "Disconnect" and (lp.DailyRewards or 0) < PvPRank.DailyRewardCap then
 			lData.Gold += 200
 			loseText = " · +200 gold (participa\u{e7}\u{e3}o)"
+			table.insert(loseItems, { Icon = "coin", Label = "+200 Gold", Tone = "gold", Tag = "PARTIC." })
 		end
 		notify(winner, string.format("Vit\u{f3}ria Casual %s contra %s!%s", fmt, loser.DisplayName, bonusText))
 		notify(loser, string.format("Partida Casual %s contra %s encerrada.%s", fmt, winner.DisplayName, loseText))
+		local waitPop = (Config.EndScreenTime or 3) * (Config.TimeScale or 1) + 0.25
+		if #winItems > 0 then
+			task.delay(waitPop, RewardPopupService.Show, winner, { Title = "VIT\u{d3}RIA CASUAL " .. fmt .. "!", Subtitle = "Contra " .. loser.DisplayName, Accent = "green", Items = winItems })
+		end
+		if #loseItems > 0 then
+			task.delay(waitPop, RewardPopupService.Show, loser, { Title = "PARTIDA CASUAL " .. fmt, Subtitle = "Recompensa de participa\u{e7}\u{e3}o", Accent = "blue", Items = loseItems })
+		end
 		PlayerDataService.MarkChanged(winner)
 		PlayerDataService.MarkChanged(loser)
 		return
@@ -455,6 +469,7 @@ local function recordPvPResult(winner: Player?, loser: Player?, mode: string, fm
 	lp.Losses2x2 = lp.Mode2x2.Losses or 0
 
 	local winBonusText = ""
+	local winItems = { { Icon = "trophy", Label = "+" .. gain .. " ELO (" .. wSlot.Rating .. ")", Tone = "lendario" } }
 	if (wp.DailyRewards or 0) < PvPRank.DailyRewardCap then
 		wp.DailyRewards = (wp.DailyRewards or 0) + 1
 		local rw = PvPRank.WinReward[fmt] or PvPRank.WinReward["1x1"]
@@ -462,25 +477,33 @@ local function recordPvPResult(winner: Player?, loser: Player?, mode: string, fm
 		if rw.Gold and rw.Gold > 0 then
 			wData.Gold += rw.Gold
 			table.insert(parts, "+" .. rw.Gold .. " gold")
+			table.insert(winItems, { Icon = "coin", Label = "+" .. rw.Gold .. " Gold", Tone = "gold", Tag = wp.DailyRewards .. "/" .. PvPRank.DailyRewardCap })
 		end
 		if rw.Item and addBagItem(wData, rw.Item, 1) then
 			local itemDef = Items.Get(rw.Item)
 			table.insert(parts, "+1 " .. (itemDef and itemDef.Name or rw.Item))
+			table.insert(winItems, { Icon = RewardPopupService.IconForItem(rw.Item), Label = "+1 " .. (itemDef and itemDef.Name or rw.Item), Tone = RewardPopupService.ToneForItem(rw.Item) })
 		end
 		winBonusText = string.format(" · %s (%d/%d hoje)", table.concat(parts, " "), wp.DailyRewards, PvPRank.DailyRewardCap)
 		AccountLevelService.AddXp(winner, AccountLevel.XpSources.PvPWin, "Vit\u{f3}ria Competitiva " .. fmt, true)
+		table.insert(winItems, { Icon = "sparkle", Label = "+" .. AccountLevel.XpSources.PvPWin .. " XP Conta", Tone = "blue" })
 	end
 
 	local loseBonusText = ""
+	local loseItems = { { Icon = "trophy", Label = "-" .. loss .. " ELO (" .. lSlot.Rating .. ")", Tone = "red" } }
 	if reason ~= "Disconnected" and reason ~= "Disconnect" and (lp.DailyRewards or 0) < PvPRank.DailyRewardCap then
 		lData.Gold += PvPRank.ParticipationGold
 		loseBonusText = string.format(" · +%d gold (participa\u{e7}\u{e3}o)", PvPRank.ParticipationGold)
+		table.insert(loseItems, { Icon = "coin", Label = "+" .. PvPRank.ParticipationGold .. " Gold", Tone = "gold", Tag = "PARTIC." })
 	end
 
 	local wTier = PvPRank.TierFor(wSlot.Rating)
 	local lTier = PvPRank.TierFor(lSlot.Rating)
 	notify(winner, string.format("Vit\u{f3}ria Competitiva %s! +%d ELO (%s · %d)%s", fmt, gain, wTier.Name, wSlot.Rating, winBonusText))
 	notify(loser, string.format("Derrota Competitiva %s: -%d ELO (%s · %d)%s", fmt, loss, lTier.Name, lSlot.Rating, loseBonusText))
+	local waitPopR = (Config.EndScreenTime or 3) * (Config.TimeScale or 1) + 0.25
+	task.delay(waitPopR, RewardPopupService.Show, winner, { Title = "VIT\u{d3}RIA COMPETITIVA " .. fmt .. "!", Subtitle = wTier.Name .. " · Contra " .. loser.DisplayName, Accent = "lendario", Items = winItems })
+	task.delay(waitPopR, RewardPopupService.Show, loser, { Title = "PARTIDA COMPETITIVA " .. fmt, Subtitle = lTier.Name .. " · Contra " .. winner.DisplayName, Accent = "blue", Items = loseItems })
 
 	syncLeaderstats(winner)
 	syncLeaderstats(loser)
