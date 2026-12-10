@@ -2155,3 +2155,9 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - **Médio:** `5 lutas x 4` → **`3 lutas x 3`** (9 inimigos no total) · Recompensa ajustada para `2.200 Gold` + `Superpoção` + `Doce Raro` (75% Token de Passiva).
   - **Difícil:** `7 lutas x 6` (42 inimigos!) → **`4 lutas x 4`** (16 inimigos, quase 3x mais rápido) · Recompensa ajustada para `6.500 Gold` + `Hiperpoção` + `Reviver` + `Doce Épico` + `8 Gemas/dia` (mantidos `2` Tokens de Passiva/dia e `1` nas repetições).
 - Atualizados `Blender/GDD.md`, `Planilha_Torre.xlsx` / `Blender/Planilha_Torre.xlsx` e `scripts/sync_studio.py`.
+
+### Infinito Sem Cura Entre Lutas & Nível Fixo a Partir do 25 (10/12/2026)
+- **`src/shared/Data/Tower.luau` & `src/server/Tower/TowerService.luau`:**
+  - `HealBetweenFloors` alterado para **`0`** (sem cura automática entre batalhas normais — apenas por itens da run, Fonte Sagrada, Amuleto Vital ou cura total nos Chefes a cada 10 andares).
+  - `Tower.FloorLevel(floor)` alterado para **nível fixo** começando no **Nv. 25** (menor nível da Torre Difícil) e subindo `+1` a cada 2 andares até o teto `50`.
+- Atualizados tutorial do `TowerClient`, `Planilha_Torre.xlsx`, `Blender/Torre_Roguelike.md`, `Blender/GDD.md` e `Test 36` em `scripts/sync_studio.py`.

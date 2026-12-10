@@ -22,9 +22,9 @@ flowchart LR
 | Regra | Decisão |
 | --- | --- |
 | Formatos | 1x1 e 2x2 com o mesmo sistema, cada um com seu placar de andar máximo |
-| Nível dos inimigos | **Adaptativo**: média do time menos 3, depois +1 nível a cada 2 andares (teto 50); +2% de atributos por andar a partir do 10 |
+| Nível dos inimigos | **Fixo**: começa no **Nv. 25** (menor nível da Torre Difícil) e sobe `+1` nível a cada `2` andares até o teto `50`; `+2%` de atributos por andar a partir do `10` |
 | Chefe | A cada **10** andares: time completo de 6, com passiva, líder temático do bioma |
-| Cura | HP, PP e status continuam entre andares; **+10% HP** após cada andar; **cura total + reviver** após cada chefe |
+| Cura | HP, PP e status continuam entre andares (**sem cura automática entre lutas**; apenas via itens da run, Fonte Sagrada ou Amuleto Vital); **cura total + reviver** após cada chefe |
 | Time | Travado no início (só a ordem muda nas Escolhas). Enquanto a run estiver ativa, os membros da run ficam **100% trancados fora dela**: podem batalhar em Raid/PvP/Ginásio/Base, **mas NÃO ganham XP fora da run**, nem podem receber Doces, evoluir Estrelas, roletar/trocar Passiva, Despertar, transferir Shiny, treinar na Cápsula, trocar golpes ativos, vender ou fundir — com selo visual explícito **`EM RUN (TORRE)`** e botão **Encerrar Run** na Torre para liberá-los na hora recebendo 100% da Bolsa |
 | Salvamento | Estado completo salvo no perfil (`DataStore`) a cada andar e na tela de Escolha: andar, formato, ordem do time, **HP atual, Status (Queimadura/Veneno/Paralisia/Sono/Congelamento + turnos), PP de cada golpe, Relíquias, Equipáveis por membro, contadores/buffs de Relíquia (ex.: Ki Saiyajin), Fichas da Torre, itens consumíveis da run, ofertas da Escolha pendente e Bolsa da Run**. Aparece **CONTINUAR RUN** ao voltar. Uma run ativa por formato + **Encerrar Run** |
 | Biomas | A cada 10 andares: Folha > Mares > Almas > Maldições > Esfera, e repete |

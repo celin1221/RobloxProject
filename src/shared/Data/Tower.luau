@@ -38,9 +38,7 @@ Tower.Modes = {
 	},
 	Infinito = {
 		Name = "Infinito", Battles = nil, TeamSize = 6, AI = "Dificil",
-		BaseLevel = 8, LevelPerFloor = 2,
-		-- Nivel adaptativo (media do time - 3, +1 a cada 2 andares, teto 50) + escalonamento suave
-		AdaptiveOffset = -3, AdaptiveStepFloors = 2,
+		BaseLevel = 25, LevelStepFloors = 2,
 		RarityWeights = { Comum = 16, Raro = 34, Epico = 34, Lendario = 14, Secreto = 2 },
 		RarityBands = {
 			{ MinFloor = 1,  Weights = { Comum = 80, Raro = 20, Epico = 0,  Lendario = 0,  Secreto = 0 } },
@@ -53,7 +51,7 @@ Tower.Modes = {
 		GoldPerFloor = 150, GoldStepPerFloor = 15,
 		TokensPerFloor = 2, TokensTrainerBonus = 2, TokensBossBonus = 4,
 		CandyFloorChance = 0.35,
-		HealBetweenFloors = 0.10, -- +10% HP entre andares; cura total + reviver no chefe (a cada 10)
+		HealBetweenFloors = 0, -- sem cura automatica entre andares; cura total + reviver no chefe (a cada 10)
 		TrainerEvery = 3, -- Treinador a cada 3 andares (2-3 inimigos em 1x1; 4 em 2x2)
 		ChoiceEvery = 5, -- Escolha da Run a cada 5 andares
 		BossEvery = 10, BossStatBonus = 0.20, -- Chefe do bioma a cada 10 andares, +20% atributos
@@ -113,15 +111,13 @@ function Tower.EnemyCountForFloor(floor: number, format: string): number
 	return if format == "2x2" then 2 else 1
 end
 
--- Nivel adaptativo baseado na media do time (ou FloorLevel legado se avgTeamLevel nao for passado)
-function Tower.FloorLevel(floor: number, avgTeamLevel: number?): number
+-- Nivel fixo por andar: comeca no menor nivel da Torre Dificil (25) e sobe +1 a cada 2 andares ate 50
+function Tower.FloorLevel(floor: number): number
 	local m = Tower.Modes.Infinito
-	if typeof(avgTeamLevel) == "number" then
-		local base = math.max(1, math.floor(avgTeamLevel + 0.5) + (m.AdaptiveOffset or -3))
-		local lvl = base + ((math.max(1, floor) - 1) // (m.AdaptiveStepFloors or 2))
-		return math.clamp(lvl, 1, Tower.MaxLevel)
-	end
-	return math.min(Tower.MaxLevel, m.BaseLevel + m.LevelPerFloor * floor)
+	local base = m.BaseLevel or 25
+	local step = m.LevelStepFloors or 2
+	local lvl = base + ((math.max(1, math.floor(floor)) - 1) // step)
+	return math.clamp(lvl, 1, Tower.MaxLevel)
 end
 
 function Tower.FloorRarityWeights(floor: number, isBoss: boolean?): { [string]: number }

@@ -1142,7 +1142,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 		savedRun.RunItems = table.clone(battle.Bag or {})
 		savedRun.StreakFloors = if anyFainted then 0 else ((savedRun.StreakFloors or 0) + 1)
 
-		-- Cura entre andares: Chefe = cura total + reviver; Normal/Treinador = +10% (+ Amuleto Vital)
+		-- Cura entre andares: Chefe = cura total + reviver; Normal/Treinador = sem cura automatica (apenas se tiver Amuleto Vital)
 		if isBoss then
 			for _, uid in ipairs(savedRun.TeamUids) do
 				local st = savedRun.Members[uid]
@@ -1155,12 +1155,14 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			end
 			table.insert(lines, "Chefe derrotado! Time totalmente curado e revivido!")
 		else
-			local healFrac = (Tower.Modes.Infinito.HealBetweenFloors or 0.10) + (ctx.FloorHealBonus or 0)
-			for _, b in ipairs(battle.Sides.Player.Team) do
-				if b.Uid and savedRun.Members[b.Uid] and b.Hp > 0 and b.Hp < b.MaxHp then
-					local st = savedRun.Members[b.Uid]
-					local nh = math.min(b.MaxHp, b.Hp + math.max(1, math.floor(b.MaxHp * healFrac + 0.5)))
-					st.Hp = if nh >= b.MaxHp then nil else nh
+			local healFrac = (Tower.Modes.Infinito.HealBetweenFloors or 0) + (ctx.FloorHealBonus or 0)
+			if healFrac > 0 then
+				for _, b in ipairs(battle.Sides.Player.Team) do
+					if b.Uid and savedRun.Members[b.Uid] and b.Hp > 0 and b.Hp < b.MaxHp then
+						local st = savedRun.Members[b.Uid]
+						local nh = math.min(b.MaxHp, b.Hp + math.max(1, math.floor(b.MaxHp * healFrac + 0.5)))
+						st.Hp = if nh >= b.MaxHp then nil else nh
+					end
 				end
 			end
 		end

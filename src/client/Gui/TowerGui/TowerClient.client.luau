@@ -897,7 +897,7 @@ local tutWin = UI.window(canvas, {
 do
 	local tb = tutWin.Body
 	local tips = {
-		{ "1. Sobreviv\u{ea}ncia", "HP, PP e status continuam entre os andares (+10% HP por andar e cura total nos Chefes a cada 10).", "heart", "green" },
+		{ "1. Sobreviv\u{ea}ncia", "HP, PP e status continuam entre os andares (sem cura autom\u{e1}tica entre lutas; cura total nos Chefes a cada 10).", "heart", "green" },
 		{ "2. Escolha da Run (a cada 5)", "Escolha 1 de 3 Rel\u{ed}quias para montar sinergias e gaste Fichas da Torre na loja de itens.", "star", "purple" },
 		{ "3. Time Trancado na Run", "Seus her\u{f3}is ainda podem lutar em Raids e PvP, mas n\u{e3}o ganham XP nem evoluem fora da torre at\u{e9} encerrar a run.", "lock", "orange" },
 		{ "4. Bolsa 100% Segura", "Todo Gold, Doces e Tokens ficam na Bolsa da Run e s\u{e3}o entregues 100% quando voc\u{ea} perder ou encerrar.", "gift", "gold" },
