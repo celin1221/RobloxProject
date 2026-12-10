@@ -120,11 +120,17 @@ function ProgressionService.AddCharacter(player: Player, characterId: string, le
 end
 
 -- Soma XP, sobe niveis e aprende golpes. Retorna mensagens para o log.
-function ProgressionService.AddXp(player: Player, uid: string, amount: number)
+function ProgressionService.AddXp(player: Player, uid: string, amount: number, opts)
 	local data = PlayerDataService.Get(player)
 	local m = data and data.Collection[uid]
 	if not m or amount <= 0 then
 		return {}
+	end
+	if not (typeof(opts) == "table" and opts.AllowLockedInRun == true) then
+		local lockReason = PlayerDataService.LockRunReason(data, uid)
+		if lockReason then
+			return {}
+		end
 	end
 	local def = Characters.Get(m.CharacterId)
 	local lines = {}
@@ -175,6 +181,10 @@ function ProgressionService.SetActiveMoves(player: Player, uid: string, list): (
 	local m = data and typeof(uid) == "string" and data.Collection[uid]
 	if not m then
 		return false, "Personagem n\u{e3}o encontrado."
+	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
 	end
 	if typeof(list) ~= "table" or #list < 1 or #list > Progression.MaxActiveMoves then
 		return false, "Escolha de 1 a 4 golpes."

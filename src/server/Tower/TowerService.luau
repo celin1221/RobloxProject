@@ -17,6 +17,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data.Characters)
 local Tower = require(Data.Tower)
+local TowerRelics = require(Data:WaitForChild("TowerRelics"))
 local Gyms = require(Data:WaitForChild("Gyms"))
 local Items = require(Data.Items)
 local Progression = require(Data.Progression)
@@ -224,7 +225,7 @@ end
 
 local RARITY_ORDER_TOWER = { "Comum", "Raro", "Epico", "Lendario", "Secreto" }
 
-local function pickTowerCharacter(byRar: { [string]: { string } }, weights: { [string]: number }?, usedSet: { [string]: boolean }, allowSecret: boolean): string
+local function pickTowerCharacter(byRar: { [string]: { string } }, weights: { [string]: number }?, usedSet: { [string]: boolean }, allowSecret: boolean, preferAnime: string?): string
 	local effWeights = {}
 	local totalW = 0
 	for _, r in ipairs(RARITY_ORDER_TOWER) do
@@ -253,33 +254,41 @@ local function pickTowerCharacter(byRar: { [string]: { string } }, weights: { [s
 		end
 	end
 	local list = byRar[chosenRar] or byRar.Comum or {}
-	-- Tenta evitar repetido no mesmo time inimigo
+	local animeFresh = {}
 	local fresh = {}
 	for _, id in ipairs(list) do
 		if not usedSet[id] then
 			table.insert(fresh, id)
+			if preferAnime and Characters.AnimeOf(id) == preferAnime then
+				table.insert(animeFresh, id)
+			end
 		end
 	end
-	local pool = if #fresh > 0 then fresh else list
+	local pool = if #animeFresh > 0 then animeFresh elseif #fresh > 0 then fresh else list
 	local picked = pool[rng:NextInteger(1, math.max(1, #pool))] or "Kaen"
 	usedSet[picked] = true
 	return picked
 end
 
-local function npcTeam(size: number, levelFn, extra, modeId: string?, floor: number?)
+local function npcTeam(size: number, levelFn, extra, modeId: string?, floor: number?, opts)
 	local byRar = rosterByRarity()
 	local modeCfg = modeId and Tower.Modes[modeId] or nil
-	local weights = modeCfg and modeCfg.RarityWeights or nil
-	local allowSecret = if modeId == "Dificil"
-		then true
-		elseif modeId == "Infinito" then (floor or 0) >= ((modeCfg and modeCfg.SecretMinFloor) or 15)
+	local weights = (opts and opts.Weights) or (modeCfg and modeCfg.RarityWeights) or nil
+	local allowSecret = if opts and opts.AllowSecret ~= nil
+		then opts.AllowSecret
+		elseif modeId == "Dificil" then true
+		elseif modeId == "Infinito" then (floor or 0) >= ((modeCfg and modeCfg.SecretMinFloor) or 50)
 		else false
+	local preferAnime = opts and opts.PreferAnime or nil
 	local usedSet = {}
 	local team = {}
 	local towerGen, towerTrain = Genetics.TowerEnemyPreset(modeId)
 	local towerMults = Genetics.MultipliersFor(towerGen, towerTrain)
 	for i = 1, size do
-		local id = pickTowerCharacter(byRar, weights, usedSet, allowSecret)
+		local id = if (opts and opts.BossId and i == 1 and not usedSet[opts.BossId])
+			then opts.BossId
+			else pickTowerCharacter(byRar, weights, usedSet, allowSecret, preferAnime)
+		usedSet[id] = true
 		local entry = {
 			CharacterId = id,
 			Level = levelFn(i),
@@ -311,19 +320,34 @@ local function gymStageTeam(stage, gymTier: number?)
 	return team
 end
 
-local function enemyTeamFor(run)
+local function enemyTeamFor(run, savedRun)
 	if run.Kind == "Gym" then
 		local gym = Gyms.Get(run.GymId)
 		return gymStageTeam(gym.Stages[run.Index + 1], gym.Tier)
 	end
 	local mode = Tower.Modes[run.Mode]
 	if run.Mode == "Infinito" then
-		local floor = run.Floor
-		local level = Tower.FloorLevel(floor)
-		local isBoss = Tower.IsBossFloor(floor)
-		return npcTeam(mode.TeamSize, function()
+		local floor = (savedRun and savedRun.Floor) or run.Floor
+		local kind = Tower.FloorKind(floor)
+		local isBoss = kind == "Boss"
+		local biome = TowerRelics.BiomeForFloor(floor)
+		local avgLv = savedRun and savedRun.AvgStartLevel or nil
+		local level = Tower.FloorLevel(floor, avgLv)
+		local size = Tower.EnemyCountForFloor(floor, run.Format)
+		local weights = Tower.FloorRarityWeights(floor, isBoss)
+		local allowSecret = (weights.Secreto or 0) > 0
+		local bossId = nil
+		if isBoss and (weights.Lendario or 0) > 0 then
+			bossId = biome.BossId
+		end
+		return npcTeam(size, function()
 			return level
-		end, { StatMultiplier = Tower.FloorStatMultiplier(floor), NoPassive = not isBoss }, "Infinito", floor)
+		end, { StatMultiplier = Tower.FloorStatMultiplier(floor), NoPassive = not isBoss }, "Infinito", floor, {
+			Weights = weights,
+			AllowSecret = allowSecret,
+			PreferAnime = biome.Anime,
+			BossId = bossId,
+		})
 	end
 	local isFinalBoss = (run.Index + 1) >= (mode.Battles or 1)
 	return npcTeam(mode.TeamSize, function()
@@ -395,6 +419,348 @@ end
 -- Corrida (Torre 1x1 / 2x2 e Ginasios de Anime)
 --------------------------------------------------------------------
 local startNext
+local buildChoicePayload
+
+local function ensureRemote(className: string, name: string)
+	local existing = Remotes:FindFirstChild(name)
+	if existing then
+		return existing
+	end
+	local inst = Instance.new(className)
+	inst.Name = name
+	inst.Parent = Remotes
+	return inst
+end
+
+local function infiniteSlot(data, fmt: string)
+	data.InfiniteRuns = data.InfiniteRuns or {}
+	return data.InfiniteRuns[fmt]
+end
+
+local function buildMemberRelicMods(equippedList: { string }?, classBonus, animeBonus)
+	local mods = {
+		AtkMult = 1,
+		DamageMult = 1,
+		CritBonus = 0,
+		CritMultBonus = 0,
+		AccuracyBonus = 0,
+		QuickClawChance = 0,
+		DrainFraction = 0,
+		EndTurnHeal = 0,
+		FocusSash = false,
+		ThornsFraction = 0,
+		StatusImmune = false,
+		ChoiceLock = false,
+		LifeOrbRecoil = 0,
+		PhoenixRevive = nil,
+		LowHpDamage = 0,
+	}
+	for _, rId in ipairs(equippedList or {}) do
+		local rDef = TowerRelics.Get(rId)
+		local eff = rDef and rDef.Effect
+		if eff then
+			if eff.HolderAtk then mods.AtkMult *= (1 + eff.HolderAtk) end
+			if eff.HolderDamage then mods.DamageMult *= (1 + eff.HolderDamage) end
+			if eff.HolderCrit then mods.CritBonus += eff.HolderCrit end
+			if eff.HolderAccuracy then mods.AccuracyBonus += eff.HolderAccuracy end
+			if eff.HolderQuickClaw then mods.QuickClawChance = math.max(mods.QuickClawChance, eff.HolderQuickClaw) end
+			if eff.HolderDrain then mods.DrainFraction += eff.HolderDrain end
+			if eff.HolderEndTurnHeal then mods.EndTurnHeal += eff.HolderEndTurnHeal end
+			if eff.HolderFocusSash then mods.FocusSash = true end
+			if eff.HolderThorns then mods.ThornsFraction += eff.HolderThorns end
+			if eff.HolderStatusImmune then mods.StatusImmune = true end
+			if eff.ChoiceLock then mods.ChoiceLock = true end
+			if eff.LifeOrbRecoil then mods.LifeOrbRecoil += eff.LifeOrbRecoil end
+			if eff.PhoenixRevive then mods.PhoenixRevive = eff.PhoenixRevive end
+		end
+	end
+	if classBonus then
+		if classBonus.Damage then mods.DamageMult *= (1 + classBonus.Damage) end
+		if classBonus.Crit then mods.CritBonus += classBonus.Crit end
+	end
+	if animeBonus then
+		if animeBonus.Crit then mods.CritBonus += animeBonus.Crit end
+		if animeBonus.CritMult then mods.CritMultBonus += animeBonus.CritMult end
+		if animeBonus.LowHpDamage then mods.LowHpDamage += animeBonus.LowHpDamage end
+	end
+	return mods
+end
+
+local function computeInfiniteContext(data, savedRun)
+	local rawMembers = {}
+	local eqMap = {}
+	for _, uid in ipairs(savedRun.TeamUids or {}) do
+		local m = data.Collection[uid]
+		if m then
+			table.insert(rawMembers, m)
+			local st = savedRun.Members and savedRun.Members[uid]
+			eqMap[uid] = (st and st.Equipped) or {}
+		end
+	end
+	return TowerRelics.ComputeTeamContext(rawMembers, savedRun.Relics, eqMap, savedRun.StreakFloors or 0), rawMembers
+end
+
+local function buildInfinitePlayerTeam(data, savedRun)
+	local ctx, rawMembers = computeInfiniteContext(data, savedRun)
+	local team = {}
+	for _, m in ipairs(rawMembers) do
+		local def = Characters.Get(m.CharacterId)
+		local st = savedRun.Members[m.Uid] or {}
+		local baseStatMult = Progression.MemberMultiplier(m)
+		local perStat = Genetics.MultipliersFor(m.Genetics, m.Training)
+
+		local cBonus = def and ctx.ClassBonuses[def.Type]
+		local saiyan = ctx.SaiyanStreakBonus or 0
+		local atkMult = 1 + ctx.TeamAtk + ((cBonus and cBonus.Atk) or 0) + saiyan
+		local defMult = 1 + ctx.TeamDef + ((cBonus and cBonus.Def) or 0) + saiyan
+		local spdMult = 1 + ctx.TeamSpd + ((cBonus and cBonus.Spd) or 0) + saiyan
+		local hpMult = 1 + ctx.TeamHp + ((cBonus and cBonus.Hp) or 0) + saiyan
+
+		local anime = def and Characters.AnimeOf(def.Id)
+		local aBonus = anime and ctx.AnimeBonuses[anime]
+		local rMods = buildMemberRelicMods(st.Equipped, cBonus, aBonus)
+		rMods.CritBonus += ctx.TeamCrit
+
+		perStat.Attack = (perStat.Attack or 1) * atkMult * rMods.AtkMult
+		perStat.Defense = (perStat.Defense or 1) * defMult
+		perStat.Speed = (perStat.Speed or 1) * spdMult
+		perStat.HP = (perStat.HP or 1) * hpMult
+
+		local activePid = Characters.MemberPassiveId(m)
+		table.insert(team, {
+			Uid = m.Uid,
+			CharacterId = m.CharacterId,
+			Level = m.Level,
+			Moves = table.clone(m.Active),
+			ExtraPp = (cBonus and cBonus.ExtraPp) or 0,
+			StatMultiplier = baseStatMult,
+			StatMultipliers = perStat,
+			Genetics = m.Genetics,
+			Training = m.Training,
+			Hp = st.Hp,
+			Status = st.Status,
+			StatusTurns = st.StatusTurns,
+			Pp = st.Pp,
+			PhoenixUsed = st.PhoenixUsed == true,
+			Awakened = m.Awakened == true,
+			PassiveId = activePid,
+			NoPassive = activePid == nil,
+			RelicMods = rMods,
+		})
+	end
+	local runRelics = {
+		FirstHitCritPerFloor = ctx.FirstHitCritPerFloor,
+		OnKoHealTeam = ctx.AnimeBonuses.Naruto and ctx.AnimeBonuses.Naruto.OnKoHealTeam or 0,
+		FallenAllyAtk = ctx.AnimeBonuses.OnePiece and ctx.AnimeBonuses.OnePiece.FallenAllyAtk or 0,
+		FallenAllyAtkCap = ctx.AnimeBonuses.OnePiece and ctx.AnimeBonuses.OnePiece.Cap or 0.30,
+	}
+	return team, runRelics, ctx
+end
+
+local function buildRunHudPayload(data, savedRun)
+	local floor = savedRun.Floor or 1
+	local biome = TowerRelics.BiomeForFloor(floor)
+	local ctx = computeInfiniteContext(data, savedRun)
+	local relicsSummary = {}
+	for _, rId in ipairs(TowerRelics.Order) do
+		local cnt = (savedRun.Relics and savedRun.Relics[rId]) or 0
+		if cnt > 0 then
+			local def = TowerRelics.Get(rId)
+			if def then
+				table.insert(relicsSummary, {
+					Id = rId,
+					Name = def.Name,
+					Desc = def.Desc,
+					Category = def.Category,
+					Rarity = def.Rarity,
+					Icon = def.Icon,
+					Count = cnt,
+				})
+			end
+		end
+	end
+	local membersSummary = {}
+	for _, uid in ipairs(savedRun.TeamUids or {}) do
+		local m = data.Collection[uid]
+		local st = savedRun.Members and savedRun.Members[uid]
+		if m and st then
+			local def = Characters.Get(m.CharacterId)
+			local eqDefs = {}
+			for _, eqId in ipairs(st.Equipped or {}) do
+				local rd = TowerRelics.Get(eqId)
+				if rd then
+					table.insert(eqDefs, { Id = rd.Id, Name = rd.Name, Desc = rd.Desc, Icon = rd.Icon, Rarity = rd.Rarity })
+				end
+			end
+			table.insert(membersSummary, {
+				Uid = uid,
+				Name = def and def.Name or m.CharacterId,
+				Level = m.Level,
+				Hp = st.Hp,
+				Status = st.Status,
+				Equipped = eqDefs,
+			})
+		end
+	end
+	local activeSynergies = {}
+	for cls, _ in pairs(ctx.ClassBonuses) do
+		table.insert(activeSynergies, cls .. " (" .. (ctx.ClassCounts[cls] or 0) .. ")")
+	end
+	for ani, _ in pairs(ctx.AnimeBonuses) do
+		table.insert(activeSynergies, ani .. " (" .. (ctx.AnimeCounts[ani] or 0) .. ")")
+	end
+	return {
+		Format = savedRun.Format,
+		Floor = floor,
+		FloorKind = Tower.FloorKind(floor),
+		BiomeName = biome.Name,
+		BiomeIcon = biome.Icon,
+		Tokens = savedRun.Tokens or 0,
+		Relics = relicsSummary,
+		RunItems = table.clone(savedRun.RunItems or {}),
+		Members = membersSummary,
+		Synergies = activeSynergies,
+		StreakFloors = savedRun.StreakFloors or 0,
+		BagLoot = savedRun.BagLoot,
+	}
+end
+
+buildChoicePayload = function(data, savedRun)
+	local pc = savedRun.PendingChoice
+	local hud = buildRunHudPayload(data, savedRun)
+	local offers = {}
+	for _, rId in ipairs((pc and pc.Offers) or {}) do
+		local def = TowerRelics.Get(rId)
+		if def then
+			table.insert(offers, {
+				Id = def.Id,
+				Name = def.Name,
+				Desc = def.Desc,
+				Category = def.Category,
+				CategoryLabel = TowerRelics.CategoryLabel[def.Category] or def.Category,
+				Rarity = def.Rarity,
+				RarityName = TowerRelics.RarityName[def.Rarity] or def.Rarity,
+				Icon = def.Icon,
+				CurrentStacks = (savedRun.Relics and savedRun.Relics[rId]) or 0,
+				MaxStacks = def.MaxStacks or 1,
+			})
+		end
+	end
+	local rerollCost = if (pc and (pc.FreeRerolls or 0) > 0)
+		then 0
+		else (TowerRelics.PaidRerollBaseTokens + ((pc and pc.PaidRerolls) or 0) * TowerRelics.PaidRerollStepTokens)
+	return {
+		Mode = "Choice",
+		Format = savedRun.Format,
+		ClearedFloor = pc and pc.ClearedFloor or (savedRun.Floor - 1),
+		NextFloor = savedRun.Floor,
+		AfterBoss = pc and pc.AfterBoss == true,
+		Picked = pc and pc.Picked == true,
+		FreeRerolls = pc and pc.FreeRerolls or 0,
+		RerollCost = rerollCost,
+		Offers = offers,
+		Shop = TowerRelics.ShopItems,
+		Run = hud,
+	}
+end
+
+local function deliverInfiniteBagLoot(player: Player, data, savedRun, reason: string)
+	local loot = savedRun and savedRun.BagLoot
+	if not loot then
+		return {}
+	end
+	local summary = {}
+	if (loot.Gold or 0) > 0 then
+		data.Gold += loot.Gold
+		table.insert(summary, "+" .. loot.Gold .. " Gold")
+	end
+	for itemId, qty in pairs(loot.Items or {}) do
+		if qty > 0 then
+			local added = 0
+			for _ = 1, qty do
+				if addItem(data, itemId, 1) then
+					added += 1
+				end
+			end
+			if added > 0 then
+				local it = Items.Get(itemId)
+				table.insert(summary, "+" .. added .. "x " .. (it and it.Name or itemId))
+			end
+		end
+	end
+	for matId, qty in pairs(loot.Materials or {}) do
+		if qty > 0 then
+			local added = AwakeningService.AddMaterial(data, matId, qty)
+			if added > 0 then
+				local mat = Awakening.GetMaterial(matId)
+				table.insert(summary, "+" .. added .. "x " .. (mat and mat.Name or matId))
+			end
+		end
+	end
+	if (loot.PassiveTokens or 0) > 0 then
+		local added = PassiveRerollService.AddTokens(data, loot.PassiveTokens)
+		if added > 0 then
+			table.insert(summary, "+" .. added .. " Token(s) de Passiva")
+		end
+	end
+	if (loot.ShinyTokens or 0) > 0 then
+		local added = ShinyTransferService.AddTokens(data, loot.ShinyTokens)
+		if added > 0 then
+			table.insert(summary, "+" .. added .. " Token(s) Shiny")
+		end
+	end
+	data.InfiniteRuns = data.InfiniteRuns or {}
+	data.InfiniteRuns[savedRun.Format] = nil
+	player:SetAttribute("LiveGold", data.Gold or 0)
+	PlayerDataService.MarkChanged(player)
+	task.spawn(PlayerDataService.SaveNow, player)
+	return summary
+end
+
+local function createInfiniteRun(data, fmt: string)
+	local teamUids = {}
+	local members = {}
+	local lvlSum = 0
+	for _, uid in ipairs(data.Team or {}) do
+		local m = data.Collection[uid]
+		if m then
+			table.insert(teamUids, uid)
+			lvlSum += (m.Level or 1)
+			members[uid] = {
+				Hp = nil, -- nil = HP cheio
+				Status = nil,
+				StatusTurns = 0,
+				Pp = nil,
+				Equipped = {},
+				PhoenixUsed = false,
+			}
+		end
+	end
+	local avg = if #teamUids > 0 then math.max(1, math.floor(lvlSum / #teamUids + 0.5)) else 5
+	local savedRun = {
+		Format = fmt,
+		Floor = 1,
+		AvgStartLevel = avg,
+		TeamUids = teamUids,
+		Members = members,
+		Relics = {},
+		Tokens = 0,
+		RunItems = {},
+		StreakFloors = 0,
+		BagLoot = {
+			Gold = 0,
+			Items = {},
+			Materials = {},
+			PassiveTokens = 0,
+			ShinyTokens = 0,
+			FloorsCleared = 0,
+		},
+		PendingChoice = nil,
+	}
+	data.InfiniteRuns = data.InfiniteRuns or {}
+	data.InfiniteRuns[fmt] = savedRun
+	return savedRun
+end
 
 local function endRun(player: Player, run, returnPlayer: boolean)
 	if runs[player] ~= run then
@@ -588,118 +954,191 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 
 	-- Torre (1x1 ou 2x2)
 	local mode = Tower.Modes[run.Mode]
-	if result ~= "Win" then
-		run.Over = true
-		if run.Mode == "Infinito" then
-			table.insert(lines, "A corrida (" .. run.Format .. ") terminou no andar " .. run.Floor .. ". Gold ganho: " .. run.GoldEarned .. ".")
-		else
-			table.insert(lines, "A corrida (" .. run.Format .. ") terminou na batalha " .. run.Index .. " de " .. mode.Battles .. ".")
-		end
-		return lines
-	end
-
 	if run.Mode == "Infinito" then
-		local floor = run.Floor
+		local savedRun = infiniteSlot(data, run.Format)
+		if not savedRun then
+			run.Over = true
+			return lines
+		end
+		local floor = savedRun.Floor or run.Floor
+		if result ~= "Win" then
+			run.Over = true
+			local summary = deliverInfiniteBagLoot(player, data, savedRun, result)
+			run.SummaryPayload = {
+				Mode = "Summary",
+				Format = run.Format,
+				Reason = result,
+				Floor = floor,
+				FloorsCleared = (savedRun.BagLoot and savedRun.BagLoot.FloorsCleared) or (floor - 1),
+				BagLoot = savedRun.BagLoot,
+				SummaryLines = summary,
+			}
+			table.insert(lines, "Run (" .. run.Format .. ") encerrada no andar " .. floor .. ". Toda a Bolsa da Run foi entregue!")
+			return lines
+		end
+
+		local ctx = computeInfiniteContext(data, savedRun)
 		local tSlot = towerSlot(data, run.Format)
-		local gold = eventGold(Tower.FloorGold(floor), lines)
-		data.Gold += gold
-		run.GoldEarned += gold
-		table.insert(lines, "Andar " .. floor .. " (" .. run.Format .. ") vencido! +" .. gold .. " gold.")
+		local kind = Tower.FloorKind(floor)
+		local isBoss = kind == "Boss"
+		local biome = TowerRelics.BiomeForFloor(floor)
+		local loot = savedRun.BagLoot
+
+		-- XP na hora para quem participou (permitido mesmo com personagem trancado na run!)
+		local xpMult = (1 + (ctx.XpMult or 0)) * (if RetentionService.IsWeekendXp() then 2 else 1)
+		local enemyLvSum = 0
+		for _, foe in ipairs(battle.Sides.Enemy.Team) do
+			enemyLvSum += (foe.Level or 1)
+		end
+		local xpPerMember = math.max(12, math.floor((enemyLvSum * 6 + floor * 4) * xpMult + 0.5))
+		for _, b in ipairs(battle.Sides.Player.Team) do
+			if b.Uid and b.Participated then
+				local xpLines = ProgressionService.AddXp(player, b.Uid, xpPerMember, { AllowLockedInRun = true })
+				for _, xl in ipairs(xpLines) do
+					table.insert(lines, xl)
+				end
+			end
+		end
+
+		-- Persiste estado vivo do time da run (HP, Status, PP, PhoenixUsed) e consumiveis gastos
+		local anyFainted = false
+		for _, b in ipairs(battle.Sides.Player.Team) do
+			if b.Uid and savedRun.Members[b.Uid] then
+				local st = savedRun.Members[b.Uid]
+				local ppMap = {}
+				for _, mv in ipairs(b.Moves or {}) do
+					ppMap[mv.Id] = mv.Pp
+				end
+				st.Pp = ppMap
+				st.Status = b.Status
+				st.StatusTurns = b.StatusTurns or 0
+				st.PhoenixUsed = b.PhoenixUsed == true
+				if b.Hp <= 0 then
+					st.Hp = 0
+					anyFainted = true
+				elseif b.Hp >= b.MaxHp then
+					st.Hp = nil
+				else
+					st.Hp = b.Hp
+				end
+			end
+		end
+		savedRun.RunItems = table.clone(battle.Bag or {})
+		savedRun.StreakFloors = if anyFainted then 0 else ((savedRun.StreakFloors or 0) + 1)
+
+		-- Cura entre andares: Chefe = cura total + reviver; Normal/Treinador = +10% (+ Amuleto Vital)
+		if isBoss then
+			for _, uid in ipairs(savedRun.TeamUids) do
+				local st = savedRun.Members[uid]
+				if st then
+					st.Hp = nil
+					st.Status = nil
+					st.StatusTurns = 0
+					st.Pp = nil
+				end
+			end
+			table.insert(lines, "Chefe derrotado! Time totalmente curado e revivido!")
+		else
+			local healFrac = (Tower.Modes.Infinito.HealBetweenFloors or 0.10) + (ctx.FloorHealBonus or 0)
+			for _, b in ipairs(battle.Sides.Player.Team) do
+				if b.Uid and savedRun.Members[b.Uid] and b.Hp > 0 and b.Hp < b.MaxHp then
+					local st = savedRun.Members[b.Uid]
+					local nh = math.min(b.MaxHp, b.Hp + math.max(1, math.floor(b.MaxHp * healFrac + 0.5)))
+					st.Hp = if nh >= b.MaxHp then nil else nh
+				end
+			end
+		end
+
+		-- Recordes
+		loot.FloorsCleared = (loot.FloorsCleared or 0) + 1
 		if floor > (tSlot.BestInfiniteFloor or 0) then
 			tSlot.BestInfiniteFloor = floor
 			table.insert(lines, "Novo recorde (" .. run.Format .. "): andar " .. floor .. ".")
 		end
-		if submitSeason(player, floor, run.Format) then
-			table.insert(lines, "Recorde da temporada (" .. run.Format .. "): andar " .. floor .. ".")
+		submitSeason(player, floor, run.Format)
+
+		-- Farm para Bolsa da Run + Fichas da Torre
+		local gold = eventGold(math.floor(Tower.FloorGold(floor) * (1 + (ctx.GoldMult or 0)) + 0.5), lines)
+		loot.Gold = (loot.Gold or 0) + gold
+		local tokGain = Tower.FloorTokens(floor) + (ctx.BonusTokensPerFloor or 0)
+		savedRun.Tokens = (savedRun.Tokens or 0) + tokGain
+		table.insert(lines, string.format("Andar %d vencido! +%d Gold na Bolsa · +%d Fichas da Torre.", floor, gold, tokGain))
+
+		local candyMult = 1 + (ctx.CandyMult or 0)
+		local function addBagLootItem(itemId: string, qty: number)
+			local finalQty = math.max(1, math.floor(qty * candyMult + 0.5))
+			loot.Items[itemId] = (loot.Items[itemId] or 0) + finalQty
+			local it = Items.Get(itemId)
+			table.insert(lines, string.format("Bolsa da Run: +%dx %s!", finalQty, it and it.Name or itemId))
 		end
-		-- Materiais de Despertar no Infinito (Essencia por andar/chefe + Nucleo do Despertar em Chefes)
-		local infDrop = Awakening.Drops.Infinito
-		local leadEnemy = battle.Sides.Enemy.Team[1]
-		local leadDef = leadEnemy and Characters.Get(leadEnemy.Id)
-		local leadEss = randomEssenceId(leadDef and leadDef.Type or nil)
-		if Tower.IsBossFloor(floor) then
-			grantMaterial(data, leadEss, infDrop.BossEssenceQty or 1, lines)
-			local bossNum = math.max(1, floor // Tower.Modes.Infinito.BossEvery)
-			local coreChance = if floor % 15 == 0 then 1.0 else math.min(infDrop.BossCoreMax or 0.90, (infDrop.BossCoreBase or 0.35) + (bossNum - 1) * (infDrop.BossCoreStep or 0.25))
-			if rng:NextNumber() < coreChance then
-				grantMaterial(data, "NucleoDespertar", 1, lines)
-			end
-			-- Token de Passiva em Chefes do Infinito (100% garantido: 1 nos andares 5/10, 2 nos 15/20/25, 3 nos 30+)
-			local bossQty = if typeof(Passives.Drops.TowerInfiniteBossQty) == "function"
-				then Passives.Drops.TowerInfiniteBossQty(floor)
-				else 1
-			if bossQty > 0 then
-				local added = PassiveRerollService.AddTokens(data, bossQty)
-				if added > 0 then
-					table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
-				end
-			end
-			-- Token Shiny raro em Chefes do Infinito a partir do andar 15 (10%, garantido a cada 30 andares)
-			local sCfg = Summon.ShinyTokenDrops
-			if sCfg and floor >= (sCfg.InfiniteBossMinFloor or 15) then
-				local sGuar = (floor % (sCfg.InfiniteGuaranteedEvery or 30) == 0)
-				if sGuar or rng:NextNumber() < (sCfg.InfiniteBossChance or 0.10) then
-					local addedShiny = ShinyTransferService.AddTokens(data, 1)
-					if addedShiny > 0 then
-						table.insert(lines, "Token Shiny obtido: +" .. addedShiny .. "!")
-					end
-				end
-			end
-		else
-			if rng:NextNumber() < (infDrop.FloorEssenceChance or 0.25) then
-				grantMaterial(data, leadEss, 1, lines)
-			end
-			-- Token de Passiva em andares normais do Infinito (25% abaixo do andar 20; 40% no andar 20+)
-			local floorTokChance = if floor >= (Passives.Drops.TowerInfiniteHighFloorMin or 20)
-				then (Passives.Drops.TowerInfiniteHighFloorChance or 0.40)
-				else (Passives.Drops.TowerInfiniteFloorChance or 0.25)
-			if rng:NextNumber() < floorTokChance then
-				local added = PassiveRerollService.AddTokens(data, 1)
-				if added > 0 then
-					table.insert(lines, "Token de Passiva obtido: +" .. added .. "!")
-				end
+
+		if rng:NextNumber() < (Tower.Modes.Infinito.CandyFloorChance or 0.35) then
+			addBagLootItem("DoceComum", 1)
+		end
+		if kind == "Trainer" then
+			addBagLootItem("DoceComum", 1)
+		end
+		if Tower.IsChoiceFloor(floor) then
+			addBagLootItem("DoceRaro", 1)
+			local tokChance = (if floor >= 20 then 0.40 else 0.25) + (ctx.PassiveTokenChanceBonus or 0)
+			if rng:NextNumber() < tokChance then
+				loot.PassiveTokens = (loot.PassiveTokens or 0) + 1
+				table.insert(lines, "Bolsa da Run: +1 Token de Passiva!")
 			end
 		end
-		if Tower.IsBossFloor(floor) then
-			local chance = Tower.BossDropChance(floor)
-			if rng:NextNumber() < chance then
-				local boss = battle.Sides.Enemy.Team[1]
-				local bossDef = boss and Characters.Get(boss.Id)
-				local bossAnime = bossDef and bossDef.Anime
-				local bannerOpen = (not bossAnime) or bossAnime == "Generico" or (data.UnlockedBanners and data.UnlockedBanners[bossAnime] == true)
-				if not bannerOpen then
-					local reqGym = Gyms.ByAnime(bossAnime)
-					data.Gold += 300
-					table.insert(lines, string.format("Chefe %s deixou +300 gold b\u{f4}nus! (Ven\u{e7}a o %s para recrutar.)", boss.Name, reqGym and reqGym.Name or "Gin\u{e1}sio"))
-				elseif Benefits.CollectionCount(data) >= Benefits.CollectionMax(data) then
-					table.insert(lines, "O chefe " .. boss.Name .. " queria se juntar, mas o dep\u{f3}sito de personagens est\u{e1} cheio (" .. Benefits.CollectionMax(data) .. ").")
-				else
-					local toTeam = #data.Team < 6
-					ProgressionService.AddCharacter(player, boss.Id, boss.Level, toTeam, nil, nil, { Source = "Tower" })
-					table.insert(lines, "O chefe " .. boss.Name .. " se juntou a voc\u{ea}!")
-				end
+		if isBoss then
+			addBagLootItem("DoceRaro", 2)
+			addBagLootItem("DoceEpico", 1)
+			local pTokBoss = if floor >= 30 then 2 else 1
+			loot.PassiveTokens = (loot.PassiveTokens or 0) + pTokBoss
+			table.insert(lines, "Ba\u{fa} de Marco: +" .. pTokBoss .. " Token(s) de Passiva!")
+			if biome.Fragment then
+				loot.Materials[biome.Fragment] = (loot.Materials[biome.Fragment] or 0) + 1
+			end
+			local essId = randomEssenceId()
+			loot.Materials[essId] = (loot.Materials[essId] or 0) + 1
+			if floor >= 20 and (floor % 30 == 0 or rng:NextNumber() < 0.10) then
+				loot.ShinyTokens = (loot.ShinyTokens or 0) + 1
+				table.insert(lines, "Ba\u{fa} de Marco: +1 Token Shiny!")
 			end
 		end
-		-- recupera 30% do HP entre andares (time salvo)
-		local infXp = AccountLevel.XpSources.TowerInfiniteBase + floor * AccountLevel.XpSources.TowerInfinitePerFloor + (if Tower.IsBossFloor(floor) then AccountLevel.XpSources.TowerInfiniteBossBonus else 0)
+
+		local infXp = AccountLevel.XpSources.TowerInfiniteBase + floor * AccountLevel.XpSources.TowerInfinitePerFloor + (if isBoss then AccountLevel.XpSources.TowerInfiniteBossBonus else 0)
 		AccountLevelService.AddXp(player, infXp, "Infinito Andar " .. floor, true)
-		for _, uid in ipairs(data.Team) do
-			local m = data.Collection[uid]
-			if m and m.Hp ~= nil then
-				local _, max = Progression.CurrentHp(m)
-				local hp = math.min(max, m.Hp + math.floor(max * Tower.Modes.Infinito.HealBetweenFloors + 0.5))
-				m.Hp = if hp >= max then nil else hp
+
+		savedRun.Floor = floor + 1
+		run.Floor = savedRun.Floor
+		if Tower.IsChoiceFloor(floor) then
+			local eqMap = {}
+			for uid, st in pairs(savedRun.Members) do
+				eqMap[uid] = st.Equipped or {}
 			end
+			savedRun.PendingChoice = {
+				Offers = TowerRelics.RollOffers(floor, savedRun.Relics, eqMap, isBoss, rng),
+				FreeRerolls = TowerRelics.FreeRerollsPerChoice,
+				PaidRerolls = 0,
+				Picked = false,
+				AfterBoss = isBoss,
+				ClearedFloor = floor,
+			}
 		end
-		run.Floor += 1
+		PlayerDataService.MarkChanged(player)
+		task.spawn(PlayerDataService.SaveNow, player)
+		return lines
+	end
+
+	if result ~= "Win" then
+		run.Over = true
+		table.insert(lines, "A corrida (" .. run.Format .. ") terminou na batalha " .. run.Index .. " de " .. mode.Battles .. ".")
+		return lines
+	end
+
+	run.Index += 1
+	if run.Index >= mode.Battles then
+		completeMode(player, run, lines)
+		run.Over = true
 	else
-		run.Index += 1
-		if run.Index >= mode.Battles then
-			completeMode(player, run, lines)
-			run.Over = true
-		else
-			table.insert(lines, "Batalha " .. run.Index .. " de " .. mode.Battles .. " vencida.")
-		end
+		table.insert(lines, "Batalha " .. run.Index .. " de " .. mode.Battles .. " vencida.")
 	end
 	PlayerDataService.MarkChanged(player)
 	return lines
@@ -709,10 +1148,47 @@ startNext = function(player: Player, run)
 	if runs[player] ~= run or not player.Parent then
 		return
 	end
-	local team = ProgressionService.TeamFor(player)
-	if not team then
+	local data = PlayerDataService.Get(player)
+	if not data then
 		endRun(player, run, true)
 		return
+	end
+
+	local team, runRelics, bagOverride, noWriteBack, towerHud, savedRun
+	if run.Kind == "Tower" and run.Mode == "Infinito" then
+		savedRun = infiniteSlot(data, run.Format)
+		if not savedRun then
+			endRun(player, run, true)
+			return
+		end
+		if savedRun.PendingChoice then
+			Remotes.TowerRunChoice:FireClient(player, buildChoicePayload(data, savedRun))
+			return
+		end
+		team, runRelics = buildInfinitePlayerTeam(data, savedRun)
+		bagOverride = table.clone(savedRun.RunItems or {})
+		noWriteBack = true
+		towerHud = buildRunHudPayload(data, savedRun)
+		if #team == 0 or aliveCountInTeam(team) == 0 then
+			local summary = deliverInfiniteBagLoot(player, data, savedRun, "Lose")
+			Remotes.TowerRunChoice:FireClient(player, {
+				Mode = "Summary",
+				Format = run.Format,
+				Reason = "Lose",
+				Floor = savedRun.Floor,
+				FloorsCleared = (savedRun.BagLoot and savedRun.BagLoot.FloorsCleared) or 0,
+				BagLoot = savedRun.BagLoot,
+				SummaryLines = summary,
+			})
+			endRun(player, run, true)
+			return
+		end
+	else
+		team = ProgressionService.TeamFor(player)
+		if not team then
+			endRun(player, run, true)
+			return
+		end
 	end
 
 	local intro, enemyAI
@@ -728,7 +1204,11 @@ startNext = function(player: Player, run)
 		local mode = Tower.Modes[run.Mode]
 		enemyAI = mode.AI
 		if run.Mode == "Infinito" then
-			intro = { "Torre Infinito (" .. run.Format .. ") - andar " .. run.Floor .. (if Tower.IsBossFloor(run.Floor) then " - CHEFE!" else "") .. " (n\u{ed}vel " .. Tower.FloorLevel(run.Floor) .. ")" }
+			local fl = savedRun.Floor
+			local biome = TowerRelics.BiomeForFloor(fl)
+			local kind = Tower.FloorKind(fl)
+			local tag = if kind == "Boss" then " - CHEFE!" elseif kind == "Trainer" then " - TREINADOR" else ""
+			intro = { string.format("Torre Infinito (%s) · Andar %d%s · %s (Nv. %d)", run.Format, fl, tag, biome.Name, Tower.FloorLevel(fl, savedRun.AvgStartLevel)) }
 		else
 			intro = { "Torre " .. mode.Name .. " (" .. run.Format .. ") - batalha " .. (run.Index + 1) .. " de " .. mode.Battles }
 		end
@@ -736,10 +1216,14 @@ startNext = function(player: Player, run)
 
 	local ok = BattleService.StartBattle(player, {
 		PlayerTeam = team,
-		EnemyTeam = enemyTeamFor(run),
+		EnemyTeam = enemyTeamFor(run, savedRun),
 		EnemyAI = enemyAI,
 		Format = run.Format,
 		Mode = "Tower",
+		Bag = bagOverride,
+		NoWriteBack = noWriteBack,
+		RunRelics = runRelics,
+		TowerRunHud = towerHud,
 		Intro = intro,
 		KeepPlayer = true,
 		OnEnd = function(battle, result)
@@ -764,11 +1248,17 @@ startNext = function(player: Player, run)
 			end
 			local mode = Tower.Modes[run.Mode]
 			if run.Mode == "Infinito" then
-				local nextFl = run.Floor
+				local sr = infiniteSlot(data, run.Format)
+				if sr and sr.PendingChoice then
+					return nil -- abre Escolha da Run
+				end
+				local nextFl = sr and sr.Floor or run.Floor
+				local kind = Tower.FloorKind(nextFl)
+				local biome = TowerRelics.BiomeForFloor(nextFl)
 				return {
-					Badge = if Tower.IsBossFloor(nextFl) then "TORRE INFINITO · CHEFE!" else "TORRE INFINITO",
+					Badge = if kind == "Boss" then "TORRE INFINITO · CHEFE!" elseif kind == "Trainer" then "TORRE INFINITO · TREINADOR" else ("TORRE INFINITO · " .. string.upper(biome.Name)),
 					Title = "Andar " .. tostring(nextFl),
-					Subtitle = string.format("Modo %s · Nv. %d", run.Format, Tower.FloorLevel(nextFl)),
+					Subtitle = string.format("Modo %s · Nv. %d", run.Format, Tower.FloorLevel(nextFl, sr and sr.AvgStartLevel)),
 				}
 			end
 			local nextNum = run.Index + 1
@@ -780,6 +1270,24 @@ startNext = function(player: Player, run)
 		end,
 		OnClosed = function(result)
 			if runs[player] ~= run then
+				return
+			end
+			if run.Kind == "Tower" and run.Mode == "Infinito" then
+				local sr = infiniteSlot(data, run.Format)
+				if result == "Win" and not run.Over and sr then
+					if sr.PendingChoice then
+						Remotes.TowerRunChoice:FireClient(player, buildChoicePayload(data, sr))
+						return
+					end
+					task.wait(0.28 * (Config.TimeScale or 1))
+					startNext(player, run)
+				else
+					local sp = run.SummaryPayload
+					endRun(player, run, true)
+					if sp then
+						Remotes.TowerRunChoice:FireClient(player, sp)
+					end
+				end
 				return
 			end
 			if result == "Win" and not run.Over then
@@ -814,6 +1322,38 @@ function TowerService.StartRun(player: Player, modeId, format): (boolean, string
 	if runs[player] or BattleService.IsInBattle(player) then
 		return false, "Voc\u{ea} j\u{e1} est\u{e1} em batalha."
 	end
+	if modeId == "Infinito" then
+		local existing = infiniteSlot(data, fmt)
+		if existing then
+			-- Continua a run salva (ou reabre a Escolha pendente)
+			local run = { Kind = "Tower", Format = fmt, Mode = "Infinito", Index = 0, Floor = existing.Floor or 1, GoldEarned = (existing.BagLoot and existing.BagLoot.Gold) or 0 }
+			runs[player] = run
+			menuOpen[player] = nil
+			task.spawn(startNext, player, run)
+			return true
+		end
+		-- Nova run: nenhum membro do time atual pode estar preso na maquina de treino
+		local job = data.TrainingMachine and data.TrainingMachine.Job
+		if typeof(job) == "table" and table.find(data.Team or {}, job.Uid) ~= nil then
+			return false, "Retire seu personagem da C\u{e1}psula de Treino antes de iniciar uma run."
+		end
+		local team, reason = ProgressionService.TeamFor(player)
+		if not team then
+			return false, reason
+		end
+		if fmt == "2x2" and aliveCountInTeam(team) < 2 then
+			return false, "Precisa de pelo menos 2 personagens vivos no time para a Torre 2x2."
+		end
+		createInfiniteRun(data, fmt)
+		PlayerDataService.MarkChanged(player)
+		task.spawn(PlayerDataService.SaveNow, player)
+		local run = { Kind = "Tower", Format = fmt, Mode = "Infinito", Index = 0, Floor = 1, GoldEarned = 0 }
+		runs[player] = run
+		menuOpen[player] = nil
+		task.spawn(startNext, player, run)
+		return true
+	end
+
 	local team, reason = ProgressionService.TeamFor(player)
 	if not team then
 		return false, reason
@@ -826,6 +1366,218 @@ function TowerService.StartRun(player: Player, modeId, format): (boolean, string
 	menuOpen[player] = nil
 	task.spawn(startNext, player, run)
 	return true
+end
+
+-- Encerra run salva do Infinito (pela Torre ou pela Escolha), entregando 100% da Bolsa da Run
+function TowerService.AbandonInfiniteRun(player: Player, format: string?): (boolean, any)
+	local data = PlayerDataService.Get(player)
+	if not data then
+		return false, "Dados ainda carregando."
+	end
+	local fmt = normFormat(format)
+	local savedRun = infiniteSlot(data, fmt)
+	if not savedRun then
+		return false, "Nenhuma run ativa para encerrar."
+	end
+	local floor = savedRun.Floor or 1
+	local cleared = (savedRun.BagLoot and savedRun.BagLoot.FloorsCleared) or math.max(0, floor - 1)
+	local bagCopy = table.clone(savedRun.BagLoot or {})
+	local summary = deliverInfiniteBagLoot(player, data, savedRun, "Abandon")
+	local active = runs[player]
+	if active and active.Kind == "Tower" and active.Mode == "Infinito" and active.Format == fmt then
+		active.Over = true
+		endRun(player, active, true)
+	end
+	local payload = {
+		Mode = "Summary",
+		Format = fmt,
+		Reason = "Abandon",
+		Floor = floor,
+		FloorsCleared = cleared,
+		BagLoot = bagCopy,
+		SummaryLines = summary,
+	}
+	return true, payload
+end
+
+-- Acoes dentro da tela de Escolha da Run (a cada 5 andares)
+function TowerService.RunAction(player: Player, req): (boolean, any)
+	if typeof(req) ~= "table" then
+		return false, "Pedido inv\u{e1}lido."
+	end
+	local data = PlayerDataService.Get(player)
+	if not data then
+		return false, "Dados ainda carregando."
+	end
+	local fmt = normFormat(req.Format)
+	local savedRun = infiniteSlot(data, fmt)
+	if not savedRun then
+		return false, "Run n\u{e3}o encontrada."
+	end
+	local act = req.Action
+	if act == "Abandon" then
+		return TowerService.AbandonInfiniteRun(player, fmt)
+	end
+	local pc = savedRun.PendingChoice
+	if not pc then
+		return false, "Nenhuma escolha pendente."
+	end
+
+	if act == "PickRelic" then
+		if pc.Picked then
+			return false, "Voc\u{ea} j\u{e1} escolheu uma Rel\u{ed}quia neste andar."
+		end
+		local rId = req.RelicId
+		if typeof(rId) ~= "string" or table.find(pc.Offers or {}, rId) == nil then
+			return false, "Rel\u{ed}quia n\u{e3}o est\u{e1} nas op\u{e7}\u{f5}es."
+		end
+		local def = TowerRelics.Get(rId)
+		if not def then
+			return false, "Rel\u{ed}quia inv\u{e1}lida."
+		end
+		if def.Category == "Equip" then
+			local targetUid = req.TargetUid
+			local st = typeof(targetUid) == "string" and savedRun.Members[targetUid]
+			if not st then
+				return false, "Escolha o personagem que vai equipar este item."
+			end
+			st.Equipped = st.Equipped or {}
+			if #st.Equipped >= TowerRelics.MaxEquippedPerMember then
+				return false, "Este personagem j\u{e1} est\u{e1} com " .. TowerRelics.MaxEquippedPerMember .. " itens equipados."
+			end
+			table.insert(st.Equipped, rId)
+		end
+		savedRun.Relics[rId] = (savedRun.Relics[rId] or 0) + 1
+		pc.Picked = true
+		PlayerDataService.MarkChanged(player)
+		task.spawn(PlayerDataService.SaveNow, player)
+		return true, buildChoicePayload(data, savedRun)
+
+	elseif act == "Reroll" then
+		if pc.Picked then
+			return false, "Voc\u{ea} j\u{e1} escolheu sua Rel\u{ed}quia."
+		end
+		if (pc.FreeRerolls or 0) > 0 then
+			pc.FreeRerolls -= 1
+		else
+			local cost = TowerRelics.PaidRerollBaseTokens + (pc.PaidRerolls or 0) * TowerRelics.PaidRerollStepTokens
+			if (savedRun.Tokens or 0) < cost then
+				return false, "Fichas da Torre insuficientes (" .. cost .. " necess\u{e1}rias)."
+			end
+			savedRun.Tokens -= cost
+			pc.PaidRerolls = (pc.PaidRerolls or 0) + 1
+		end
+		local eqMap = {}
+		for uid, st in pairs(savedRun.Members) do
+			eqMap[uid] = st.Equipped or {}
+		end
+		pc.Offers = TowerRelics.RollOffers(pc.ClearedFloor or savedRun.Floor, savedRun.Relics, eqMap, pc.AfterBoss == true, rng)
+		PlayerDataService.MarkChanged(player)
+		return true, buildChoicePayload(data, savedRun)
+
+	elseif act == "BuyShop" then
+		local shopDef = typeof(req.ShopId) == "string" and TowerRelics.ShopById[req.ShopId]
+		if not shopDef then
+			return false, "Item da loja inv\u{e1}lido."
+		end
+		if (savedRun.Tokens or 0) < shopDef.Cost then
+			return false, "Fichas insuficientes."
+		end
+		savedRun.Tokens -= shopDef.Cost
+		savedRun.RunItems[shopDef.ItemId] = (savedRun.RunItems[shopDef.ItemId] or 0) + 1
+		PlayerDataService.MarkChanged(player)
+		return true, buildChoicePayload(data, savedRun)
+
+	elseif act == "UseRunItem" then
+		local itemId = req.ItemId
+		local targetUid = req.TargetUid
+		local item = typeof(itemId) == "string" and Items.Get(itemId)
+		local st = typeof(targetUid) == "string" and savedRun.Members[targetUid]
+		local m = typeof(targetUid) == "string" and data.Collection[targetUid]
+		if not item or not st or not m then
+			return false, "Item ou personagem inv\u{e1}lido."
+		end
+		if (savedRun.RunItems[itemId] or 0) <= 0 then
+			return false, "Voc\u{ea} n\u{e3}o tem " .. item.Name .. " na run."
+		end
+		local _, maxHp = Progression.CurrentHp(m)
+		if item.Kind == "Heal" then
+			local cur = if st.Hp == nil then maxHp else st.Hp
+			if cur <= 0 then
+				return false, "Personagem est\u{e1} desmaiado (use Reviver)."
+			end
+			if cur >= maxHp then
+				return false, "HP j\u{e1} est\u{e1} cheio."
+			end
+			local nh = math.min(maxHp, cur + (item.Heal or 20))
+			st.Hp = if nh >= maxHp then nil else nh
+		elseif item.Kind == "CureStatus" then
+			if not st.Status then
+				return false, "Sem status negativo para curar."
+			end
+			st.Status = nil
+			st.StatusTurns = 0
+		elseif item.Kind == "Revive" then
+			if st.Hp == nil or st.Hp > 0 then
+				return false, "Personagem n\u{e3}o est\u{e1} desmaiado."
+			end
+			local nh = math.max(1, math.floor(maxHp * (item.ReviveFraction or 0.5) + 0.5))
+			st.Hp = if nh >= maxHp then nil else nh
+			st.Status = nil
+			st.StatusTurns = 0
+		elseif item.Kind == "RestorePP" then
+			if not st.Pp then
+				return false, "PP j\u{e1} est\u{e1} cheio."
+			end
+			local restored = false
+			for mvId, curPp in pairs(st.Pp) do
+				local mv = require(Data.Moves).Get(mvId)
+				if mv and not mv.OncePerBattle and curPp < mv.PP then
+					st.Pp[mvId] = math.min(mv.PP, curPp + (item.Amount or 10))
+					restored = true
+				end
+			end
+			if not restored then
+				return false, "Nenhum golpe precisava de PP."
+			end
+		else
+			return false, "Item n\u{e3}o pode ser usado fora de batalha."
+		end
+		savedRun.RunItems[itemId] -= 1
+		if savedRun.RunItems[itemId] <= 0 then
+			savedRun.RunItems[itemId] = nil
+		end
+		PlayerDataService.MarkChanged(player)
+		return true, buildChoicePayload(data, savedRun)
+
+	elseif act == "SwapOrder" then
+		local idxA = tonumber(req.IndexA)
+		local idxB = tonumber(req.IndexB)
+		local list = savedRun.TeamUids or {}
+		if not idxA or not idxB or idxA < 1 or idxB < 1 or idxA > #list or idxB > #list or idxA == idxB then
+			return false, "Posi\u{e7}\u{e3}o inv\u{e1}lida."
+		end
+		list[idxA], list[idxB] = list[idxB], list[idxA]
+		PlayerDataService.MarkChanged(player)
+		return true, buildChoicePayload(data, savedRun)
+
+	elseif act == "Continue" then
+		if not pc.Picked then
+			return false, "Escolha 1 Rel\u{ed}quia antes de continuar!"
+		end
+		savedRun.PendingChoice = nil
+		PlayerDataService.MarkChanged(player)
+		task.spawn(PlayerDataService.SaveNow, player)
+		local run = runs[player]
+		if not run or run.Kind ~= "Tower" or run.Mode ~= "Infinito" or run.Format ~= fmt then
+			run = { Kind = "Tower", Format = fmt, Mode = "Infinito", Index = 0, Floor = savedRun.Floor, GoldEarned = (savedRun.BagLoot and savedRun.BagLoot.Gold) or 0 }
+			runs[player] = run
+		end
+		task.spawn(startNext, player, run)
+		return true, { Continued = true }
+	end
+
+	return false, "A\u{e7}\u{e3}o desconhecida."
 end
 
 function TowerService.StartGym(player: Player, gymId, format): (boolean, string?)
@@ -924,6 +1676,8 @@ function TowerService.MenuInfo(player: Player, format: string?)
 	local curT = if fmt == "2x2" then t2 else t1
 	local curS = if fmt == "2x2" then s2 else s1
 
+	local r1 = infiniteSlot(data, "1x1")
+	local r2 = infiniteSlot(data, "2x2")
 	return {
 		Format = fmt,
 		Unlocked = curT.Unlocked,
@@ -932,6 +1686,9 @@ function TowerService.MenuInfo(player: Player, format: string?)
 		SeasonBest = if curS.Id == season then curS.Best else 0,
 		SeasonEnd = Retention.SeasonEnd(Clock.Now()),
 		HardGemsToday = curT.LastHardRewardDay == today(),
+		InfiniteTutorialSeen = data.Tutorial ~= nil and data.Tutorial.InfiniteTowerSeen == true,
+		ActiveRun1x1 = if r1 then { Floor = r1.Floor, Tokens = r1.Tokens, PendingChoice = r1.PendingChoice ~= nil, Gold = r1.BagLoot and r1.BagLoot.Gold or 0 } else nil,
+		ActiveRun2x2 = if r2 then { Floor = r2.Floor, Tokens = r2.Tokens, PendingChoice = r2.PendingChoice ~= nil, Gold = r2.BagLoot and r2.BagLoot.Gold or 0 } else nil,
 		Tower1x1 = {
 			Unlocked = t1.Unlocked,
 			BestFloor = t1.BestInfiniteFloor,
@@ -967,6 +1724,23 @@ function TowerService.IsRunning(player: Player): boolean
 end
 
 function TowerService.Init()
+	ensureRemote("RemoteEvent", "TowerRunChoice")
+	local runActionRF = ensureRemote("RemoteFunction", "TowerRunAction") :: RemoteFunction
+	local tutSeenRF = ensureRemote("RemoteFunction", "TowerTutorialSeen") :: RemoteFunction
+
+	runActionRF.OnServerInvoke = function(player, req)
+		return TowerService.RunAction(player, req)
+	end
+	tutSeenRF.OnServerInvoke = function(player)
+		local data = PlayerDataService.Get(player)
+		if data then
+			data.Tutorial = data.Tutorial or {}
+			data.Tutorial.InfiniteTowerSeen = true
+			PlayerDataService.MarkChanged(player)
+		end
+		return true
+	end
+
 	Remotes.TowerStart.OnServerInvoke = function(player, req, legacyFormat)
 		if not menuOpen[player] then
 			return false, "V\u{e1} at\u{e9} a porta da torre."

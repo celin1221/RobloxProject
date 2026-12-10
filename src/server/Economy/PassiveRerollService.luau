@@ -106,10 +106,18 @@ function PassiveRerollService.Roll(player: Player, uid: any)
 	if data.TrainingMachine and data.TrainingMachine.Job and data.TrainingMachine.Job.Uid == uid then
 		return false, "Retire o personagem da C\u{e1}psula de Treino antes de roletar."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
+	end
 
 	local member = data.Collection[uid]
 	if not member then
 		return false, "Personagem n\u{e3}o encontrado."
+	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
 	end
 	local def = Characters.Get(member.CharacterId)
 	if not def then
@@ -184,6 +192,10 @@ function PassiveRerollService.SetLock(player: Player, uid: any, locked: any)
 	if not member then
 		return false, "Personagem n\u{e3}o encontrado."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
+	end
 	local wantLock = locked == true
 	if wantLock and not member.PassiveId then
 		return false, "Rolete uma passiva antes de travar."
@@ -213,8 +225,16 @@ function PassiveRerollService.SetActiveMode(player: Player, uid: any, mode: any)
 	if not member then
 		return false, "Personagem n\u{e3}o encontrado."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
+	end
 	if member.Awakened ~= true or not Characters.HasAwakening(member.CharacterId) then
 		return false, "Apenas personagens Despertos podem alternar entre Secreta e Roletada."
+	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
 	end
 	if mode == "Rolled" and (not member.PassiveId or not Passives.IsRollable(member.PassiveId)) then
 		return false, "Este personagem ainda n\u{e3}o possui uma passiva roletada."

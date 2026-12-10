@@ -511,6 +511,7 @@ function BattleService.StartBattle(player: Player, opts): boolean
 		Mode = opts.Mode or Config.Mode,
 		CanFlee = opts.CanFlee,
 		CaptureBlocked = opts.CaptureBlocked,
+		RunRelics = opts.RunRelics,
 		Bag = opts.Bag or (hooks.BagFor and hooks.BagFor(player)) or Config.StartingBag,
 	})
 	if not okNew then
@@ -559,6 +560,7 @@ function BattleService.StartBattle(player: Player, opts): boolean
 		Models = models,
 		SlotModels = slotModels,
 		State = battle:Snapshot(),
+		TowerRunHud = opts.TowerRunHud,
 	})
 
 	task.spawn(function()

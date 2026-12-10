@@ -26,13 +26,16 @@ export type RemoteEventName =
 	| "ShinyTransferOpen" -- Server -> Client: abre tela da Maquina de Transferencia Shiny no Portao Oeste
 	| "AccountXpGain" -- Server -> Client: ganho de XP / subida de nivel da conta
 	| "RaidState"     -- Server -> Client: status global da Raid, lobby, combate 4x1 e captura pos-raid
+	| "TowerRunChoice"-- Server -> Client: abre/atualiza tela de Escolha da Run (a cada 5 andares) ou resumo final da run
 
 export type RemoteFunctionName =
 	"GetProfile"      -- Client -> Server: retorna snapshot do perfil salvo
 	| "ChooseStarter" -- Client -> Server: escolhe personagem inicial
 	| "SetActiveMoves"-- Client -> Server: define os 4 golpes ativos de um personagem
-	| "TowerStart"    -- Client -> Server: inicia corrida na Torre (1x1/2x2), Ginasio de Anime ou Modo Treino
+	| "TowerStart"    -- Client -> Server: inicia ou continua corrida na Torre (1x1/2x2), Ginasio de Anime ou Modo Treino
 	| "TowerBoard"    -- Client -> Server: consulta placar da Torre (format: "1x1" | "2x2") e status dos Ginasios
+	| "TowerRunAction"-- Client -> Server: acoes da Escolha da Run (PickRelic, Reroll, BuyShop, UseRunItem, SwapOrder, Continue, Abandon)
+	| "TowerTutorialSeen" -- Client -> Server: registra que o jogador concluiu o tutorial inicial da Torre Infinita
 	| "Summon"        -- Client -> Server: invoca 1, 3 ou 10 no Portal Comum/Premium com painel (bannerId)
 	| "SummonBanner"  -- Client -> Server: consulta destaque e elenco do painel (portalId, bannerId)
 	| "SellDuplicate" -- Client -> Server: vende personagem repetido por gold

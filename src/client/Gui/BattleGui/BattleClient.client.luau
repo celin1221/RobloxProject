@@ -96,6 +96,174 @@ end
 -- Montagem da tela
 --------------------------------------------------------------------
 local canvas = UI.screen(gui)
+
+-- HUD minimalista da Torre Infinita Rogue-like (sempre visivel na batalha com hover tooltip)
+local runHudBar = UI.panel(canvas, {
+	Name = "TowerRunHud",
+	Size = UDim2.fromScale(0.46, 0.105),
+	Position = UDim2.fromScale(0.015, 0.015),
+	MaxSize = Vector2.new(540, 62),
+	Color = "panel",
+	Corner = 0.24,
+	Visible = false,
+	ZIndex = 12,
+})
+local runHudFace = runHudBar:FindFirstChild("Face") :: Frame
+local runHudHeader = UI.text(runHudFace, "", {
+	Name = "RunHeader",
+	Size = UDim2.fromScale(0.96, 0.36),
+	Position = UDim2.fromScale(0.02, 0.04),
+	Role = "Small",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.4,
+	ZIndex = 13,
+})
+local runHudChips = UI.frame(runHudFace, {
+	Name = "Chips",
+	Size = UDim2.fromScale(0.96, 0.54),
+	Position = UDim2.fromScale(0.02, 0.42),
+	ZIndex = 13,
+})
+do
+	local hl = Instance.new("UIListLayout")
+	hl.FillDirection = Enum.FillDirection.Horizontal
+	hl.VerticalAlignment = Enum.VerticalAlignment.Center
+	hl.Padding = UDim.new(0, 5)
+	hl.SortOrder = Enum.SortOrder.LayoutOrder
+	hl.Parent = runHudChips
+end
+local runTooltip, runTooltipFace = UI.panel(canvas, {
+	Name = "TowerRunTooltip",
+	Size = UDim2.fromScale(0.32, 0.14),
+	Position = UDim2.fromScale(0.015, 0.13),
+	MaxSize = Vector2.new(380, 96),
+	Color = "slot",
+	Corner = 0.20,
+	Visible = false,
+	ZIndex = 24,
+})
+local runTooltipTitle = UI.text(runTooltipFace, "", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.94, 0.36),
+	Position = UDim2.fromScale(0.03, 0.06),
+	Role = "Small",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	Rich = true,
+	ZIndex = 25,
+})
+local runTooltipDesc = UI.text(runTooltipFace, "", {
+	Name = "Desc",
+	Size = UDim2.fromScale(0.94, 0.54),
+	Position = UDim2.fromScale(0.03, 0.42),
+	Role = "Small",
+	Color = "onDark",
+	AlignX = Enum.TextXAlignment.Left,
+	Wrap = true,
+	StrokeMult = 0.35,
+	ZIndex = 25,
+})
+
+local function showRunTooltip(title: string, desc: string, anchor: GuiObject?)
+	runTooltipTitle.Text = title
+	runTooltipDesc.Text = desc
+	if anchor then
+		local pos = anchor.AbsolutePosition
+		local sz = anchor.AbsoluteSize
+		runTooltip.Position = UDim2.fromOffset(math.max(8, pos.X), pos.Y + sz.Y + 6)
+	end
+	runTooltip.Visible = true
+end
+
+local function hideRunTooltip()
+	runTooltip.Visible = false
+end
+
+local function updateTowerRunHud(hudData)
+	UI.clear(runHudChips)
+	hideRunTooltip()
+	if typeof(hudData) ~= "table" then
+		runHudBar.Visible = false
+		return
+	end
+	runHudBar.Visible = true
+	local kindTag = if hudData.FloorKind == "Boss" then " [CHEFE]" elseif hudData.FloorKind == "Trainer" then " [TREINADOR]" else ""
+	runHudHeader.Text = string.format("ANDAR %d%s  |  %s  |  %d Fichas",
+		tonumber(hudData.Floor) or 1, kindTag, tostring(hudData.BiomeName or ""), tonumber(hudData.Tokens) or 0)
+
+	local order = 0
+	local function addChip(iconName: string, badgeTxt: string, colorTone: string, tipTitle: string, tipDesc: string)
+		order += 1
+		if order > 12 then
+			return
+		end
+		local chip, cface = UI.panel(runHudChips, {
+			Name = "Chip_" .. order,
+			Class = "TextButton",
+			Size = UDim2.fromOffset(30, 26),
+			Color = colorTone,
+			Corner = 0.30,
+			Shadow = false,
+			LayoutOrder = order,
+			ZIndex = 14,
+		})
+		UI.icon(cface, iconName, {
+			Name = "Icon",
+			Size = UDim2.fromScale(0.70, 0.78),
+			Position = UDim2.fromScale(0.5, 0.5),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			AspectAxis = Enum.DominantAxis.Height,
+			ZIndex = 15,
+		})
+		if badgeTxt ~= "" then
+			UI.text(cface, badgeTxt, {
+				Name = "Qty",
+				Size = UDim2.fromScale(0.58, 0.45),
+				Position = UDim2.fromScale(0.98, 0.98),
+				AnchorPoint = Vector2.new(1, 1),
+				Role = "Small",
+				Color = "gold",
+				StrokeMult = 0.6,
+				ZIndex = 16,
+			})
+		end
+		chip.MouseEnter:Connect(function()
+			showRunTooltip(tipTitle, tipDesc, chip)
+		end)
+		chip.MouseLeave:Connect(hideRunTooltip)
+		chip.Activated:Connect(function()
+			if runTooltip.Visible and runTooltipTitle.Text == tipTitle then
+				hideRunTooltip()
+			else
+				showRunTooltip(tipTitle, tipDesc, chip)
+			end
+		end)
+	end
+
+	for _, rel in ipairs(hudData.Relics or {}) do
+		local tone = if rel.Rarity == "Lendaria" then "lendario" elseif rel.Rarity == "Epica" then "epico" elseif rel.Rarity == "Rara" then "raro" else "panelAlt"
+		local cntTxt = if (rel.Count or 1) > 1 then ("x" .. tostring(rel.Count)) else ""
+		addChip(rel.Icon or "star", cntTxt, tone, string.format("<b>%s</b> (%s)", rel.Name, rel.Rarity or "Comum"), rel.Desc or "")
+	end
+	for itemId, qty in pairs(hudData.RunItems or {}) do
+		if qty > 0 then
+			local it = Items.Get(itemId)
+			addChip("potion", "x" .. tostring(qty), "teal", string.format("<b>%s</b> (Item da Run)", it and it.Name or itemId), it and it.Description or "Consumível da run.")
+		end
+	end
+	if order == 0 then
+		UI.text(runHudChips, "Sem rel\u{ed}quias ainda (Escolha no Andar 5)", {
+			Name = "EmptyHint",
+			Size = UDim2.fromScale(1, 0.9),
+			Role = "Small",
+			Color = "inkSoft",
+			AlignX = Enum.TextXAlignment.Left,
+			StrokeMult = 0.3,
+			ZIndex = 14,
+		})
+	end
+end
 gui.DisplayOrder = 10
 local root = UI.frame(canvas, { Name = "Root", Visible = false })
 
@@ -1675,6 +1843,8 @@ local function closeBattle()
 	VfxController.Cleanup()
 	setInBattle(false)
 	resultLabel.Visible = false
+	runHudBar.Visible = false
+	hideRunTooltip()
 	restoreCamera()
 	setControls(true)
 end
@@ -1971,6 +2141,7 @@ StartBattle.OnClientEvent:Connect(function(battleId, payload)
 	fleeConfirmUntil = 0
 	teamMode = "Switch"
 	applyFormatLayout(isDouble())
+	updateTowerRunHud(payload.TowerRunHud)
 	refreshAll(true)
 	setInBattle(true)
 	showPage(nil)

@@ -18,6 +18,7 @@ local Progression = require(Data:WaitForChild("Progression"))
 local Genetics = require(Data:WaitForChild("Genetics"))
 local TypeChart = require(Data:WaitForChild("TypeChart"))
 local Awakening = require(Data:WaitForChild("Awakening"))
+local Tower = require(Data:WaitForChild("Tower"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local RadarChart = require(ReplicatedStorage:WaitForChild("RadarChart"))
@@ -467,7 +468,11 @@ sellBtn.Activated:Connect(function()
 	if not m then
 		return
 	end
+	local inRunLock, inRunFmt = Tower.IsMemberLockedInRun(profile, currentUid)
 	local prot = sellProtectTag(m, currentUid)
+	if not prot and inRunLock then
+		prot = "EM RUN"
+	end
 	if prot then
 		UI.play("error")
 		UI.toast("Protegido (" .. prot .. ").")
@@ -531,7 +536,11 @@ refresh = function()
 	favBtn:SetAttribute("BaseColor", favCol)
 	UI.setText(favBtn, if isFav then "FAV: ON" else "FAV")
 
+	local inRunLock, inRunFmt = Tower.IsMemberLockedInRun(profile, currentUid)
 	local prot = sellProtectTag(m, currentUid)
+	if not prot and inRunLock then
+		prot = "EM RUN"
+	end
 	local price = Summon.SellPrice[def.Rarity] or Summon.SellPrice.Comum or 50
 	if prot then
 		UI.setText(sellBtn, prot)
@@ -551,7 +560,8 @@ refresh = function()
 	win.Title.Text = string.upper(def.Name) .. awTag .. "  \u{b7}  NV " .. tostring(m.Level or 1)
 
 	portrait.Set(currentUid, m)
-	metaTag.Text = string.format("%s  \u{b7}  %s  \u{b7}  %s", rarityText, animeText, typeText)
+	local runNotice = if inRunLock then (" | EM RUN TORRE " .. tostring(inRunFmt or "1x1") .. " (TRANCADO)") else ""
+	metaTag.Text = string.format("%s  \u{b7}  %s  \u{b7}  %s%s", rarityText, animeText, typeText, runNotice)
 
 	local rank, rankColor = Genetics.Grade(bd.Genetics)
 	UI.paint(gradeBadge, rankColor)

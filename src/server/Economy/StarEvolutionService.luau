@@ -56,6 +56,10 @@ local function isProtectedSacrifice(data, uid: string): (boolean, string?)
 	if typeof(job) == "table" and job.Uid == uid then
 		return true, "Personagem est\u{e1} treinando na C\u{e1}psula."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return true, lockReason
+	end
 	return false, nil
 end
 
@@ -86,6 +90,10 @@ function StarEvolutionService.Evolve(player: Player, targetUid: any, sacrificeUi
 	local target = data.Collection and data.Collection[targetUid]
 	if not target then
 		return false, "Her\u{f3}i principal n\u{e3}o encontrado."
+	end
+	local lockReason = PlayerDataService.LockRunReason(data, targetUid)
+	if lockReason then
+		return false, lockReason
 	end
 	local def = Characters.Get(target.CharacterId)
 	if not def then

@@ -12,6 +12,7 @@ local gui = script.Parent
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Tower = require(Data:WaitForChild("Tower"))
+local TowerRelics = require(Data:WaitForChild("TowerRelics"))
 local Gyms = require(Data:WaitForChild("Gyms"))
 local Items = require(Data:WaitForChild("Items"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
@@ -50,6 +51,7 @@ local gymFormat = "1x1"
 local boardScope = "Server" -- "Server" | "Global"
 local latestInfo = nil
 local boardByFormat = { ["1x1"] = nil, ["2x2"] = nil, PvP1x1 = nil, PvP2x2 = nil }
+local openTutorialForInfinito, showRunSummary
 
 local practiceFormat = "1x1"
 local practiceAI = "Medio"
@@ -63,7 +65,7 @@ end
 
 local function rewardText(m): string
 	if m.Battles == nil then
-		return string.format("%d gold/andar, +%d a cada %d", m.GoldPerFloor, m.BonusGold, m.BonusEvery)
+		return string.format("%d+%d/andar Gold | Doces e Tokens | Ba\u{fa} a cada 10", m.GoldPerFloor or 150, m.GoldStepPerFloor or 15)
 	end
 	local parts = { m.Reward.Gold .. " gold" }
 	for _, id in ipairs(m.Reward.Items) do
@@ -202,6 +204,13 @@ for i, id in ipairs(Tower.Order) do
 				setError("Conclua o modo anterior na Torre " .. towerFormat .. " para desbloquear.")
 				return
 			end
+			if id == "Infinito" and latestInfo and latestInfo.InfiniteTutorialSeen == false then
+				local hasActive = if towerFormat == "2x2" then latestInfo.ActiveRun2x2 ~= nil else latestInfo.ActiveRun1x1 ~= nil
+				if not hasActive and openTutorialForInfinito then
+					openTutorialForInfinito()
+					return
+				end
+			end
 			msg.Text = ""
 			local ok, err = Remotes.TowerStart:InvokeServer({ Kind = "Tower", Mode = id, Format = towerFormat })
 			if ok then
@@ -211,6 +220,32 @@ for i, id in ipairs(Tower.Order) do
 			end
 		end,
 	})
+	local abandonBtn = nil
+	if id == "Infinito" then
+		abandonBtn = UI.button(face, {
+			Name = "Abandon_" .. id,
+			Text = "ENCERRAR",
+			Color = "red",
+			Size = UDim2.fromScale(0.14, 0.64),
+			Position = UDim2.fromScale(0.745, 0.5),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Role = "Small",
+			Visible = false,
+			OnClick = function()
+				local ok, res = Remotes:WaitForChild("TowerRunAction"):InvokeServer({ Action = "Abandon", Format = towerFormat })
+				if ok and typeof(res) == "table" then
+					if showRunSummary then
+						showRunSummary(res)
+					end
+					if fetchBoard then
+						fetchBoard(towerFormat)
+					end
+				else
+					setError(tostring(res or "Erro ao encerrar."))
+				end
+			end,
+		})
+	end
 	local lockIcon = UI.icon(b.Face, "lock", {
 		Name = "Lock",
 		Size = UDim2.fromScale(0.5, 0.78),
@@ -218,7 +253,7 @@ for i, id in ipairs(Tower.Order) do
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Visible = false,
 	})
-	modeRows[id] = { Button = b, Lock = lockIcon, Info = infoLabel, Open = false, Mode = m }
+	modeRows[id] = { Button = b, Abandon = abandonBtn, Lock = lockIcon, Info = infoLabel, Open = false, Mode = m }
 end
 
 -- Placar da temporada do Infinito (independente para 1x1 e 2x2)
@@ -356,22 +391,29 @@ refreshTowerView = function()
 	end
 
 	local suffix2x2 = if towerFormat == "2x2" then " \u{b7} m\u{ed}n. 2 vivos" else ""
+	local activeRun = if latestInfo then (if towerFormat == "2x2" then latestInfo.ActiveRun2x2 else latestInfo.ActiveRun1x1) else nil
 	for id, r in pairs(modeRows) do
 		local m = r.Mode
 		if m.Battles then
 			r.Info.Text = string.format("%d lutas \u{b7} %d/NPC \u{b7} nv. %d-%d \u{b7} sem cura%s", m.Battles, m.TeamSize, m.MinLevel, m.MaxLevel, suffix2x2)
+		elseif activeRun then
+			r.Info.Text = string.format("RUN ATIVA: Andar %d | %d Fichas | %d Gold na Bolsa%s", activeRun.Floor or 1, activeRun.Tokens or 0, activeRun.Gold or 0, suffix2x2)
 		else
-			r.Info.Text = string.format("%d/NPC \u{b7} nv. %d +%d/andar \u{b7} cura 30%%%s", m.TeamSize, m.BaseLevel, m.LevelPerFloor, suffix2x2)
+			r.Info.Text = string.format("Rogue-like | Rel\u{ed}quias a cada 5 | Chefe a cada 10%s", suffix2x2)
 		end
 		local open = Tower.IsUnlocked(unlocked, id)
 		r.Open = open
-		UI.setText(r.Button, if open then "ENTRAR" else "")
+		local enterText = if not open then "" elseif (id == "Infinito" and activeRun) then ("ANDAR " .. tostring(activeRun.Floor or 1)) else "ENTRAR"
+		UI.setText(r.Button, enterText)
 		local lbl = r.Button.Face:FindFirstChild("Label")
 		if lbl then
 			lbl.Visible = open
 		end
-		UI.setDisabled(r.Button, not open, MODE_COLOR[id])
+		UI.setDisabled(r.Button, not open, if id == "Infinito" and activeRun then "green" else MODE_COLOR[id])
 		r.Lock.Visible = not open
+		if r.Abandon then
+			r.Abandon.Visible = open and activeRun ~= nil
+		end
 	end
 	renderBoard()
 end
@@ -840,3 +882,414 @@ local function open(info)
 end
 
 Remotes:WaitForChild("TowerOpen").OnClientEvent:Connect(open)
+
+--------------------------------------------------------------------
+-- Tutorial basico da 1a vez na Torre Infinita Rogue-like
+--------------------------------------------------------------------
+local tutWin = UI.window(canvas, {
+	Name = "TowerTutorialWindow",
+	Title = "COMO FUNCIONA A TORRE",
+	Icon = "book",
+	HeaderColor = "purple",
+	Size = UDim2.fromScale(0.76, 0.72),
+	Aspect = 1.65,
+})
+do
+	local tb = tutWin.Body
+	local tips = {
+		{ "1. Sobreviv\u{ea}ncia", "HP, PP e status continuam entre os andares (+10% HP por andar e cura total nos Chefes a cada 10).", "heart", "green" },
+		{ "2. Escolha da Run (a cada 5)", "Escolha 1 de 3 Rel\u{ed}quias para montar sinergias e gaste Fichas da Torre na loja de itens.", "star", "purple" },
+		{ "3. Time Trancado na Run", "Seus her\u{f3}is ainda podem lutar em Raids e PvP, mas n\u{e3}o ganham XP nem evoluem fora da torre at\u{e9} encerrar a run.", "lock", "orange" },
+		{ "4. Bolsa 100% Segura", "Todo Gold, Doces e Tokens ficam na Bolsa da Run e s\u{e3}o entregues 100% quando voc\u{ea} perder ou encerrar.", "gift", "gold" },
+	}
+	for idx, t in ipairs(tips) do
+		local _, rf = UI.panel(tb, {
+			Name = "Tip_" .. idx,
+			Size = UDim2.fromScale(1, 0.17),
+			Position = UDim2.fromScale(0, (idx - 1) * 0.19),
+			Color = "panelAlt",
+			Corner = 0.20,
+			Shadow = false,
+		})
+		UI.icon(rf, t[3], { Size = UDim2.fromScale(0.08, 0.72), Position = UDim2.fromScale(0.02, 0.5), AnchorPoint = Vector2.new(0, 0.5), AspectAxis = Enum.DominantAxis.Height })
+		UI.text(rf, t[1], { Name = "T", Size = UDim2.fromScale(0.86, 0.36), Position = UDim2.fromScale(0.11, 0.08), Role = "Body", Color = t[4], AlignX = Enum.TextXAlignment.Left })
+		UI.text(rf, t[2], { Name = "D", Size = UDim2.fromScale(0.86, 0.48), Position = UDim2.fromScale(0.11, 0.46), Role = "Small", Color = "onDark", AlignX = Enum.TextXAlignment.Left, Wrap = true, StrokeMult = 0.35 })
+	end
+	UI.button(tb, {
+		Name = "StartAfterTutorial",
+		Text = "ENTENDI, COME\u{c7}AR!",
+		Icon = "tick",
+		Layout = "row",
+		Color = "green",
+		Size = UDim2.fromScale(0.46, 0.15),
+		Position = UDim2.fromScale(0.5, 0.96),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Role = "Body",
+		OnClick = function()
+			if latestInfo then
+				latestInfo.InfiniteTutorialSeen = true
+			end
+			pcall(function()
+				Remotes:WaitForChild("TowerTutorialSeen"):InvokeServer()
+			end)
+			tutWin.Close(true)
+			local ok, err = Remotes.TowerStart:InvokeServer({ Kind = "Tower", Mode = "Infinito", Format = towerFormat })
+			if ok then
+				win.Close(true)
+			else
+				win.Open()
+				setError(err)
+			end
+		end,
+	})
+end
+openTutorialForInfinito = function()
+	tutWin.Open()
+end
+
+--------------------------------------------------------------------
+-- Resumo da Run Encerrada (100% da Bolsa entregue)
+--------------------------------------------------------------------
+local sumWin = UI.window(canvas, {
+	Name = "RunSummaryWindow",
+	Title = "FIM DA RUN",
+	Icon = "trophy",
+	HeaderColor = "gold",
+	Size = UDim2.fromScale(0.68, 0.68),
+	Aspect = 1.55,
+})
+local sumScroll = UI.scroll(sumWin.Body, { Name = "List", Size = UDim2.fromScale(1, 0.78), Position = UDim2.fromScale(0, 0), Gap = 0.03, Flat = true })
+UI.button(sumWin.Body, {
+	Name = "CloseSummary",
+	Text = "FECHAR",
+	Color = "green",
+	Size = UDim2.fromScale(0.36, 0.14),
+	Position = UDim2.fromScale(0.5, 0.96),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Role = "Body",
+	OnClick = function()
+		sumWin.Close()
+	end,
+})
+
+showRunSummary = function(payload)
+	UI.clear(sumScroll)
+	local cleared = tonumber(payload.FloorsCleared) or 0
+	local reasonTxt = if payload.Reason == "Abandon" then "Run encerrada pelo jogador" else "Derrota na Torre Infinita"
+	UI.text(sumScroll, string.format("%s (%s) | Andares vencidos: %d", reasonTxt, tostring(payload.Format or "1x1"), cleared), {
+		Name = "Hdr", Size = UDim2.fromScale(1, 0), Aspect = 10, RowMax = 36, Role = "Body", Color = "gold", LayoutOrder = 1,
+	})
+	local lines = payload.SummaryLines or {}
+	if #lines == 0 then
+		UI.text(sumScroll, "Nenhuma recompensa acumulada nesta run.", {
+			Name = "Empty", Size = UDim2.fromScale(1, 0), Aspect = 10, RowMax = 32, Role = "Small", Color = "inkSoft", LayoutOrder = 2,
+		})
+	else
+		for i, ln in ipairs(lines) do
+			local _, rf = UI.panel(sumScroll, {
+				Name = "Loot_" .. i, Size = UDim2.fromScale(1, 0), Aspect = 9, RowMax = 40, Color = "panelAlt", Corner = 0.22, Shadow = false, LayoutOrder = i + 1,
+			})
+			UI.text(rf, ln, { Name = "T", Size = UDim2.fromScale(0.94, 0.8), Position = UDim2.fromScale(0.03, 0.1), Role = "Small", Color = "onDark", AlignX = Enum.TextXAlignment.Left })
+		end
+	end
+	sumWin.Open()
+end
+
+--------------------------------------------------------------------
+-- Tela da Escolha da Run (a cada 5 andares)
+--------------------------------------------------------------------
+local choiceWin = UI.window(canvas, {
+	Name = "RunChoiceWindow",
+	Title = "ESCOLHA DA RUN",
+	Icon = "star",
+	HeaderColor = "purple",
+	Size = UDim2.fromScale(0.94, 0.88),
+	Aspect = 1.9,
+})
+choiceWin.CloseButton.Visible = false
+
+local cBody = choiceWin.Body
+local cTop = UI.text(cBody, "", { Name = "Top", Size = UDim2.fromScale(1, 0.08), Position = UDim2.fromScale(0, 0), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local cCardsBox = UI.frame(cBody, { Name = "Cards", Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0, 0.10) })
+local cSidePanel = UI.panel(cBody, { Name = "Side", Size = UDim2.fromScale(0.36, 0.74), Position = UDim2.fromScale(0.64, 0.10), Color = "slot", Corner = 0.08, Shadow = false })
+local cSideScroll = UI.scroll(cSidePanel:FindFirstChild("Face"), { Name = "Scroll", Size = UDim2.fromScale(0.94, 0.94), Position = UDim2.fromScale(0.03, 0.03), Gap = 0.025, Flat = true })
+local cMsg = UI.text(cBody, "", { Name = "Msg", Size = UDim2.fromScale(0.62, 0.07), Position = UDim2.fromScale(0, 0.74), Role = "Small", Color = "hpLow", AlignX = Enum.TextXAlignment.Left })
+
+local cRerollBtn = UI.button(cBody, { Name = "RerollBtn", Text = "REROLL", Icon = "swap", Layout = "row", Color = "blue", Size = UDim2.fromScale(0.20, 0.11), Position = UDim2.fromScale(0, 0.86), Role = "Small" })
+local cAbandonBtn = UI.button(cBody, { Name = "AbandonBtn", Text = "ENCERRAR RUN", Color = "red", Size = UDim2.fromScale(0.22, 0.11), Position = UDim2.fromScale(0.22, 0.86), Role = "Small" })
+local cContinueBtn = UI.button(cBody, { Name = "ContinueBtn", Text = "CONTINUAR", Icon = "arrow", Layout = "row", Color = "green", Size = UDim2.fromScale(0.34, 0.11), Position = UDim2.fromScale(1, 0.86), AnchorPoint = Vector2.new(1, 0), Role = "Body" })
+
+local currentChoiceState = nil
+local pendingEquipRelicId: string? = nil
+local pendingItemToUse: string? = nil
+
+local function invokeChoiceAction(req)
+	local ok, res = Remotes:WaitForChild("TowerRunAction"):InvokeServer(req)
+	if not ok then
+		cMsg.TextColor3 = T.Palette.hpLow
+		cMsg.Text = tostring(res or "Erro.")
+		UI.play("error")
+		return nil
+	end
+	UI.play("click")
+	cMsg.Text = ""
+	return res
+end
+
+local renderChoiceState
+renderChoiceState = function(payload)
+	currentChoiceState = payload
+	local run = payload.Run or {}
+	cTop.Text = string.format("Andar %d vencido!  |  Pr\u{f3}ximo: Andar %d (%s)  |  Fichas: %d",
+		tonumber(payload.ClearedFloor) or 5, tonumber(payload.NextFloor) or 6, tostring(run.BiomeName or ""), tonumber(run.Tokens) or 0)
+
+	UI.clear(cCardsBox)
+	if pendingEquipRelicId then
+		UI.text(cCardsBox, "Escolha qual membro vai equipar esta Rel\u{ed}quia (m\u{e1}x. 2 itens):", {
+			Name = "PickHdr", Size = UDim2.fromScale(1, 0.12), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left,
+		})
+		local mScroll = UI.scroll(cCardsBox, { Name = "EquipScroll", Size = UDim2.fromScale(1, 0.72), Position = UDim2.fromScale(0, 0.14), Gap = 0.03, Flat = true })
+		for idx, mem in ipairs(run.Members or {}) do
+			local eqCnt = #(mem.Equipped or {})
+			local full = eqCnt >= TowerRelics.MaxEquippedPerMember
+			UI.button(mScroll, {
+				Name = "EquipMem_" .. idx,
+				Text = string.format("%s (Nv. %d) - %d/2 itens", mem.Name, mem.Level or 1, eqCnt),
+				Color = if full then "grey" else "panelAlt",
+				Size = UDim2.fromScale(1, 0),
+				Aspect = 8,
+				RowMax = 44,
+				Role = "Small",
+				LayoutOrder = idx,
+				OnClick = function()
+					if full then
+						return
+					end
+					local rId = pendingEquipRelicId
+					pendingEquipRelicId = nil
+					local res = invokeChoiceAction({ Action = "PickRelic", Format = payload.Format, RelicId = rId, TargetUid = mem.Uid })
+					if res then
+						renderChoiceState(res)
+					end
+				end,
+			})
+		end
+		UI.button(cCardsBox, {
+			Name = "CancelEquip", Text = "VOLTAR \u{c0}S CARTAS", Color = "red", Size = UDim2.fromScale(0.4, 0.12), Position = UDim2.fromScale(0, 0.88), Role = "Small",
+			OnClick = function()
+				pendingEquipRelicId = nil
+				renderChoiceState(currentChoiceState)
+			end,
+		})
+	elseif pendingItemToUse then
+		local it = Items.Get(pendingItemToUse)
+		UI.text(cCardsBox, "Usar " .. (it and it.Name or pendingItemToUse) .. " em qual aliado?", {
+			Name = "UseHdr", Size = UDim2.fromScale(1, 0.12), Role = "Body", Color = "teal", AlignX = Enum.TextXAlignment.Left,
+		})
+		local uScroll = UI.scroll(cCardsBox, { Name = "UseScroll", Size = UDim2.fromScale(1, 0.72), Position = UDim2.fromScale(0, 0.14), Gap = 0.03, Flat = true })
+		for idx, mem in ipairs(run.Members or {}) do
+			local hpTxt = if mem.Hp == 0 then "DESMAIADO" elseif mem.Hp == nil then "HP Cheio" else ("HP " .. tostring(mem.Hp))
+			UI.button(uScroll, {
+				Name = "UseMem_" .. idx,
+				Text = string.format("%s (%s%s)", mem.Name, hpTxt, if mem.Status then (" | " .. mem.Status) else ""),
+				Color = "panelAlt",
+				Size = UDim2.fromScale(1, 0),
+				Aspect = 8,
+				RowMax = 44,
+				Role = "Small",
+				LayoutOrder = idx,
+				OnClick = function()
+					local itemId = pendingItemToUse
+					pendingItemToUse = nil
+					local res = invokeChoiceAction({ Action = "UseRunItem", Format = payload.Format, ItemId = itemId, TargetUid = mem.Uid })
+					if res then
+						renderChoiceState(res)
+					end
+				end,
+			})
+		end
+		UI.button(cCardsBox, {
+			Name = "CancelUse", Text = "VOLTAR", Color = "red", Size = UDim2.fromScale(0.35, 0.12), Position = UDim2.fromScale(0, 0.88), Role = "Small",
+			OnClick = function()
+				pendingItemToUse = nil
+				renderChoiceState(currentChoiceState)
+			end,
+		})
+	else
+		local offers = payload.Offers or {}
+		local n = math.max(1, #offers)
+		local gap = 0.03
+		local cw = (1 - gap * (n - 1)) / n
+		for i, off in ipairs(offers) do
+			local rTone = TowerRelics.RarityColor[off.Rarity] or "panelAlt"
+			local card, cface = UI.panel(cCardsBox, {
+				Name = "RelicCard_" .. off.Id,
+				Class = "TextButton",
+				Size = UDim2.fromScale(cw, 1),
+				Position = UDim2.fromScale((i - 1) * (cw + gap), 0),
+				Color = if payload.Picked then "slot" else "panelAlt",
+				Corner = 0.10,
+				StrokeColor = select(2, UI.pair(rTone)),
+				StrokeMult = 1.4,
+			})
+			UI.chip(cface, string.upper(off.RarityName or off.Rarity), rTone, { Name = "Rar", Size = UDim2.fromScale(0.86, 0.11), Position = UDim2.fromScale(0.5, 0.05), AnchorPoint = Vector2.new(0.5, 0) })
+			UI.icon(cface, off.Icon or "star", { Name = "Icon", Size = UDim2.fromScale(0.36, 0.24), Position = UDim2.fromScale(0.5, 0.22), AnchorPoint = Vector2.new(0.5, 0), AspectAxis = Enum.DominantAxis.Height })
+			UI.text(cface, off.Name, { Name = "Title", Size = UDim2.fromScale(0.92, 0.14), Position = UDim2.fromScale(0.04, 0.47), Role = "Body", Color = "gold" })
+			UI.text(cface, string.format("[%s] %d/%d", off.CategoryLabel, off.CurrentStacks or 0, off.MaxStacks or 1), { Name = "Cat", Size = UDim2.fromScale(0.92, 0.08), Position = UDim2.fromScale(0.04, 0.61), Role = "Small", Color = "inkSoft" })
+			UI.text(cface, off.Desc, { Name = "Desc", Size = UDim2.fromScale(0.90, 0.26), Position = UDim2.fromScale(0.05, 0.70), Role = "Small", Color = "onDark", Wrap = true, StrokeMult = 0.35 })
+
+			card.Activated:Connect(function()
+				if payload.Picked then
+					return
+				end
+				if off.Category == "Equip" then
+					pendingEquipRelicId = off.Id
+					renderChoiceState(currentChoiceState)
+					return
+				end
+				local res = invokeChoiceAction({ Action = "PickRelic", Format = payload.Format, RelicId = off.Id })
+				if res then
+					renderChoiceState(res)
+				end
+			end)
+		end
+	end
+
+	-- Lateral: Loja de Fichas + Itens da Run + Ordem do Time
+	UI.clear(cSideScroll)
+	local ord = 0
+	local function addHdr(txt, col)
+		ord += 1
+		UI.text(cSideScroll, txt, { Name = "H_" .. ord, Size = UDim2.fromScale(1, 0), Aspect = 11, RowMax = 24, Role = "Small", Color = col or "gold", AlignX = Enum.TextXAlignment.Left, LayoutOrder = ord })
+	end
+
+	addHdr("LOJA DE FICHAS (" .. tostring(run.Tokens or 0) .. " dispon\u{ed}veis)", "gold")
+	for _, sItem in ipairs(payload.Shop or {}) do
+		ord += 1
+		local canBuy = (run.Tokens or 0) >= sItem.Cost
+		UI.button(cSideScroll, {
+			Name = "Shop_" .. sItem.Id,
+			Text = string.format("%s (%d Fichas)", sItem.Name, sItem.Cost),
+			Color = if canBuy then "teal" else "grey",
+			Size = UDim2.fromScale(1, 0),
+			Aspect = 8.5,
+			RowMax = 38,
+			Role = "Small",
+			LayoutOrder = ord,
+			OnClick = function()
+				if not canBuy then
+					return
+				end
+				local res = invokeChoiceAction({ Action = "BuyShop", Format = payload.Format, ShopId = sItem.Id })
+				if res then
+					renderChoiceState(res)
+				end
+			end,
+		})
+	end
+
+	addHdr("ITENS NA RUN (CLIQUE P/ USAR)", "teal")
+	local hasRunItems = false
+	for itemId, qty in pairs(run.RunItems or {}) do
+		if qty > 0 then
+			hasRunItems = true
+			ord += 1
+			local it = Items.Get(itemId)
+			UI.button(cSideScroll, {
+				Name = "Use_" .. itemId,
+				Text = string.format("Usar %s (x%d)", it and it.Name or itemId, qty),
+				Color = "green",
+				Size = UDim2.fromScale(1, 0),
+				Aspect = 8.5,
+				RowMax = 36,
+				Role = "Small",
+				LayoutOrder = ord,
+				OnClick = function()
+					pendingItemToUse = itemId
+					renderChoiceState(currentChoiceState)
+				end,
+			})
+		end
+	end
+	if not hasRunItems then
+		ord += 1
+		UI.text(cSideScroll, "Nenhum item comprado ainda.", { Name = "NoItems", Size = UDim2.fromScale(1, 0), Aspect = 12, RowMax = 24, Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, LayoutOrder = ord })
+	end
+
+	addHdr("ORDEM DO TIME (SUBIR POSI\u{c7}\u{c3}O)", "inkSoft")
+	for idx, mem in ipairs(run.Members or {}) do
+		ord += 1
+		local hpTxt = if mem.Hp == 0 then "KO" elseif mem.Hp == nil then "100%" else tostring(mem.Hp)
+		UI.button(cSideScroll, {
+			Name = "Ord_" .. idx,
+			Text = string.format("%d. %s (%s)", idx, mem.Name, hpTxt),
+			Color = if idx == 1 then "panelAlt" else "slot",
+			Size = UDim2.fromScale(1, 0),
+			Aspect = 9,
+			RowMax = 34,
+			Role = "Small",
+			LayoutOrder = ord,
+			OnClick = function()
+				if idx > 1 then
+					local res = invokeChoiceAction({ Action = "SwapOrder", Format = payload.Format, IndexA = idx, IndexB = idx - 1 })
+					if res then
+						renderChoiceState(res)
+					end
+				end
+			end,
+		})
+	end
+
+	local rerollCost = tonumber(payload.RerollCost) or 0
+	local rerollTxt = if (payload.FreeRerolls or 0) > 0 then "REROLL (GR\u{c1}TIS)" else string.format("REROLL (%d FICHAS)", rerollCost)
+	UI.setText(cRerollBtn, rerollTxt)
+	UI.setDisabled(cRerollBtn, payload.Picked == true or ((payload.FreeRerolls or 0) <= 0 and (run.Tokens or 0) < rerollCost), "blue")
+	UI.setText(cContinueBtn, "CONTINUAR (ANDAR " .. tostring(payload.NextFloor or 1) .. ")")
+	UI.setDisabled(cContinueBtn, payload.Picked ~= true, "green")
+	choiceWin.Open()
+end
+
+cRerollBtn.Activated:Connect(function()
+	if not currentChoiceState then
+		return
+	end
+	local res = invokeChoiceAction({ Action = "Reroll", Format = currentChoiceState.Format })
+	if res then
+		renderChoiceState(res)
+	end
+end)
+
+cAbandonBtn.Activated:Connect(function()
+	if not currentChoiceState then
+		return
+	end
+	local res = invokeChoiceAction({ Action = "Abandon", Format = currentChoiceState.Format })
+	if res then
+		choiceWin.Close(true)
+		showRunSummary(res)
+	end
+end)
+
+cContinueBtn.Activated:Connect(function()
+	if not currentChoiceState then
+		return
+	end
+	local res = invokeChoiceAction({ Action = "Continue", Format = currentChoiceState.Format })
+	if res then
+		choiceWin.Close(true)
+	end
+end)
+
+Remotes:WaitForChild("TowerRunChoice").OnClientEvent:Connect(function(payload)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	pendingEquipRelicId = nil
+	pendingItemToUse = nil
+	if payload.Mode == "Summary" then
+		choiceWin.Close(true)
+		showRunSummary(payload)
+	elseif payload.Mode == "Choice" then
+		renderChoiceState(payload)
+	end
+end)

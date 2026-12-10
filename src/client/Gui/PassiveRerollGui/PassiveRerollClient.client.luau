@@ -20,6 +20,7 @@ local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data:WaitForChild("Characters"))
 local Passives = require(Data:WaitForChild("Passives"))
 local TypeChart = require(Data:WaitForChild("TypeChart"))
+local Tower = require(Data:WaitForChild("Tower"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
@@ -565,7 +566,14 @@ local function renderOverlay()
 				})
 				autoPickRows[p.Id] = { Button = rowBtn, Badge = badge }
 				rowBtn.Activated:Connect(function()
-					if autoRolling then
+					if inRunLock then
+		UI.setText(rollBtn, "EM RUN NA TORRE")
+		UI.setDisabled(rollBtn, true, "grey")
+		UI.setText(autoRollBtn, "TRANCADO")
+		UI.setDisabled(autoRollBtn, true, "grey")
+		UI.setDisabled(lockBtn, true, "grey")
+		UI.setDisabled(awakeToggleBtn, true, "grey")
+	elseif autoRolling then
 						return
 					end
 					local nextOn = not (autoTargets[p.Id] == true)
@@ -609,11 +617,16 @@ refreshRight = function()
 	end
 
 	portrait.Set(selectedUid, m)
+	local inRunLock, inRunFmt = Tower.IsMemberLockedInRun(profile, selectedUid)
 	local awakened = m.Awakened == true
 	local clsName = TypeChart.DisplayName[def.Type] or def.Type
-	charNameLbl.Text = string.format("<b>%s</b>  <font color='#C9C4E8'>Nv. %d</font>%s",
-		def.Name, m.Level or 1, if awakened then "  <font color='#F578FF'>[DESPERTO]</font>" else "")
-	charMetaLbl.Text = string.format("%s  \u{b7}  %s", clsName, Characters.AnimeDisplay(Characters.AnimeOf(def.Id)))
+	charNameLbl.Text = string.format("<b>%s</b>  <font color='#C9C4E8'>Nv. %d</font>%s%s",
+		def.Name, m.Level or 1,
+		if awakened then "  <font color='#F578FF'>[DESPERTO]</font>" else "",
+		if inRunLock then ("  <font color='#FF9A40'>[EM RUN " .. tostring(inRunFmt or "1x1") .. "]</font>") else "")
+	charMetaLbl.Text = if inRunLock
+		then "Trancado em run do Infinito. Encerre a run na Torre para alterar."
+		else string.format("%s  \u{b7}  %s", clsName, Characters.AnimeDisplay(Characters.AnimeOf(def.Id)))
 
 	local rolledDef = if typeof(m.PassiveId) == "string" then Passives.Get(m.PassiveId) else nil
 	local locked = m.PassiveLocked == true
@@ -669,7 +682,14 @@ refreshRight = function()
 	local targetCount = countAutoTargets()
 	local autoIdleLbl = if targetCount > 0 then ("AUTO-ROLL (" .. targetCount .. ")") else "AUTO-ROLL"
 
-	if autoRolling then
+	if inRunLock then
+		UI.setText(rollBtn, "EM RUN NA TORRE")
+		UI.setDisabled(rollBtn, true, "grey")
+		UI.setText(autoRollBtn, "TRANCADO")
+		UI.setDisabled(autoRollBtn, true, "grey")
+		UI.setDisabled(lockBtn, true, "grey")
+		UI.setDisabled(awakeToggleBtn, true, "grey")
+	elseif autoRolling then
 		UI.setText(rollBtn, "EM AUTO-ROLL...")
 		UI.setDisabled(rollBtn, true, "grey")
 		UI.setText(autoRollBtn, if autoRollCancel then "PARANDO..." else "PARAR")
@@ -805,7 +825,14 @@ local function applyRolledCardVisual(res)
 end
 
 overlayClearBtn.Activated:Connect(function()
-	if autoRolling then
+	if inRunLock then
+		UI.setText(rollBtn, "EM RUN NA TORRE")
+		UI.setDisabled(rollBtn, true, "grey")
+		UI.setText(autoRollBtn, "TRANCADO")
+		UI.setDisabled(autoRollBtn, true, "grey")
+		UI.setDisabled(lockBtn, true, "grey")
+		UI.setDisabled(awakeToggleBtn, true, "grey")
+	elseif autoRolling then
 		return
 	end
 	table.clear(autoTargets)
@@ -949,7 +976,14 @@ overlayStartAutoBtn.Activated:Connect(function()
 end)
 
 autoRollBtn.Activated:Connect(function()
-	if autoRolling then
+	if inRunLock then
+		UI.setText(rollBtn, "EM RUN NA TORRE")
+		UI.setDisabled(rollBtn, true, "grey")
+		UI.setText(autoRollBtn, "TRANCADO")
+		UI.setDisabled(autoRollBtn, true, "grey")
+		UI.setDisabled(lockBtn, true, "grey")
+		UI.setDisabled(awakeToggleBtn, true, "grey")
+	elseif autoRolling then
 		autoRollCancel = true
 		UI.setText(autoRollBtn, "PARANDO...")
 		UI.setDisabled(autoRollBtn, true, "red")

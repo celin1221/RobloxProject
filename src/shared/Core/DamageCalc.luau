@@ -66,6 +66,9 @@ function DamageCalc.EffectiveStat(battler, stat: string, ignorePositiveStages: b
 		stage = 0
 	end
 	local value = battler.Stats[stat] * DamageCalc.StageMultiplier(stage)
+	if battler.RelicStatMults and typeof(battler.RelicStatMults[stat]) == "number" then
+		value *= battler.RelicStatMults[stat]
+	end
 	local eff = passiveEffect(battler)
 	if stat == "Attack" then
 		if battler.Status == "Burn" and not (eff and eff.IgnoreBurnAttackPenalty) then
@@ -164,6 +167,21 @@ local function computePassiveMods(attacker, defender, move, spread: number, opts
 
 	local critBonus = (aEff and aEff.CritChanceBonus) or 0
 	local critMult = (aEff and aEff.CritMult) or DamageCalc.CRIT_MULTIPLIER
+	local aRelic = attacker.RelicMods
+	if aRelic then
+		if typeof(aRelic.DamageMult) == "number" then
+			atkMult *= aRelic.DamageMult
+		end
+		if typeof(aRelic.CritBonus) == "number" then
+			critBonus += aRelic.CritBonus
+		end
+		if typeof(aRelic.CritMultBonus) == "number" then
+			critMult += aRelic.CritMultBonus
+		end
+		if typeof(aRelic.LowHpDamage) == "number" and aRatio < 0.5 then
+			atkMult *= (1 + aRelic.LowHpDamage)
+		end
+	end
 
 	return spread, atkMult, defMult, ignorePosDef, critBonus, critMult, triggers
 end
@@ -180,7 +198,7 @@ function DamageCalc.Compute(attacker, defender, move, rng: Random, spreadMult: n
 		computePassiveMods(attacker, defender, move, baseSpread, opts)
 
 	local critChance = (if typeof(move.CritChance) == "number" then move.CritChance else DamageCalc.CRIT_CHANCE) + critBonus
-	local crit = rng:NextNumber() < critChance
+	local crit = (opts ~= nil and opts.ForceCrit == true) or (rng:NextNumber() < critChance)
 	local barrier = if (not crit) and typeof(barrierMult) == "number" then barrierMult else 1
 	local luck = rng:NextNumber(DamageCalc.LUCK_MIN, DamageCalc.LUCK_MAX)
 
@@ -218,7 +236,7 @@ function DamageCalc.ExpectedDamage(attacker, defender, move, spreadMult: number?
 	local critAvg = 1 + critChance * (critMult - 1)
 	local luckAvg = (DamageCalc.LUCK_MIN + DamageCalc.LUCK_MAX) / 2
 	local aEff = passiveEffect(attacker)
-	local accBonus = (aEff and aEff.AccuracyBonus) or 0
+	local accBonus = ((aEff and aEff.AccuracyBonus) or 0) + ((attacker.RelicMods and attacker.RelicMods.AccuracyBonus) or 0)
 	local hit = math.min(1, ((move.Accuracy or 100) + accBonus) / 100)
 	local base = DamageCalc.Base(
 		attacker.Level,

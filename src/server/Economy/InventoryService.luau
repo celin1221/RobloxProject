@@ -104,6 +104,10 @@ function InventoryService.Use(player: Player, itemId, uid)
 	if not m then
 		return false, "Personagem inv\u{e1}lido."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
+	end
 	local name = Characters.Get(m.CharacterId).Name
 	local hp, max = Progression.CurrentHp(m)
 	local text
@@ -167,6 +171,10 @@ function InventoryService.UseCandy(player: Player, data, item, uid)
 	local m = typeof(uid) == "string" and data.Collection[uid]
 	if not m then
 		return false, "Personagem inv\u{e1}lido."
+	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
 	end
 	local name = Characters.Get(m.CharacterId).Name
 	if m.Level >= Progression.MaxLevel then

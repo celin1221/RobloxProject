@@ -24,6 +24,7 @@ local Progression = require(Data:WaitForChild("Progression"))
 local Summon = require(Data:WaitForChild("Summon"))
 local Benefits = require(Data:WaitForChild("Benefits"))
 local Genetics = require(Data:WaitForChild("Genetics"))
+local Tower = require(Data:WaitForChild("Tower"))
 local CharacterFilter = require(ReplicatedStorage:WaitForChild("CharacterFilter"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
@@ -726,6 +727,8 @@ updateGrid = function(force)
 					prot = "TIME"
 				elseif profile.TrainingMachine and profile.TrainingMachine.Job and profile.TrainingMachine.Job.Uid == uid then
 					prot = "TREINO"
+				elseif Tower.IsMemberLockedInRun(profile, uid) then
+					prot = "EM RUN"
 				elseif m.Favorite == true then
 					prot = "FAV"
 				elseif m.Awakened == true then
@@ -757,7 +760,11 @@ updateGrid = function(force)
 			card.SetSelected(isFav)
 		else
 			card.SetDimmed(false)
-			card.SetInTeam(table.find(profile.Team, uid) ~= nil)
+			if Tower.IsMemberLockedInRun(profile, uid) then
+				card.SetBadge("EM RUN", "orange")
+			else
+				card.SetInTeam(table.find(profile.Team, uid) ~= nil)
+			end
 			card.SetSelected(pickedUid == uid)
 		end
 	end

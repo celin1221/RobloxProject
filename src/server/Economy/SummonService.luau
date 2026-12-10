@@ -336,6 +336,10 @@ local function protectedFromConsume(data, uid: string): (boolean, string?)
 	if m ~= nil and m.Awakened == true then
 		return true, "Personagem Desperto n\u{e3}o pode ser vendido."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return true, lockReason
+	end
 	return false, nil
 end
 
@@ -519,6 +523,10 @@ function SummonService.Fuse(player: Player, characterId)
 		return ga > gb
 	end)
 	local target = copies[1]
+	local lockReason = PlayerDataService.LockRunReason(data, target.Uid)
+	if lockReason then
+		return false, lockReason
+	end
 	if (target.Stars or 0) >= Summon.Stars.Max then
 		return false, "J\u{e1} tem " .. Summon.Stars.Max .. " estrelas."
 	end

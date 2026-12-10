@@ -427,6 +427,10 @@ function TrainingService.Start(player: Player, uid, rawTargets): (boolean, strin
 	if typeof(uid) ~= "string" or not data.Collection[uid] then
 		return false, "Personagem inv\u{e1}lido."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
+	end
 	local member = data.Collection[uid]
 	local def = Characters.Get(member.CharacterId)
 	if not def then

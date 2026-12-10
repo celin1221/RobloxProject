@@ -76,6 +76,10 @@ local function isProtectedDonor(data, uid: string): (boolean, string?)
 	if typeof(job) == "table" and job.Uid == uid then
 		return true, "O personagem doador est\u{e1} treinando na C\u{e1}psula."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return true, lockReason
+	end
 	return false, nil
 end
 
@@ -164,6 +168,10 @@ function ShinyTransferService.Transfer(player: Player, targetUid: any, donorUid:
 	local job = data.TrainingMachine and data.TrainingMachine.Job
 	if typeof(job) == "table" and job.Uid == targetUid then
 		return false, "Retire o receptor da C\u{e1}psula de Treino antes de transferir."
+	end
+	local lockReason = PlayerDataService.LockRunReason(data, targetUid)
+	if lockReason then
+		return false, lockReason
 	end
 	local prot, reason = isProtectedDonor(data, donorUid)
 	if prot then

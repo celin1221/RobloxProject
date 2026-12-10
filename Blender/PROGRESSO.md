@@ -2121,3 +2121,19 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
   - **Aba `INSÍGNIAS` (Estojo de Insígnias de Ginásio com ícones `insignia_*`):** resgate individual (`RESGATAR`) e em lote (`RESGATAR TUDO`) por Tier (sem prêmio de estojo completo para permitir novos animes/ginásios): Tier 1 `1.000g + 5 Gemas + 1 Token Passiva` → Tier 5 `5.000g + 15 Gemas + 1 Token Passiva` (fórmula escalável Tier 6+).
   - Adicionado indicador vermelho `"!"` (`UI.badge`) nas abas `PERSONAGENS` / `INSÍGNIAS` e no botão `ÁLBUM` do HUD principal quando há recompensas pendentes.
 - **Validado:** `131/131 scripts 100% in sync`, **`Test 1..35 PASS` (`PolishBatch3`)**, Play Mode E2E ao vivo (`SERVER_E2E_35_OK`, `TUTORIAL_OK dist=0.00 speed=-2.5`, cliques reais via `user_mouse_input` confirmando `PICK_ON_OK`/`PICK_OFF_OK`, `ALBUM_CHECK` sem aba Portal, `BADGES_TAB_OK` com 5 ginásios e **`0` erros no Console**). Place salvo na **versão 457** (`TeamCreate`).
+
+### Torre Infinita Rogue-like (Estilo PokéRogue — Etapa 1) (10/12/2026)
+- **Documentação & Planilha Dedicada:**
+  - Salvo o documento de design em `Blender/Torre_Roguelike.md` para consulta futura.
+  - Criado `scripts/update_tower_sheet.py` gerando a planilha separada **`Planilha_Torre.xlsx`** e **`Blender/Planilha_Torre.xlsx`** (4 abas: `Resumo & Regras`, `Curva & Farm`, `Reliquias (33)` e `Loja de Fichas`).
+- **Dados & Núcleo (`src/shared/Data/Tower.luau`, `src/shared/Data/TowerRelics.luau`):**
+  - Substitui o modo `Infinito` em **1x1 e 2x2** com placares separados, nível adaptativo (`média - 3`, `+1` a cada 2 andares, teto `50`), raridades progressivas (`Comum/Raro` 1–9 → `Épico` 10 → `Lendário` 20 → `Secreto` 50), andares curtos (`Normal` 1/2, `Treinador` a cada 3, `Escolha` a cada 5, `Chefe do Bioma` a cada 10 com regra de precedência 3/5/10), **33 Relíquias** (`Team`, `Equip`, `Class`, `Anime`, `Loot`), 5 Biomas cíclicos e Loja rápida de Fichas.
+- **Motor de Batalha (`src/shared/Core/DamageCalc.luau`, `src/shared/Core/BattleEngine.luau`):**
+  - Suporte nativo a todas as 33 Relíquias e equipáveis (`Coração do Rei`, `Faixa do Foco`, `Pena da Fênix`, `Pedra da Vida`, `Faixa da Escolha`, `Restos`, `Concha do Sino`, `Colete Espinhoso`, `Garra Rápida`, `Óculos de Mira`, `Talismã Purificador`, `Grimório +1 PP`, `Vontade do Fogo`, `Sonho dos Mares` etc.).
+- **Persistência, Tranca Total & Farm (`PlayerDataService.luau`, `TowerService.luau`, `BattleService.luau`, `ProgressionService.luau`, serviços de economia):**
+  - Estado completo salvo por andar em `data.InfiniteRuns["1x1" | "2x2"]` (HP, Status, PP, Relíquias, Equipáveis, Fichas, Itens da Run, `StreakFloors`, Escolha pendente e `BagLoot`).
+  - **Tranca completa fora da run (`Tower.IsMemberLockedInRun`):** membros em run ativa podem lutar fora, mas **não ganham XP** e ficam trancados contra Doces, Estrelas, Passivas, Despertar, Shiny, Cápsula de Treino, troca de golpes, venda e fusão até encerrar a run (100% da Bolsa entregue ao perder ou encerrar).
+- **UI & HUD Minimalista (`BattleClient.client.luau`, `TowerClient.client.luau`, `EquipeClient`, `CharacterDetailClient`, `PassiveRerollClient`):**
+  - **HUD minimalista da Run (`TowerRunHud`)** sempre visível na batalha com **tooltip no hover/toque** (`TowerRunTooltip`) mostrando nome, raridade e descrição completa das relíquias e itens ativos.
+  - **Tutorial inicial (`TowerTutorialWindow`)** na 1ª entrada, tela de **Escolha da Run (`RunChoiceWindow`)** a cada 5 andares (3 cartas, reroll grátis/pago, loja de Fichas, uso de itens, troca de ordem, `ENCERRAR RUN`), tela de **Resumo (`RunSummaryWindow`)** e selo visual **`EM RUN`** nas telas de gerenciamento.
+- **Validado:** `132/132 scripts 100% in sync`, **`Test 1..36 PASS` (`TorreRogueLike`)**, Play Mode E2E ao vivo (`CLIENT_AND_REMOTES_OK`, todas as novas janelas e Remotes validados, **`0` erros no Console**).

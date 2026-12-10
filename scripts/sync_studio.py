@@ -1839,7 +1839,57 @@ assert(sumSrc35:find('{ Id = "Badges", Text = "INS', 1, true) and sumSrc35:find(
 assert(not sumSrc35:find('{ Id = "Portal", Text = "PORTAL" }', 1, true),
     "SummonClient Album window must NOT include a Portal tab")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 36: TorreRogueLike (Adaptive level, Multiples 3/5/10, Rarity bands, 33 Relics, BattleEngine integration, Run lock)
+local TowerRelics = require(rs.Data:WaitForChild("TowerRelics"))
+assert(#TowerRelics.Order == 33, "Expected 33 TowerRelics, got " .. #TowerRelics.Order)
+assert(Tower.FloorKind(1) == "Normal" and Tower.FloorKind(3) == "Trainer" and Tower.FloorKind(15) == "Trainer", "Expected Trainer on 3 and 15")
+assert(Tower.FloorKind(10) == "Boss" and Tower.FloorKind(30) == "Boss", "Expected Boss priority on 10 and 30")
+assert(Tower.IsChoiceFloor(5) and Tower.IsChoiceFloor(15) and Tower.IsChoiceFloor(30) and not Tower.IsChoiceFloor(6), "Expected Choice floors every 5")
+assert(Tower.EnemyCountForFloor(1, "1x1") == 1 and Tower.EnemyCountForFloor(1, "2x2") == 2, "Expected 1/2 enemies on normal floor")
+assert(Tower.EnemyCountForFloor(3, "1x1") == 2 and Tower.EnemyCountForFloor(15, "1x1") == 3 and Tower.EnemyCountForFloor(3, "2x2") == 4, "Expected Trainer count")
+assert(Tower.EnemyCountForFloor(10, "1x1") == 6, "Expected 6 enemies on Boss floor")
+assert(Tower.FloorLevel(1, 20) == 17 and Tower.FloorLevel(3, 20) == 18 and Tower.FloorLevel(100, 45) == 50, "Expected adaptive floor level")
+local b1 = Tower.FloorRarityWeights(1, false)
+local b10 = Tower.FloorRarityWeights(10, false)
+local b20 = Tower.FloorRarityWeights(20, false)
+local b50 = Tower.FloorRarityWeights(50, false)
+assert(b1.Epico == 0 and b1.Lendario == 0 and b1.Secreto == 0, "Floors 1-9 must have 0 Epico/Lendario/Secreto")
+assert(b10.Epico > 0 and b10.Lendario == 0, "Floors 10-19 must unlock Epico only")
+assert(b20.Lendario > 0 and b20.Secreto == 0, "Floors 20-34 must unlock Lendario only")
+assert(b50.Secreto > 0, "Floors 50+ must unlock Secreto")
+
+local offersBoss = TowerRelics.RollOffers(10, {}, {}, true, Random.new(42))
+assert(#offersBoss == 3 and offersBoss[1] ~= offersBoss[2] and offersBoss[2] ~= offersBoss[3], "Expected 3 unique relic offers")
+local firstDef = TowerRelics.Get(offersBoss[1])
+assert(firstDef and (firstDef.Rarity == "Epica" or firstDef.Rarity == "Lendaria"), "Post-boss offer slot 1 must guarantee Epica+")
+
+-- BattleEngine relic integration (CoracaoRei, FaixaFoco, PenaFenix, TalismaPurificador)
+local bRel = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Kaen", Level = 10, Hp = 20, RelicMods = { FocusSash = true, StatusImmune = true, PhoenixRevive = 0.50 } } } },
+    Enemy = { Team = { { CharacterId = "Raiko", Level = 40 } } },
+    RunRelics = { FirstHitCritPerFloor = true },
+    Seed = 7,
+})
+local pSide = bRel.Sides.Player.Team[1]
+assert(bRel:_SetStatus("Player", 1, "Burn", function() end, true) == false, "TalismaPurificador must block Burn")
+-- Simulate lethal hit at full HP -> FocusSash triggers, keeping 1 HP
+local bSash = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Kaen", Level = 10, RelicMods = { FocusSash = true } } } },
+    Enemy = { Team = { { CharacterId = "Raiko", Level = 50 } } },
+    RunRelics = { FirstHitCritPerFloor = true },
+    Seed = 9,
+})
+bSash:ResolveTurn({ Kind = "Move", Index = 1 }, { Kind = "Move", Index = 1 })
+assert(bSash.Sides.Player.Team[1].Hp >= 1 or bSash.Sides.Player.Team[1].FocusSashUsed == true, "FocusSash must protect from 1-hit KO")
+
+-- Run lock helper
+local mockData = { InfiniteRuns = { ["1x1"] = { TeamUids = { "u1", "u2" } } } }
+local isLk, lkFmt = Tower.IsMemberLockedInRun(mockData, "u1")
+assert(isLk == true and lkFmt == "1x1" and Tower.IsMemberLockedInRun(mockData, "u9") == false, "Expected IsMemberLockedInRun true for u1")
+assert(sg.BattleGui.BattleClient.Source:find("TowerRunHud", 1, true) and sg.TowerGui.TowerClient.Source:find("RunChoiceWindow", 1, true),
+    "BattleClient must include TowerRunHud and TowerClient must include RunChoiceWindow")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

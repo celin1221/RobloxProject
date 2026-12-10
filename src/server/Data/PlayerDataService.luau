@@ -40,6 +40,7 @@ local Training = require(Data:WaitForChild("Training"))
 local Awakening = require(Data:WaitForChild("Awakening"))
 local Passives = require(Data:WaitForChild("Passives"))
 local Summon = require(Data:WaitForChild("Summon"))
+local Tower = require(Data:WaitForChild("Tower"))
 local PvPRank = require(Data:WaitForChild("PvPRank"))
 local Items = require(Data:WaitForChild("Items"))
 local Base = require(Data:WaitForChild("Base"))
@@ -88,11 +89,12 @@ local function defaultProfile()
 		Receipts = {}, -- [PurchaseId] = os.time(): compras em Robux ja entregues (ProcessReceipt nao entrega 2 vezes)
 		Tower = { Unlocked = "Facil", BestInfiniteFloor = 0, LastHardRewardDay = 0 },
 		Tower2x2 = { Unlocked = "Facil", BestInfiniteFloor = 0, LastHardRewardDay = 0 },
+		InfiniteRuns = {}, -- ["1x1"] / ["2x2"] -> estado salvo completo da run rogue-like ativa
 		UnlockedBanners = {}, -- [animeId] = true (desbloqueado pelo inicial ou vencendo o Ginasio respectivo)
 		GymsCleared = {}, -- [gymId] = true (Insignias conquistadas nos Ginasios da Torre)
 		Account = { Level = 1, Xp = 0, TotalXp = 0, Claimed = {} }, -- nivel da conta (cresce continuamente) e recompensas resgatadas
 		StarterTrack = { Claimed = {} }, -- trilha guiada inicial (10 passos de tutorial)
-		Tutorial = { Heals = 0, StarUps = 0, PassiveRolls = 0 }, -- marcos das mecanicas no tutorial
+		Tutorial = { Heals = 0, StarUps = 0, PassiveRolls = 0, InfiniteTowerSeen = false }, -- marcos das mecanicas no tutorial
 		PvP = PvPRank.DefaultState(), -- patente, ELO, vitorias 1x1/2x2 e bonus diario anti-farm
 		GemsSold = { Day = 0, Amount = 0 }, -- gemas vendidas no dia
 		-- retorno (secao 13): Daily = { {Id, Progress, Done} }, Weekly[id] = {Progress, Done}
@@ -732,6 +734,14 @@ function PlayerDataService.Init()
 			task.wait(0.1)
 		end
 	end)
+end
+
+function PlayerDataService.LockRunReason(data, uid: string?): string?
+	local locked, fmt = Tower.IsMemberLockedInRun(data, uid)
+	if not locked then
+		return nil
+	end
+	return string.format("Personagem trancado em run do Infinito (%s). Encerre a run na Torre para alterar.", tostring(fmt))
 end
 
 return PlayerDataService

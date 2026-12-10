@@ -75,6 +75,10 @@ function AwakeningService.Awaken(player: Player, uid: any)
 	if data.TrainingMachine and data.TrainingMachine.Job and data.TrainingMachine.Job.Uid == uid then
 		return false, "Retire o personagem da C\u{e1}psula de Treino antes de despertar."
 	end
+	local lockReason = PlayerDataService.LockRunReason(data, uid)
+	if lockReason then
+		return false, lockReason
+	end
 
 	local ok, reason = Awakening.CanAwaken(data, uid)
 	if not ok then

@@ -39,13 +39,25 @@ Tower.Modes = {
 	Infinito = {
 		Name = "Infinito", Battles = nil, TeamSize = 6, AI = "Dificil",
 		BaseLevel = 8, LevelPerFloor = 2,
+		-- Nivel adaptativo (media do time - 3, +1 a cada 2 andares, teto 50) + escalonamento suave
+		AdaptiveOffset = -3, AdaptiveStepFloors = 2,
 		RarityWeights = { Comum = 16, Raro = 34, Epico = 34, Lendario = 14, Secreto = 2 },
-		SecretMinFloor = 15,
-		GoldPerFloor = 650, BonusEvery = 5, BonusGold = 3000,
-		HealBetweenFloors = 0.35, -- recupera 35% do HP entre andares
-		BossEvery = 5, BossStatBonus = 0.16, -- chefe a cada 5 andares, atributos +16%
-		ScalingFromFloor = 20, ScalingPerFloor = 0.035, -- a partir do andar 20, +3,5% por andar
-		BossDrop = { First = 0.05, PerBoss = 0.01, Max = 0.15 }, -- 5% no andar 5, +1 ponto por chefe, ate 15%
+		RarityBands = {
+			{ MinFloor = 1,  Weights = { Comum = 80, Raro = 20, Epico = 0,  Lendario = 0,  Secreto = 0 } },
+			{ MinFloor = 10, Weights = { Comum = 55, Raro = 35, Epico = 10, Lendario = 0,  Secreto = 0 } },
+			{ MinFloor = 20, Weights = { Comum = 30, Raro = 40, Epico = 25, Lendario = 5,  Secreto = 0 } },
+			{ MinFloor = 35, Weights = { Comum = 15, Raro = 35, Epico = 38, Lendario = 12, Secreto = 0 } },
+			{ MinFloor = 50, Weights = { Comum = 10, Raro = 30, Epico = 40, Lendario = 18, Secreto = 2 } },
+		},
+		SecretMinFloor = 50,
+		GoldPerFloor = 150, GoldStepPerFloor = 15,
+		TokensPerFloor = 2, TokensTrainerBonus = 2, TokensBossBonus = 4,
+		CandyFloorChance = 0.35,
+		HealBetweenFloors = 0.10, -- +10% HP entre andares; cura total + reviver no chefe (a cada 10)
+		TrainerEvery = 3, -- Treinador a cada 3 andares (2-3 inimigos em 1x1; 4 em 2x2)
+		ChoiceEvery = 5, -- Escolha da Run a cada 5 andares
+		BossEvery = 10, BossStatBonus = 0.20, -- Chefe do bioma a cada 10 andares, +20% atributos
+		ScalingFromFloor = 10, ScalingPerFloor = 0.02, -- +2% por andar a partir do 10
 	},
 }
 
@@ -65,14 +77,65 @@ function Tower.NextMode(mode: string): string?
 	return Tower.Order[Tower.Index(mode) + 1]
 end
 
--- Infinito
-function Tower.FloorLevel(floor: number): number
+-- Infinito Rogue-like
+function Tower.IsBossFloor(floor: number): boolean
+	return floor >= 1 and (floor % Tower.Modes.Infinito.BossEvery == 0)
+end
+
+function Tower.IsChoiceFloor(floor: number): boolean
+	return floor >= 1 and (floor % Tower.Modes.Infinito.ChoiceEvery == 0)
+end
+
+function Tower.IsTrainerFloor(floor: number): boolean
+	-- Precedencia: multiplo de 10 (Chefe) sempre prevalece sobre Treinador (ex.: andar 30 e Chefe!)
+	return floor >= 1 and (floor % Tower.Modes.Infinito.TrainerEvery == 0) and not Tower.IsBossFloor(floor)
+end
+
+function Tower.FloorKind(floor: number): "Boss" | "Trainer" | "Normal"
+	if Tower.IsBossFloor(floor) then
+		return "Boss"
+	elseif Tower.IsTrainerFloor(floor) then
+		return "Trainer"
+	end
+	return "Normal"
+end
+
+function Tower.EnemyCountForFloor(floor: number, format: string): number
+	local kind = Tower.FloorKind(floor)
+	if kind == "Boss" then
+		return 6
+	elseif kind == "Trainer" then
+		if format == "2x2" then
+			return 4
+		end
+		return if floor >= 15 then 3 else 2
+	end
+	return if format == "2x2" then 2 else 1
+end
+
+-- Nivel adaptativo baseado na media do time (ou FloorLevel legado se avgTeamLevel nao for passado)
+function Tower.FloorLevel(floor: number, avgTeamLevel: number?): number
 	local m = Tower.Modes.Infinito
+	if typeof(avgTeamLevel) == "number" then
+		local base = math.max(1, math.floor(avgTeamLevel + 0.5) + (m.AdaptiveOffset or -3))
+		local lvl = base + ((math.max(1, floor) - 1) // (m.AdaptiveStepFloors or 2))
+		return math.clamp(lvl, 1, Tower.MaxLevel)
+	end
 	return math.min(Tower.MaxLevel, m.BaseLevel + m.LevelPerFloor * floor)
 end
 
-function Tower.IsBossFloor(floor: number): boolean
-	return floor % Tower.Modes.Infinito.BossEvery == 0
+function Tower.FloorRarityWeights(floor: number, isBoss: boolean?): { [string]: number }
+	local bands = Tower.Modes.Infinito.RarityBands
+	local idx = 1
+	for i, b in ipairs(bands) do
+		if floor >= b.MinFloor then
+			idx = i
+		end
+	end
+	if isBoss then
+		idx = math.min(#bands, idx + 1)
+	end
+	return bands[idx].Weights
 end
 
 function Tower.FloorStatMultiplier(floor: number): number
@@ -89,13 +152,39 @@ end
 
 function Tower.FloorGold(floor: number): number
 	local m = Tower.Modes.Infinito
-	return m.GoldPerFloor + (if floor % m.BonusEvery == 0 then m.BonusGold else 0)
+	return (m.GoldPerFloor or 150) + (m.GoldStepPerFloor or 15) * math.max(1, floor)
 end
 
-function Tower.BossDropChance(floor: number): number
-	local d = Tower.Modes.Infinito.BossDrop
-	local bossNumber = floor // Tower.Modes.Infinito.BossEvery
-	return math.min(d.Max, d.First + d.PerBoss * (bossNumber - 1))
+function Tower.FloorTokens(floor: number): number
+	local m = Tower.Modes.Infinito
+	local kind = Tower.FloorKind(floor)
+	local base = m.TokensPerFloor or 2
+	if kind == "Boss" then
+		return base + (m.TokensBossBonus or 4)
+	elseif kind == "Trainer" then
+		return base + (m.TokensTrainerBonus or 2)
+	end
+	return base
+end
+
+-- Retorna (true, format) se o personagem pertence a alguma run ativa do Infinito (1x1 ou 2x2)
+function Tower.IsMemberLockedInRun(data, uid: string?): (boolean, string?)
+	if typeof(data) ~= "table" or typeof(uid) ~= "string" then
+		return false, nil
+	end
+	local runs = data.InfiniteRuns
+	if typeof(runs) ~= "table" then
+		return false, nil
+	end
+	for _, fmt in ipairs({ "1x1", "2x2" }) do
+		local r = runs[fmt]
+		if typeof(r) == "table" and typeof(r.TeamUids) == "table" then
+			if table.find(r.TeamUids, uid) ~= nil then
+				return true, fmt
+			end
+		end
+	end
+	return false, nil
 end
 
 return Tower
