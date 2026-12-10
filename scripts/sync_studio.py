@@ -2015,6 +2015,14 @@ assert(tcSrc37:find("PauseRunBtn", 1, true) and tcSrc37:find("PauseEventBtn", 1,
 local bcSrc37 = sg.BattleGui.BattleClient.Source
 assert(bcSrc37:find("ev.Revived", 1, true) and bcSrc37:find("rel.Holders", 1, true) and bcSrc37:find('ev.Kind == "ItemUsed"', 1, true),
     "BattleClient must handle ev.Revived, Equip Holders tooltip, and live RunItems decrement")
+assert(bcSrc37:find('local Items = require(DataFolder:WaitForChild("Items"))', 1, true) and bcSrc37:find("pcall(updateTowerRunHud", 1, true) and bcSrc37:find("data.CloseDelay", 1, true),
+    "BattleClient must require Items for RunItems chips, pcall updateTowerRunHud, and obey CloseDelay")
+local bCfg37 = require(sss.Battle.BattleConfig:Clone())
+assert((bCfg37.EventDelay.Faint or 9) <= 0.9 and (bCfg37.EventDelay.Summary or 9) <= 0.1 and (bCfg37.EventDelay.SummaryMaxTotal or 9) <= 0.5,
+    "BattleConfig must keep post-KO Faint + SummaryMaxTotal fast (<= 0.9s + 0.5s)")
+local bsSrc37 = sss.Battle.BattleService.Source
+assert(bsSrc37:find("ev.Delay", 1, true) and bsSrc37:find("SummaryMaxTotal", 1, true) and bsSrc37:find("CloseDelay = waitSecs", 1, true),
+    "BattleService must apply capped summary delays, custom EndWait, and CloseDelay")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)

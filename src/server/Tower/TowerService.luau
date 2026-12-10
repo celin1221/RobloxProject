@@ -1445,6 +1445,15 @@ startNext = function(player: Player, run)
 		OnEnd = function(battle, result)
 			return onBattleEnd(player, run, battle, result)
 		end,
+		EndWait = function(result)
+			if run.Kind == "Tower" and run.Mode == "Infinito" and result == "Win" and not run.Over then
+				local sr = infiniteSlot(data, run.Format)
+				if sr and (sr.PendingChoice or sr.PendingEvent) then
+					return 0.95
+				end
+			end
+			return nil
+		end,
 		NextTransition = function(result)
 			if result ~= "Win" or run.Over then
 				return nil

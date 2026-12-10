@@ -28,13 +28,16 @@ return {
 	-- Tempo (segundos) que cada evento do turno fica na tela antes do proximo
 	EventDelay = {
 		Default = 1.0,
+		Intro = 0.45,
+		Summary = 0.08,
+		SummaryMaxTotal = 0.36,
 		UseMove = 0.7,
 		Damage = 1.0,
 		DomainStart = 0.65,
 		DomainSlash = 0.95,
 		DomainEnd = 0.85,
 		Passive = 0.75,
-		Faint = 1.4,
+		Faint = 0.85,
 	},
 
 	-- Multiplica todas as esperas de apresentacao (1 = normal; testes podem acelerar)

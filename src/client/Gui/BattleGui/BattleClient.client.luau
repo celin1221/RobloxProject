@@ -30,6 +30,7 @@ local DataFolder = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(DataFolder:WaitForChild("Characters"))
 local TypeChart = require(DataFolder:WaitForChild("TypeChart"))
 local Moves = require(DataFolder:WaitForChild("Moves"))
+local Items = require(DataFolder:WaitForChild("Items"))
 local DamageCalc = require(ReplicatedStorage:WaitForChild("Core"):WaitForChild("DamageCalc"))
 local VfxController = require(ReplicatedStorage:WaitForChild("VfxController"))
 local StatusVfx = require(ReplicatedStorage:WaitForChild("StatusVfx"))
@@ -2151,7 +2152,10 @@ StartBattle.OnClientEvent:Connect(function(battleId, payload)
 	fleeConfirmUntil = 0
 	teamMode = "Switch"
 	applyFormatLayout(isDouble())
-	updateTowerRunHud(payload.TowerRunHud)
+	local okHud, errHud = pcall(updateTowerRunHud, payload.TowerRunHud)
+	if not okHud then
+		warn("[BattleClient] TowerRunHud: " .. tostring(errHud))
+	end
 	refreshAll(true)
 	setInBattle(true)
 	showPage(nil)
@@ -2478,7 +2482,8 @@ BattleEnd.OnClientEvent:Connect(function(battleId, data)
 			end
 		end)
 	else
-		task.delay(3, function()
+		local closeDelay = math.max(0.4, tonumber(data.CloseDelay) or 3)
+		task.delay(closeDelay, function()
 			if current and current.Id == id then
 				closeBattle()
 			end

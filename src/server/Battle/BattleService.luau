@@ -276,7 +276,7 @@ local function present(session, events)
 			return { Event = payload }
 		end)
 		local model = ev.Side and modelFor(session, ev.Side, ev.FieldSlot)
-		local delay = Config.EventDelay[ev.Kind] or Config.EventDelay.Default
+		local delay = if typeof(ev.Delay) == "number" then ev.Delay else (Config.EventDelay[ev.Kind] or Config.EventDelay.Default)
 		if ev.Kind == "ClearSlot" then
 			ArenaManager.ClearSlot(session, ev.Side, ev.FieldSlot or 1)
 			delay = 0.25
@@ -431,29 +431,35 @@ local function finish(session)
 		return
 	end
 	local result = if battle.Winner == "Player" then "Win" elseif battle.Winner == "Enemy" then "Lose" else "Fled"
+	local summaryLines = {}
 	if hooks.OnFinished and not (session.Opts and session.Opts.NoWriteBack) then
 		local ok, lines = pcall(hooks.OnFinished, session.Player, battle, result)
 		if not ok then
 			warn("[BattleService] OnFinished: " .. tostring(lines))
-		elseif typeof(lines) == "table" and #lines > 0 then
-			local events = {}
+		elseif typeof(lines) == "table" then
 			for _, text in ipairs(lines) do
-				table.insert(events, { Kind = "Message", Text = text })
+				table.insert(summaryLines, text)
 			end
-			present(session, events)
 		end
 	end
 	if session.Opts and session.Opts.OnEnd then
 		local ok, lines = pcall(session.Opts.OnEnd, battle, result)
 		if not ok then
 			warn("[BattleService] OnEnd: " .. tostring(lines))
-		elseif typeof(lines) == "table" and #lines > 0 then
-			local events = {}
+		elseif typeof(lines) == "table" then
 			for _, text in ipairs(lines) do
-				table.insert(events, { Kind = "Message", Text = text })
+				table.insert(summaryLines, text)
 			end
-			present(session, events)
 		end
+	end
+	if #summaryLines > 0 then
+		local maxTotal = Config.EventDelay.SummaryMaxTotal or 0.36
+		local perLine = math.min(Config.EventDelay.Summary or 0.08, maxTotal / #summaryLines)
+		local events = {}
+		for _, text in ipairs(summaryLines) do
+			table.insert(events, { Kind = "Message", Text = text, Delay = perLine })
+		end
+		present(session, events)
 	end
 	session.Result = result
 	if sessions[session.Player] ~= session then
@@ -466,13 +472,20 @@ local function finish(session)
 			nextTransition = tData
 		end
 	end
+	local waitSecs = if nextTransition ~= nil then math.min(0.65, Config.EndScreenTime) else Config.EndScreenTime
+	if nextTransition == nil and session.Opts and typeof(session.Opts.EndWait) == "function" then
+		local okW, customWait = pcall(session.Opts.EndWait, result)
+		if okW and typeof(customWait) == "number" and customWait >= 0.4 then
+			waitSecs = math.min(customWait, Config.EndScreenTime)
+		end
+	end
 	BattleEndRE:FireClient(session.Player, session.Id, {
 		Result = result,
 		Reason = battle.EndReason,
 		NextTransition = nextTransition,
+		CloseDelay = waitSecs,
 	})
 	playVictoryModels(session, battle.Winner)
-	local waitSecs = if nextTransition ~= nil then math.min(0.65, Config.EndScreenTime) else Config.EndScreenTime
 	task.wait(waitSecs * (Config.TimeScale or 1))
 	cleanup(session, not (session.Opts and session.Opts.KeepPlayer))
 end
@@ -568,10 +581,11 @@ function BattleService.StartBattle(player: Player, opts): boolean
 		local defaultIntro = if battle:IsDouble()
 			then "Batalha em Dupla (2x2)! O advers\u{e1}rio tem " .. #battle.Sides.Enemy.Team .. " personagens."
 			else "Voc\u{ea} foi desafiado! O advers\u{e1}rio tem " .. #battle.Sides.Enemy.Team .. " personagens."
+		local introDelay = Config.EventDelay.Intro or 0.45
 		for _, text in ipairs(opts.Intro or { defaultIntro }) do
-			table.insert(intro, { Kind = "Message", Text = text })
+			table.insert(intro, { Kind = "Message", Text = text, Delay = introDelay })
 		end
-		table.insert(intro, { Kind = "Message", Text = "Vai, " .. activeNamesText(battle, "Player") .. "!" })
+		table.insert(intro, { Kind = "Message", Text = "Vai, " .. activeNamesText(battle, "Player") .. "!", Delay = introDelay })
 		present(session, intro)
 		if sessions[player] == session then
 			session.Busy = false

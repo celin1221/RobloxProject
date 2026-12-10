@@ -2176,3 +2176,11 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - **Polimento de UI (`TowerClient.client.luau`, `BattleClient.client.luau`):**
   - Adicionados botões `PAUSAR` (`PauseRunBtn`/`PauseEventBtn`), `invokeEventAction` com feedback de erro no painel certo (`evMsg`) e `UI.toast` do resultado dos Eventos, destaque visual da carta escolhida (`ESCOLHIDA`) e do sacrifício no Altar, `HP X/Y` real da run, portador de Equipáveis no tooltip do `TowerRunHud`, sync visual de `Revived` e decremento ao vivo dos `RunItems` na barra de batalha.
 - **Validado:** `132/132 scripts 100% in sync`, **`Test 1..37 PASS`** (com 5 blocos novos de regressão no `Test 37`), Play Mode E2E ao vivo (`CLIENT_AND_REMOTES_OK`, **`0` erros no Console**). Place salvo na **versão 476** (`TeamCreate`).
+
+### Hotfix: Travamento no Andar 6 (RunItems) & Atraso Pós-KO para Vitória (10/12/2026)
+- **Crash no `StartBattle` ao carregar itens comprados na run (`src/client/Gui/BattleGui/BattleClient.client.luau`):**
+  - Adicionado `local Items = require(DataFolder:WaitForChild("Items"))` que faltava para `Items.Get(itemId)` em `updateTowerRunHud` (o erro interrompia `StartBattle` antes de `setInBattle(true)` e `setBattleCamera`, travando a tela após comprar itens na Escolha do Andar 5).
+  - Envolvido `updateTowerRunHud` em `pcall` defensivo e adicionado suporte a `data.CloseDelay` em `BattleEnd`.
+- **Atraso longo entre derrotar o inimigo e exibir `"VITÓRIA!"` (`BattleConfig.luau`, `BattleService.luau`, `TowerService.luau`):**
+  - Substituída a espera de `1,0s` por linha de resumo pós-batalha (XP/Gold/Doces/Recordes, que somava `5–12s` parados após o KO) por atraso escalonado com teto máximo `SummaryMaxTotal = 0,36s` (`Summary = 0,08s`), `Faint` ajustado de `1,4s` → `0,85s`, `Intro = 0,45s`, e `EndWait = 0,95s` quando há Escolha/Evento pendente na Torre Infinita (reduzindo o atraso total pós-KO de `12,40s` para `1,21s`).
+- **Validado:** `132/132 scripts 100% in sync`, **`Test 1..37 PASS`**, reprodução ao vivo em Play Mode com `RunItems = { Pocao = 1 }` confirmada verde (`InBattle=true`, `Root.Visible=true`, `CameraType=Scriptable`, **`0` erros no Console**). Place salvo na **versão 477** (`TeamCreate`).
