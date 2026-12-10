@@ -542,8 +542,11 @@ assert(Summon.Portals.Comum.PityAt == 1000 and Summon.Portals.Comum.Rates.Lendar
     "Expected rebalanced Common Portal rates (0.5% Leg / 3.5% Epic / Pity 1000)")
 assert(Summon.Portals.Premium.PityAt == 75 and Summon.Portals.Premium.Rates.Lendario == 0.02 and Summon.SellPrice.Lendario == 4000,
     "Expected rebalanced Premium Portal rates & Legendary sell price")
-assert(Tower.Modes.Facil.Reward.Gold == 900 and Tower.Modes.Dificil.Reward.Gold == 9000 and Tower.Modes.Dificil.Reward.DailyGems == 8,
-    "Expected rebalanced Tower rewards")
+assert(Tower.Modes.Facil.Battles == 2 and Tower.Modes.Facil.TeamSize == 2 and Tower.Modes.Facil.Reward.Gold == 700
+    and Tower.Modes.Medio.Battles == 3 and Tower.Modes.Medio.TeamSize == 3 and Tower.Modes.Medio.Reward.Gold == 2200
+    and Tower.Modes.Dificil.Battles == 4 and Tower.Modes.Dificil.TeamSize == 4 and Tower.Modes.Dificil.Reward.Gold == 6500
+    and Tower.Modes.Dificil.Reward.DailyGems == 8,
+    "Expected streamlined Tower rewards & battle counts")
 assert(Benefits.List.CuraAutomatica.Gems == 500 and Retention.Daily.AllReward.Gems == 10 and PvPRank.WinReward["2x2"].Gold == 1500,
     "Expected rebalanced Benefits, Retention & PvP rewards")
 assert(Characters.DefaultAnimations.Idle == 95978454415689 and Characters.DefaultAnimations.Walk == 81539047602340,

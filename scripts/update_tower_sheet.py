@@ -100,6 +100,7 @@ def build():
     ws1.title = "Resumo & Regras"
     ws1.append(["Bloco", "Regra", "Valor / Comportamento"])
     rules = [
+        ("Modos Clássicos", "Fácil / Médio / Difícil", "Fácil: 2 lutas x 2 inimigos (700g + Doce Comum) | Médio: 3 lutas x 3 (2.200g + Superpoção + Doce Raro) | Difícil: 4 lutas x 4 (6.500g + Hiperpoção + Reviver + Doce Épico + 8 Gemas/dia)."),
         ("Identidade", "Substituição do Infinito", "Substitui o Infinito em 1x1 e 2x2 (placares independentes). Sem captura e sem drop de personagem."),
         ("Nível Adaptativo", "Nível inicial e escala", "Média do time - 3, depois +1 nível a cada 2 andares (teto Nv. 50). +2% atributos/andar a partir do 10."),
         ("Tipos de Andar", "Normal / Treinador / Chefe", "Normal: 1 inimigo (2 no 2x2). Treinador (a cada 3): 2-3 (4 no 2x2). Chefe do Bioma (a cada 10): 6 com Passiva (+20% atributos)."),

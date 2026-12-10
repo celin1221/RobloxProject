@@ -2148,3 +2148,10 @@ Atualizado a cada prompt concluído. Status: Pendente, Em andamento, Concluído.
 - **Planilha & Validação:**
   - Adicionada a aba **`Eventos, Elite & Pactos`** em `Planilha_Torre.xlsx` e `Blender/Planilha_Torre.xlsx`.
   - `132/132 scripts 100% in sync`, **`Test 1..37 PASS` (`TorreEtapa2`)**, Play Mode E2E ao vivo (`RunEventWindow`, `CLIENT_AND_REMOTES_OK`, **`0` erros no Console**).
+
+### Agilização e Rebalanceamento das Torres Clássicas (Fácil, Médio e Difícil) (10/12/2026)
+- **Redução de lutas e inimigos por treinador (`src/shared/Data/Tower.luau`):**
+  - **Fácil:** `3 lutas x 2` → **`2 lutas x 2`** (4 inimigos no total) · Recompensa ajustada para `700 Gold` + `Doce Comum` (35% Token de Passiva).
+  - **Médio:** `5 lutas x 4` → **`3 lutas x 3`** (9 inimigos no total) · Recompensa ajustada para `2.200 Gold` + `Superpoção` + `Doce Raro` (75% Token de Passiva).
+  - **Difícil:** `7 lutas x 6` (42 inimigos!) → **`4 lutas x 4`** (16 inimigos, quase 3x mais rápido) · Recompensa ajustada para `6.500 Gold` + `Hiperpoção` + `Reviver` + `Doce Épico` + `8 Gemas/dia` (mantidos `2` Tokens de Passiva/dia e `1` nas repetições).
+- Atualizados `Blender/GDD.md`, `Planilha_Torre.xlsx` / `Blender/Planilha_Torre.xlsx` e `scripts/sync_studio.py`.

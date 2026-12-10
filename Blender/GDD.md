@@ -182,10 +182,10 @@ O protótipo usa a IA Médio.
 
 | Modo | Batalhas | Personagens por NPC | Nível dos inimigos | IA | Recompensa |
 | --- | --- | --- | --- | --- | --- |
-| Fácil | 3 | 2 | 5 a 10 | Fácil | 150 gold |
-| Médio | 5 | 4 | 15 a 25 | Médio | 500 gold, 1 item |
-| Difícil | 7 | 6 | 30 a 45 | Difícil | 1.500 gold, 2 itens, 5 gemas (1 vez por dia) |
-| Infinito | Sem fim | 6 | 10 + 2 por andar | Difícil | 100 gold por andar, bônus a cada 5 andares |
+| Fácil | 2 | 2 | 4 a 8 | Fácil | 700 gold, 1 Doce Comum |
+| Médio | 3 | 3 | 12 a 20 | Médio | 2.200 gold, Superpoção, 1 Doce Raro |
+| Difícil | 4 | 4 | 25 a 38 | Difícil | 6.500 gold, Hiperpoção, Reviver, Doce Épico, 8 gemas (1 vez por dia) |
+| Infinito | Sem fim (Rogue-like) | 1 (Normal) / 2–4 (Treinador) / 6 (Chefe) | Adaptativo | Difícil | 150 + 15/andar gold, Fichas, Relíquias a cada 5 e Baú de Marco a cada 10 |
 
 - Sem cura entre batalhas no Fácil, Médio e Difícil.
 - Infinito: recupera 30% do HP entre andares; chefe a cada 5 andares com atributos 20% maiores; a partir do andar 20, +4% de atributos por andar.

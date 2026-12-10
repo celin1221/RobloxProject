@@ -19,22 +19,22 @@ Tower.Order = { "Facil", "Medio", "Dificil", "Infinito" }
 
 Tower.Modes = {
 	Facil = {
-		Name = "F\u{e1}cil", Battles = 3, TeamSize = 2, MinLevel = 4, MaxLevel = 8, AI = "Facil",
+		Name = "F\u{e1}cil", Battles = 2, TeamSize = 2, MinLevel = 4, MaxLevel = 8, AI = "Facil",
 		-- Facil: sem Lendario e sem Secreto!
 		RarityWeights = { Comum = 65, Raro = 28, Epico = 7, Lendario = 0, Secreto = 0 },
-		Reward = { Gold = 900, Items = { "DoceComum" } },
+		Reward = { Gold = 700, Items = { "DoceComum" } },
 	},
 	Medio = {
-		Name = "M\u{e9}dio", Battles = 5, TeamSize = 4, MinLevel = 12, MaxLevel = 20, AI = "Medio",
+		Name = "M\u{e9}dio", Battles = 3, TeamSize = 3, MinLevel = 12, MaxLevel = 20, AI = "Medio",
 		-- Medio: chance reduzida de Lendario (5%) e zero Secreto
 		RarityWeights = { Comum = 35, Raro = 40, Epico = 20, Lendario = 5, Secreto = 0 },
-		Reward = { Gold = 3200, Items = { "Superpocao", "DoceRaro" } },
+		Reward = { Gold = 2200, Items = { "Superpocao", "DoceRaro" } },
 	},
 	Dificil = {
-		Name = "Dif\u{ed}cil", Battles = 7, TeamSize = 6, MinLevel = 25, MaxLevel = 38, AI = "Dificil",
-		-- Dificil: Secreto liberado apenas aqui (e Infinito 15+) com chance baixa (2%)
+		Name = "Dif\u{ed}cil", Battles = 4, TeamSize = 4, MinLevel = 25, MaxLevel = 38, AI = "Dificil",
+		-- Dificil: Secreto liberado apenas aqui (e Infinito 50+) com chance baixa (2%)
 		RarityWeights = { Comum = 15, Raro = 35, Epico = 34, Lendario = 14, Secreto = 2 },
-		Reward = { Gold = 9000, Items = { "Hiperpocao", "Reviver", "DoceEpico" }, DailyGems = 8 },
+		Reward = { Gold = 6500, Items = { "Hiperpocao", "Reviver", "DoceEpico" }, DailyGems = 8 },
 	},
 	Infinito = {
 		Name = "Infinito", Battles = nil, TeamSize = 6, AI = "Dificil",
