@@ -1101,7 +1101,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 		local loot = savedRun.BagLoot
 
 		-- XP na hora para quem participou (permitido mesmo com personagem trancado na run!)
-		local xpMult = (1 + (ctx.XpMult or 0)) * (if RetentionService.IsWeekendXp() then 2 else 1)
+		local xpMult = (1 + (ctx.XpMult or 0)) * Retention.XpMultiplier(Clock.Now())
 		local enemyLvSum = 0
 		for _, foe in ipairs(battle.Sides.Enemy.Team) do
 			enemyLvSum += (foe.Level or 1)

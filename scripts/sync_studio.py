@@ -1892,6 +1892,8 @@ local isLk, lkFmt = Tower.IsMemberLockedInRun(mockData, "u1")
 assert(isLk == true and lkFmt == "1x1" and Tower.IsMemberLockedInRun(mockData, "u9") == false, "Expected IsMemberLockedInRun true for u1")
 assert(sg.BattleGui.BattleClient.Source:find("TowerRunHud", 1, true) and sg.TowerGui.TowerClient.Source:find("RunChoiceWindow", 1, true),
     "BattleClient must include TowerRunHud and TowerClient must include RunChoiceWindow")
+assert(not sss.Tower.TowerService.Source:find("IsWeekendXp", 1, true) and sss.Tower.TowerService.Source:find("Retention.XpMultiplier", 1, true),
+    "TowerService must use Retention.XpMultiplier(Clock.Now())")
 
 -- Test 37: TorreRogueLikeEtapa2 (Events, Elite Challenge, Pacts, UI)
 assert(#TowerRelics.EventOrder == 4, "Expected 4 Tower events")
