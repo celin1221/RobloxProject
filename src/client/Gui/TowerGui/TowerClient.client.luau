@@ -8,13 +8,16 @@
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local gui = script.Parent
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local Data = ReplicatedStorage:WaitForChild("Data")
+local Characters = require(Data:WaitForChild("Characters"))
 local Tower = require(Data:WaitForChild("Tower"))
 local TowerRelics = require(Data:WaitForChild("TowerRelics"))
 local Gyms = require(Data:WaitForChild("Gyms"))
 local Items = require(Data:WaitForChild("Items"))
+local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local T = UI.Theme
 
@@ -914,7 +917,7 @@ local tutWin = UI.window(canvas, {
 do
 	local tb = tutWin.Body
 	local tips = {
-		{ "1. Sobreviv\u{ea}ncia", "HP, PP e status continuam entre andares (sem cura autom\u{e1}tica; Chefes com 4 inimigos a cada 10 andares curam 100%).", "heart", "green" },
+		{ "1. Sobreviv\u{ea}ncia", "HP, PP e status continuam entre TODOS os andares (sem cura autom\u{e1}tica, nem ap\u{f3}s Chefes de 4 inimigos). Gerencie suas Fichas!", "heart", "green" },
 		{ "2. Escolha & Loja (a cada 5)", "Escolha 1 de 3 Rel\u{ed}quias e gaste Fichas da Torre em curas/PP usados na hora da compra (sem mochila em batalha).", "tower_token", "purple" },
 		{ "3. Time Trancado na Run", "Seus her\u{f3}is ainda podem lutar em Raids e PvP, mas n\u{e3}o ganham XP nem evoluem fora da torre at\u{e9} encerrar a run.", "lock", "orange" },
 		{ "4. Bolsa 100% Segura", "Todo Gold, Doces e Tokens ficam na Bolsa da Run e s\u{e3}o entregues 100% quando voc\u{ea} perder ou encerrar.", "gift", "gold" },
@@ -996,17 +999,42 @@ showRunSummary = function(payload)
 	UI.text(sumScroll, string.format("%s (%s) | Andares vencidos: %d", reasonTxt, tostring(payload.Format or "1x1"), cleared), {
 		Name = "Hdr", Size = UDim2.fromScale(1, 0), Aspect = 10, RowMax = 36, Role = "Body", Color = "gold", LayoutOrder = 1,
 	})
-	local lines = payload.SummaryLines or {}
-	if #lines == 0 then
-		UI.text(sumScroll, "Nenhuma recompensa acumulada nesta run.", {
-			Name = "Empty", Size = UDim2.fromScale(1, 0), Aspect = 10, RowMax = 32, Role = "Small", Color = "inkSoft", LayoutOrder = 2,
-		})
-	else
-		for i, ln in ipairs(lines) do
+	local items = payload.SummaryItems
+	if typeof(items) == "table" and #items > 0 then
+		for i, it in ipairs(items) do
 			local _, rf = UI.panel(sumScroll, {
-				Name = "Loot_" .. i, Size = UDim2.fromScale(1, 0), Aspect = 9, RowMax = 40, Color = "panelAlt", Corner = 0.22, Shadow = false, LayoutOrder = i + 1,
+				Name = "Loot_" .. i, Size = UDim2.fromScale(1, 0), Aspect = 9, RowMax = 44, Color = it.Tone or "panelAlt", Corner = 0.22, Shadow = false, LayoutOrder = i + 1,
 			})
-			UI.text(rf, ln, { Name = "T", Size = UDim2.fromScale(0.94, 0.8), Position = UDim2.fromScale(0.03, 0.1), Role = "Small", Color = "onDark", AlignX = Enum.TextXAlignment.Left })
+			UI.icon(rf, it.Icon or "sparkle", {
+				Name = "Icon",
+				Size = UDim2.fromScale(0.08, 0.78),
+				Position = UDim2.fromScale(0.025, 0.5),
+				AnchorPoint = Vector2.new(0, 0.5),
+				AspectAxis = Enum.DominantAxis.Height,
+			})
+			UI.text(rf, tostring(it.Label or ""), {
+				Name = "T",
+				Size = UDim2.fromScale(0.86, 0.8),
+				Position = UDim2.fromScale(0.12, 0.1),
+				Role = "Small",
+				Color = "onDark",
+				AlignX = Enum.TextXAlignment.Left,
+				StrokeMult = 0.45,
+			})
+		end
+	else
+		local lines = payload.SummaryLines or {}
+		if #lines == 0 then
+			UI.text(sumScroll, "Nenhuma recompensa acumulada nesta run.", {
+				Name = "Empty", Size = UDim2.fromScale(1, 0), Aspect = 10, RowMax = 32, Role = "Small", Color = "inkSoft", LayoutOrder = 2,
+			})
+		else
+			for i, ln in ipairs(lines) do
+				local _, rf = UI.panel(sumScroll, {
+					Name = "Loot_" .. i, Size = UDim2.fromScale(1, 0), Aspect = 9, RowMax = 40, Color = "panelAlt", Corner = 0.22, Shadow = false, LayoutOrder = i + 1,
+				})
+				UI.text(rf, ln, { Name = "T", Size = UDim2.fromScale(0.94, 0.8), Position = UDim2.fromScale(0.03, 0.1), Role = "Small", Color = "onDark", AlignX = Enum.TextXAlignment.Left })
+			end
 		end
 	end
 	sumWin.Open()
@@ -1049,6 +1077,215 @@ local pendingEquipRelicId: string? = nil
 local pendingShopBuy: any = nil
 local choiceBusy = false
 
+-- Tela de Equipe estilo Batalha (grade 3x2 com ViewportFrame 3D, barra de HP e status)
+-- exibida ao escolher quem recebe Pocao/Item da Loja ou Reliquia Equipavel!
+local RUN_STATUS_BADGE = {
+	Burn = "QUE", Poison = "VEN", Toxic = "TOX", Paralysis = "PAR", Sleep = "SON", Freeze = "CON",
+}
+local teamPickOverlay, teamPickFace = UI.panel(cBody, {
+	Name = "BattleTeamPicker",
+	Size = UDim2.fromScale(1, 0.90),
+	Position = UDim2.fromScale(0, 0.10),
+	Color = "panel",
+	Corner = 0.06,
+	Visible = false,
+	ZIndex = 12,
+})
+local teamPickTitle = UI.text(teamPickFace, "Usar em quem?", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.74, 0.11),
+	Position = UDim2.fromScale(0.03, 0.03),
+	Role = "Heading",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	ZIndex = 13,
+})
+local teamPickBack = UI.button(teamPickFace, {
+	Name = "Back",
+	Text = "VOLTAR",
+	Color = "grey",
+	Size = UDim2.fromScale(0.19, 0.11),
+	Position = UDim2.fromScale(0.97, 0.03),
+	AnchorPoint = Vector2.new(1, 0),
+	Corner = 0.3,
+	Role = "Body",
+	ZIndex = 13,
+})
+local teamPickGrid = UI.frame(teamPickFace, {
+	Name = "Team",
+	Size = UDim2.fromScale(0.94, 0.80),
+	Position = UDim2.fromScale(0.03, 0.17),
+	ZIndex = 13,
+})
+
+local pickButtons = {}
+local pickPreviews = {}
+local pickCallbacks = {}
+
+local function framePickModel(view: ViewportFrame, model: Model)
+	local cf, size = model:GetBoundingBox()
+	local rootPart = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Head")
+	local front = if rootPart and rootPart:IsA("BasePart") then rootPart.CFrame.LookVector else Vector3.new(0, 0, -1)
+	front = Vector3.new(front.X, 0, front.Z)
+	front = if front.Magnitude > 0.01 then front.Unit else Vector3.new(0, 0, -1)
+	local fov = 32
+	local span = math.max(size.Y, size.X * 1.12, 3.2)
+	local dist = (span * 0.62) / math.tan(math.rad(fov * 0.5))
+	local target = cf.Position + Vector3.new(0, size.Y * 0.02, 0)
+	local cam = view:FindFirstChildOfClass("Camera") or Instance.new("Camera")
+	cam.FieldOfView = fov
+	cam.Parent = view
+	view.CurrentCamera = cam
+	return { Cam = cam, Target = target, Front = front, Dist = dist, Lift = size.Y * 0.06 }
+end
+
+local function clearPickPreview(index: number)
+	local entry = pickPreviews[index]
+	if not entry then
+		return
+	end
+	if entry.Model then
+		entry.Model:Destroy()
+	end
+	if entry.View then
+		entry.View:Destroy()
+	end
+	pickPreviews[index] = nil
+end
+
+local function setPickPreview(index: number, box: Frame, charId: string?, awakened: boolean)
+	local def = if charId then Characters.Get(charId) else nil
+	if not def then
+		clearPickPreview(index)
+		return
+	end
+	local key = def.ModelName .. "|" .. tostring(awakened)
+	local cur = pickPreviews[index]
+	if cur and cur.Key == key and cur.Model and cur.View then
+		return
+	end
+	clearPickPreview(index)
+	local folder = ReplicatedStorage:FindFirstChild("CharacterPreviews")
+	local src = folder and (folder:FindFirstChild(def.ModelName) or folder:FindFirstChild("Kaen"))
+	if not src then
+		return
+	end
+	local view = Instance.new("ViewportFrame")
+	view.Name = "ModelView"
+	view.Size = UDim2.fromScale(1, 1)
+	view.BackgroundTransparency = 1
+	view.Ambient = Color3.fromRGB(178, 174, 202)
+	view.LightColor = Color3.fromRGB(255, 248, 236)
+	view.LightDirection = Vector3.new(-0.35, -1, -0.55)
+	view.ZIndex = box.ZIndex + 1
+	local vc = Instance.new("UICorner")
+	vc.CornerRadius = UDim.new(0.14, 0)
+	vc.Parent = view
+	view.Parent = box
+
+	local clone = src:Clone()
+	clone.Parent = view
+	if awakened then
+		AwakeningVfx.ApplyViewportPreview(clone, charId, true)
+	end
+	local framing = framePickModel(view, clone)
+	local pos = framing.Target + framing.Front * framing.Dist + Vector3.new(0, framing.Lift, 0)
+	framing.Cam.CFrame = CFrame.lookAt(pos, framing.Target)
+	pickPreviews[index] = { Key = key, View = view, Model = clone, Framing = framing }
+end
+
+for i = 1, 6 do
+	local col, row = (i - 1) % 3, (i - 1) // 3
+	local b, face = UI.button(teamPickGrid, {
+		Name = "PickMember" .. i,
+		Color = "panelAlt",
+		Size = UDim2.fromScale(0.315, 0.46),
+		Position = UDim2.fromScale(col * 0.3425, row * 0.53),
+		Corner = 0.14,
+		ZIndex = 14,
+	})
+	local modelBox = Instance.new("Frame")
+	modelBox.Name = "ModelBox"
+	modelBox.Size = UDim2.fromScale(0.35, 0.88)
+	modelBox.Position = UDim2.fromScale(0.03, 0.06)
+	modelBox.BackgroundColor3 = Color3.fromRGB(18, 23, 52)
+	modelBox.BorderSizePixel = 0
+	modelBox.ZIndex = face.ZIndex + 1
+	local mbc = Instance.new("UICorner")
+	mbc.CornerRadius = UDim.new(0.14, 0)
+	mbc.Parent = modelBox
+	UI.stroke(modelBox, nil, 0.7)
+	modelBox.Parent = face
+
+	UI.text(face, "", { Name = "MemberName", Size = UDim2.fromScale(0.56, 0.24), Position = UDim2.fromScale(0.41, 0.06), Role = "Body", AlignX = Enum.TextXAlignment.Left, ZIndex = face.ZIndex + 1 })
+	UI.text(face, "", { Name = "Level", Size = UDim2.fromScale(0.56, 0.17), Position = UDim2.fromScale(0.41, 0.29), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Left, ZIndex = face.ZIndex + 1 })
+	UI.bar(face, { Name = "Hp", Size = UDim2.fromScale(0.55, 0.14), Position = UDim2.fromScale(0.41, 0.50), FillColor = "hpHigh", ZIndex = face.ZIndex + 1 })
+	UI.text(face, "", { Name = "Info", Size = UDim2.fromScale(0.56, 0.22), Position = UDim2.fromScale(0.41, 0.68), Role = "Small", AlignX = Enum.TextXAlignment.Left, ZIndex = face.ZIndex + 1 })
+
+	local deadOverlay = Instance.new("Frame")
+	deadOverlay.Name = "DeadOverlay"
+	deadOverlay.Size = UDim2.fromScale(1, 1)
+	deadOverlay.BackgroundColor3 = Color3.fromRGB(185, 22, 34)
+	deadOverlay.BackgroundTransparency = 0.22
+	deadOverlay.BorderSizePixel = 0
+	deadOverlay.ZIndex = face.ZIndex + 8
+	deadOverlay.Visible = false
+	local doc = Instance.new("UICorner")
+	doc.CornerRadius = UDim.new(0.14, 0)
+	doc.Parent = deadOverlay
+	local deadTag = Instance.new("Frame")
+	deadTag.Name = "Tag"
+	deadTag.Size = UDim2.fromScale(0.84, 0.3)
+	deadTag.Position = UDim2.fromScale(0.5, 0.5)
+	deadTag.AnchorPoint = Vector2.new(0.5, 0.5)
+	deadTag.BackgroundColor3 = Color3.fromRGB(145, 14, 24)
+	deadTag.BorderSizePixel = 0
+	deadTag.ZIndex = deadOverlay.ZIndex + 1
+	local dtc = Instance.new("UICorner")
+	dtc.CornerRadius = UDim.new(0.35, 0)
+	dtc.Parent = deadTag
+	UI.stroke(deadTag, nil, 0.85)
+	UI.text(deadTag, "DERROTADO", {
+		Name = "Text",
+		Size = UDim2.fromScale(0.92, 0.8),
+		Position = UDim2.fromScale(0.04, 0.1),
+		Role = "Body",
+		Color = "onDark",
+		ZIndex = deadTag.ZIndex + 1,
+		StrokeMult = 0.7,
+	})
+	deadTag.Parent = deadOverlay
+	deadOverlay.Parent = face
+
+	b.Activated:Connect(function()
+		local cb = pickCallbacks[i]
+		if cb then
+			cb()
+		end
+	end)
+	pickButtons[i] = b
+end
+
+RunService.RenderStepped:Connect(function()
+	if not teamPickOverlay.Visible then
+		return
+	end
+	local angle = math.sin(os.clock() * 0.9) * 0.42
+	for i = 1, 6 do
+		local entry = pickPreviews[i]
+		if entry and entry.Framing then
+			local f = entry.Framing
+			local dir = (CFrame.fromAxisAngle(Vector3.yAxis, angle) * f.Front)
+			local pos = f.Target + dir * f.Dist + Vector3.new(0, f.Lift, 0)
+			f.Cam.CFrame = CFrame.lookAt(pos, f.Target)
+		end
+	end
+end)
+
+local function pickHpColor(ratio: number)
+	return if ratio > 0.5 then "hpHigh" elseif ratio > 0.25 then "hpMid" else "hpLow"
+end
+
 local function invokeChoiceAction(req)
 	if choiceBusy then
 		return nil
@@ -1080,84 +1317,95 @@ renderChoiceState = function(payload)
 	end
 
 	UI.clear(cCardsBox)
-	if pendingEquipRelicId then
-		UI.text(cCardsBox, "Escolha qual membro vai equipar esta Rel\u{ed}quia (m\u{e1}x. 2 itens):", {
-			Name = "PickHdr", Size = UDim2.fromScale(1, 0.12), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left,
-		})
-		local mScroll = UI.scroll(cCardsBox, { Name = "EquipScroll", Size = UDim2.fromScale(1, 0.72), Position = UDim2.fromScale(0, 0.14), Gap = 0.03, Flat = true })
-		for idx, mem in ipairs(run.Members or {}) do
-			local eqCnt = #(mem.Equipped or {})
-			local full = eqCnt >= TowerRelics.MaxEquippedPerMember
-			UI.button(mScroll, {
-				Name = "EquipMem_" .. idx,
-				Text = string.format("%s (Nv. %d) - %d/2 itens", mem.Name, mem.Level or 1, eqCnt),
-				Color = if full then "grey" else "panelAlt",
-				Size = UDim2.fromScale(1, 0),
-				Aspect = 8,
-				RowMax = 44,
-				Role = "Small",
-				LayoutOrder = idx,
-				OnClick = function()
-					if full then
-						return
-					end
-					local rId = pendingEquipRelicId
-					pendingEquipRelicId = nil
-					local res = invokeChoiceAction({ Action = "PickRelic", Format = payload.Format, RelicId = rId, TargetUid = mem.Uid })
-					if res then
-						renderChoiceState(res)
-					end
-				end,
-			})
-		end
-		UI.button(cCardsBox, {
-			Name = "CancelEquip", Text = "VOLTAR \u{c0}S CARTAS", Color = "red", Size = UDim2.fromScale(0.4, 0.12), Position = UDim2.fromScale(0, 0.88), Role = "Small",
-			OnClick = function()
-				pendingEquipRelicId = nil
-				renderChoiceState(currentChoiceState)
-			end,
-		})
-	elseif pendingShopBuy then
+	local showTeamPicker = (pendingEquipRelicId ~= nil) or (pendingShopBuy ~= nil)
+	teamPickOverlay.Visible = showTeamPicker
+	cCardsBox.Visible = not showTeamPicker
+	cSidePanel.Visible = not showTeamPicker
+	if showTeamPicker then
+		table.clear(pickCallbacks)
+		local isEquipMode = pendingEquipRelicId ~= nil
 		local sDef = pendingShopBuy
-		UI.text(cCardsBox, string.format("Comprar e usar %s (%d Fichas) em qual aliado?", sDef.Name, sDef.Cost or 0), {
-			Name = "UseHdr", Size = UDim2.fromScale(1, 0.12), Role = "Body", Color = "teal", AlignX = Enum.TextXAlignment.Left,
-		})
-		local uScroll = UI.scroll(cCardsBox, { Name = "UseScroll", Size = UDim2.fromScale(1, 0.72), Position = UDim2.fromScale(0, 0.14), Gap = 0.03, Flat = true })
-		for idx, mem in ipairs(run.Members or {}) do
-			local maxH = tonumber(mem.MaxHp)
-			local hpTxt = if mem.Hp == 0 then "DESMAIADO"
-				elseif mem.Hp == nil then (if maxH then string.format("HP %d/%d", maxH, maxH) else "HP Cheio")
-				else (if maxH then string.format("HP %d/%d", mem.Hp, maxH) else ("HP " .. tostring(mem.Hp)))
-			local extraTag = (if mem.Status then (" | " .. mem.Status) else "") .. (if mem.HasLowPp then " | PP baixo" else "")
-			UI.button(uScroll, {
-				Name = "UseMem_" .. idx,
-				Text = string.format("%s (%s%s)", mem.Name, hpTxt, extraTag),
-				Color = if mem.Hp == 0 then "red" else "panelAlt",
-				Size = UDim2.fromScale(1, 0),
-				Aspect = 8,
-				RowMax = 44,
-				Role = "Small",
-				LayoutOrder = idx,
-				OnClick = function()
-					local shopId = sDef.Id
-					pendingShopBuy = nil
-					local res = invokeChoiceAction({ Action = "BuyShop", Format = payload.Format, ShopId = shopId, TargetUid = mem.Uid })
-					if res then
-						UI.play("purchase")
-						renderChoiceState(res)
-					else
-						renderChoiceState(currentChoiceState)
-					end
-				end,
-			})
+		if isEquipMode then
+			local rDef = TowerRelics.Get(pendingEquipRelicId)
+			teamPickTitle.Text = "Equipar " .. (rDef and rDef.Name or "Rel\u{ed}quia") .. " em quem? (m\u{e1}x. 2)"
+		else
+			teamPickTitle.Text = string.format("Usar %s (%d Fichas) em quem?", sDef.Name, sDef.Cost or 0)
 		end
-		UI.button(cCardsBox, {
-			Name = "CancelUse", Text = "VOLTAR \u{c0}S CARTAS", Color = "red", Size = UDim2.fromScale(0.4, 0.12), Position = UDim2.fromScale(0, 0.88), Role = "Small",
-			OnClick = function()
-				pendingShopBuy = nil
-				renderChoiceState(currentChoiceState)
-			end,
-		})
+		local members = run.Members or {}
+		for i = 1, 6 do
+			local btn = pickButtons[i]
+			local mem = members[i]
+			btn.Visible = mem ~= nil
+			if mem then
+				local face = btn.Face
+				local maxH = math.max(1, tonumber(mem.MaxHp) or 1)
+				local curH = if mem.Hp == nil then maxH else math.max(0, tonumber(mem.Hp) or 0)
+				local ratio = math.clamp(curH / maxH, 0, 1)
+				local isDead = curH <= 0
+				local eqCnt = #(mem.Equipped or {})
+				local eqFull = eqCnt >= TowerRelics.MaxEquippedPerMember
+				local stShort = mem.Status and RUN_STATUS_BADGE[mem.Status]
+
+				local color = if isDead then "red" elseif (isEquipMode and eqFull) then "grey" else "panelAlt"
+				UI.paint(btn, color)
+				face.MemberName.Text = mem.Name
+				face.Level.Text = string.format("Nv. %d%s", mem.Level or 1, if eqCnt > 0 then string.format("  ·  %d/2 itens", eqCnt) else "")
+				UI.setBar(face.Hp, ratio, pickHpColor(ratio), true)
+				local infoTxt = if isDead then "DERROTADO" else string.format("HP %d/%d", curH, maxH)
+				if stShort then
+					infoTxt ..= "  " .. stShort
+				end
+				if mem.HasLowPp then
+					infoTxt ..= "  PP!"
+				end
+				face.Info.Text = infoTxt
+
+				local modelBox = face:FindFirstChild("ModelBox")
+				if modelBox and modelBox:IsA("Frame") then
+					setPickPreview(i, modelBox, mem.CharacterId, mem.Awakened == true)
+				end
+				local deadOverlay = face:FindFirstChild("DeadOverlay")
+				if deadOverlay and deadOverlay:IsA("Frame") then
+					deadOverlay.Visible = isDead
+					local tagFrame = deadOverlay:FindFirstChild("Tag")
+					local txt = tagFrame and tagFrame:FindFirstChild("Text")
+					if txt and txt:IsA("TextLabel") then
+						txt.Text = if (not isEquipMode and sDef and sDef.Kind == "Revive") then "DERROTADO - REVIVER" else "DERROTADO"
+					end
+				end
+
+				pickCallbacks[i] = function()
+					if isEquipMode then
+						if eqFull then
+							cMsg.TextColor3 = T.Palette.hpLow
+							cMsg.Text = mem.Name .. " j\u{e1} est\u{e1} com 2 itens equipados."
+							UI.play("error")
+							return
+						end
+						local rId = pendingEquipRelicId
+						pendingEquipRelicId = nil
+						local res = invokeChoiceAction({ Action = "PickRelic", Format = payload.Format, RelicId = rId, TargetUid = mem.Uid })
+						if res then
+							renderChoiceState(res)
+						else
+							renderChoiceState(currentChoiceState)
+						end
+					else
+						local shopId = sDef.Id
+						pendingShopBuy = nil
+						local res = invokeChoiceAction({ Action = "BuyShop", Format = payload.Format, ShopId = shopId, TargetUid = mem.Uid })
+						if res then
+							UI.play("purchase")
+							renderChoiceState(res)
+						else
+							renderChoiceState(currentChoiceState)
+						end
+					end
+				end
+			else
+				clearPickPreview(i)
+			end
+		end
 	else
 		local offers = payload.Offers or {}
 		local n = math.max(1, #offers)
@@ -1187,6 +1435,7 @@ renderChoiceState = function(payload)
 					return
 				end
 				if off.Category == "Equip" then
+					pendingShopBuy = nil
 					pendingEquipRelicId = off.Id
 					renderChoiceState(currentChoiceState)
 					return
@@ -1199,7 +1448,7 @@ renderChoiceState = function(payload)
 		end
 	end
 
-	-- Lateral: Loja de Fichas + Itens da Run + Ordem do Time
+	-- Lateral: Loja de Uso Imediato + Ordem do Time (sem Desafio Elite e Pactos)
 	UI.clear(cSideScroll)
 	local ord = 0
 	local function addHdr(txt, col)
@@ -1244,56 +1493,6 @@ renderChoiceState = function(payload)
 		})
 	end
 
-	addHdr("DESAFIO ELITE (PR\u{d3}XIMO ANDAR)", "orange")
-	ord += 1
-	local isEliteOn = payload.NextElite == true
-	UI.button(cSideScroll, {
-		Name = "ToggleEliteBtn",
-		Text = if isEliteOn then "ELITE ATIVO (+1 \u{c9}PICA!)" else "ATIVAR ELITE (+25% / +1 \u{c9}PICA)",
-		Color = if isEliteOn then "orange" else "panelAlt",
-		Size = UDim2.fromScale(1, 0),
-		Aspect = 8.2,
-		RowMax = 38,
-		Role = "Small",
-		LayoutOrder = ord,
-		OnClick = function()
-			local res = invokeChoiceAction({ Action = "ToggleElite", Format = payload.Format })
-			if res then
-				renderChoiceState(res)
-			end
-		end,
-	})
-
-	addHdr("PACTOS DE RISCO (OPCIONAL)", "hpLow")
-	for _, pactId in ipairs(payload.Pacts or TowerRelics.PactOrder) do
-		local pDef = TowerRelics.Pacts[pactId]
-		if pDef then
-			ord += 1
-			local activeP = payload.ActivePacts and payload.ActivePacts[pactId] == true
-			UI.button(cSideScroll, {
-				Name = "Pact_" .. pactId,
-				Text = if activeP then (pDef.Name .. " (ATIVO)") else pDef.Name,
-				Color = if activeP then "red" else "slot",
-				Size = UDim2.fromScale(1, 0),
-				Aspect = 8.5,
-				RowMax = 36,
-				Role = "Small",
-				LayoutOrder = ord,
-				OnClick = function()
-					if activeP then
-						return
-					end
-					local res = invokeChoiceAction({ Action = "AcceptPact", Format = payload.Format, PactId = pactId })
-					if res then
-						renderChoiceState(res)
-					end
-				end,
-			})
-			ord += 1
-			UI.text(cSideScroll, pDef.Desc, { Name = "PactDesc_" .. pactId, Size = UDim2.fromScale(1, 0), Aspect = 12, RowMax = 28, Role = "Small", Color = "inkSoft", AlignX = Enum.TextXAlignment.Left, Wrap = true, LayoutOrder = ord })
-		end
-	end
-
 	addHdr("ORDEM DO TIME (SUBIR POSI\u{c7}\u{c3}O)", "inkSoft")
 	for idx, mem in ipairs(run.Members or {}) do
 		ord += 1
@@ -1329,6 +1528,14 @@ renderChoiceState = function(payload)
 	UI.setDisabled(cContinueBtn, payload.Picked ~= true, "green")
 	choiceWin.Open()
 end
+
+teamPickBack.Activated:Connect(function()
+	pendingEquipRelicId = nil
+	pendingShopBuy = nil
+	if currentChoiceState then
+		renderChoiceState(currentChoiceState)
+	end
+end)
 
 cRerollBtn.Activated:Connect(function()
 	if not currentChoiceState then

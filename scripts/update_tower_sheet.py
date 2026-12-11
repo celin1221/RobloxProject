@@ -45,7 +45,7 @@ def parse_relics():
     relics = []
     # Match cada entrada em TowerRelics.List
     pattern = re.compile(
-        r"(\w+)\s*=\s*\{\s*Id\s*=\s*\"([^\"]+)\",\s*Name\s*=\s*\"([^\"]+)\",\s*Category\s*=\s*\"([^\"]+)\",\s*Rarity\s*=\s*\"([^\"]+)\",\s*Icon\s*=\s*\"([^\"]+)\",\s*MaxStacks\s*=\s*(\d+),\s*\n\s*Desc\s*=\s*\"([^\"]+)\"",
+        r"(\w+)\s*=\s*\{\s*Id\s*=\s*\"([^\"]+)\",\s*Name\s*=\s*\"([^\"]+)\",\s*Category\s*=\s*\"([^\"]+)\",\s*Rarity\s*=\s*\"([^\"]+)\",\s*Icon\s*=\s*\"([^\"]+)\",\s*MaxStacks\s*=\s*(\d+),(?:[^\n]*ShortBuff\s*=\s*\"([^\"]+)\",)?\s*\n\s*Desc\s*=\s*\"([^\"]+)\"",
         re.MULTILINE,
     )
     for m in pattern.finditer(RELICS_LUA):
@@ -56,7 +56,7 @@ def parse_relics():
             "Rarity": m.group(5),
             "Icon": m.group(6),
             "MaxStacks": int(m.group(7)),
-            "Desc": decode_luau_str(m.group(8)),
+            "Desc": decode_luau_str(m.group(9)),
         })
     return relics
 
@@ -106,9 +106,10 @@ def build():
         ("Nível Fixo", "Nível inicial e escala", "Fixo: começa no Nv. 25 (menor nível da Torre Difícil) e sobe +1 nível a cada 2 andares (teto Nv. 50). +2% atributos/andar a partir do 10."),
         ("Tipos de Andar", "Normal / Treinador / Chefe", "Normal: 1 inimigo (2 no 2x2). Treinador (a cada 3): 2-3 (4 no 2x2). Chefe do Bioma (a cada 10): 4 com Passiva (+20% atributos)."),
         ("Múltiplos 3, 5 e 10", "Andar 15 (3 e 5)", "Luta de Treinador prevalece; acumula drops e abre Escolha da Run ao vencer."),
-        ("Múltiplos 3, 5 e 10", "Andar 10, 20, 40, 50 (5 e 10)", "Chefe do Bioma; cura total + reviver, Baú de Marco e Escolha da Run com 1 Relíquia Épica garantida."),
-        ("Múltiplos 3, 5 e 10", "Andar 30, 60, 90 (3, 5 e 10)", "Chefe do Bioma prevalece sobre Treinador; inclui Token Shiny 100% garantido + 2 Tokens de Passiva."),
-        ("Cura e Loja", "Entre andares / Uso imediato", "Sem cura automática entre lutas e botão MOCHILA desativado em batalha na Infinita. Itens comprados na Loja de Fichas (Poção Vital 50%, Cura-Status, Éter PP, Reviver 50%, Elixir do Time +30% e Elixir Supremo 100%) são aplicados imediatamente na compra. Cura total + reviver após Chefe."),
+        ("Múltiplos 3, 5 e 10", "Andar 10, 20, 40, 50 (5 e 10)", "Chefe do Bioma (4 inimigos com Passiva); Baú de Marco e Escolha da Run com 1 Relíquia Épica garantida (sem cura automática)."),
+        ("Múltiplos 3, 5 e 10", "Andar 30, 60, 90 (3, 5 e 10)", "Chefe do Bioma prevalece sobre Treinador; inclui Token Shiny 100% garantido + 2 Tokens de Passiva (sem cura automática)."),
+        ("Cura e Loja", "Entre andares / Uso imediato", "Sem cura automática entre lutas (inclusive após Chefes) e botão MOCHILA desativado em batalha na Infinita. Itens comprados na Loja de Fichas (Poção Vital 50%, Cura-Status, Éter PP, Reviver 50%, Elixir do Time +30% e Elixir Supremo 100%) são aplicados imediatamente na compra via tela de equipe de batalha."),
+        ("Pausar Run", "Sair sem perder progresso", "Botão PAUSAR RUN disponível dentro da batalha, no HUD de drops após vencer cada andar, nos Eventos e na Escolha — salva HP, PP, status e relíquias para continuar depois."),
         ("Tranca do Time", "Fora da Torre Infinita", "Membros em run ativa podem lutar fora, mas NÃO ganham XP nem recebem Doces, Estrelas, Passiva, Despertar, Shiny, Treino, venda ou fusão."),
         ("Salvamento", "DataStore por andar", "Salva andar, ordem, HP, Status, PP, Relíquias, Equipáveis, Fichas, Itens da Run, Escolha pendente e Bolsa da Run."),
         ("Bolsa da Run", "Entrega de recompensas", "100% entregue ao perder ou clicar Encerrar Run. XP dos personagens entra na hora por vitória."),
@@ -167,18 +168,15 @@ def build():
     ws4.append(["Reroll_Pago", "Escolha", "Rerolls Extras", "3 + 2*(n-1)", "Custa 3 Fichas no 1º extra, +2 a cada novo reroll na mesma escolha."])
     style_sheet(ws4, [18, 14, 28, 16, 64])
 
-    # Aba 5: Eventos, Elite & Pactos (Etapa 2)
-    ws5 = wb.create_sheet("Eventos, Elite & Pactos")
+    # Aba 5: Eventos da Run
+    ws5 = wb.create_sheet("Eventos da Run")
     ws5.append(["Tipo", "Nome", "Condição / Custo", "Efeito"])
     etapa2_rows = [
         ("Evento (~1 a cada 7)", "Fonte Sagrada", "Andar 4+, fora de Chefe/Escolha", "Cura +40% HP de todos os aliados vivos e remove todos os status negativos."),
         ("Evento (~1 a cada 7)", "Mercador Ambulante", "8 Fichas da Torre", "Vende 1 Relíquia Rara especial fora da Escolha."),
         ("Evento (~1 a cada 7)", "Altar Misterioso", "Sacrifica 1 Relíquia + Maldição 3 andares", "Troca 1 Relíquia sua por outra de raridade acima; inimigos +10% atributos por 3 andares."),
-        ("Evento (~1 a cada 7)", "Baú Misterioso", "Grátis", "Entrega Gold extra, +2 Doces Raros ou +5 Fichas da Torre."),
-        ("Desafio Opcional", "Desafio Elite", "Ativável na Escolha (próximo andar)", "Inimigos +25% atributos e líder com Passiva; vitória dá +1 Relíquia Épica, +50% Gold e +3 Fichas."),
-        ("Pacto de Risco", "Pacto de Sangue", "Opcional na Escolha (permanente na run)", "Inimigos +20% atributos; Gold e Doces na Bolsa +50%."),
-        ("Pacto de Risco", "Pacto da Pressa", "Opcional na Escolha (permanente na run)", "Seu time -10% Velocidade; +2 Fichas da Torre extras por andar."),
-        ("Pacto de Risco", "Pacto do Caos", "Opcional na Escolha (permanente na run)", "Treinadores e Chefes +15% atributos; +15% chance de Token de Passiva na Escolha."),
+        ("Evento (~1 a cada 7)", "Baú Misterioso", "Grátis (abre HUD de drops)", "Entrega Gold extra, +2 Doces Raros ou +5 Fichas da Torre com opção de pausar."),
+        ("Em revisão futura", "Desafio Elite / Pactos de Risco", "Desativados temporariamente", "Removidos da barra lateral da Escolha; serão repensados futuramente em outro formato."),
     ]
     for i, er in enumerate(etapa2_rows, start=2):
         ws5.append(list(er))

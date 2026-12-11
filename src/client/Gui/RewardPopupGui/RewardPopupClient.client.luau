@@ -36,7 +36,6 @@ backdrop.Parent = canvas
 
 local card, cardFace = UI.panel(backdrop, {
 	Name = "RewardCard",
-	Class = "TextButton",
 	Size = UDim2.fromScale(0.56, 0.48),
 	Position = UDim2.fromScale(0.5, 0.5),
 	AnchorPoint = Vector2.new(0.5, 0.5),
@@ -125,7 +124,7 @@ local dismissBusy = false
 
 local showNext
 
-local function dismissActive()
+local function dismissActive(action: string?)
 	if not activePayload or dismissBusy then
 		return
 	end
@@ -135,16 +134,34 @@ local function dismissActive()
 	dismissBusy = true
 	local donePayload = activePayload
 	activePayload = nil
+	local act = if typeof(action) == "string" then action else "Continue"
 	UI.play("click")
 	backdrop.Visible = false
 	if donePayload.WaitClick and donePayload.Id then
-		RewardPopupAck:FireServer(donePayload.Id)
+		RewardPopupAck:FireServer(donePayload.Id, act)
 	end
 	dismissBusy = false
 	if #queue > 0 then
 		task.defer(showNext)
 	end
 end
+
+local pausePopupBtn = UI.button(cardFace, {
+	Name = "PausePopupBtn",
+	Text = "PAUSAR E SAIR",
+	Color = "orange",
+	Role = "Small",
+	Size = UDim2.fromScale(0.38, 0.115),
+	Position = UDim2.fromScale(0.5, 0.865),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Corner = 0.30,
+	Shadow = false,
+	Visible = false,
+	ZIndex = 12,
+	OnClick = function()
+		dismissActive("Pause")
+	end,
+})
 
 showNext = function()
 	if activePayload or #queue == 0 then
@@ -167,6 +184,9 @@ showNext = function()
 	subLbl.Text = sub
 	subLbl.Visible = sub ~= ""
 	hintLbl.Text = tostring(payload.Hint or "Clique em qualquer lugar para fechar")
+	local showPause = payload.ShowPause == true
+	pausePopupBtn.Visible = showPause
+	gridScroll.Size = if showPause then UDim2.fromScale(0.94, 0.42) else UDim2.fromScale(0.94, 0.54)
 
 	-- Limpa chips anteriores (mantendo o UIGridLayout)
 	for _, ch in ipairs(gridScroll:GetChildren()) do
@@ -227,7 +247,9 @@ showNext = function()
 				ZIndex = 5,
 			})
 		end
-		chip.Activated:Connect(dismissActive)
+		chip.Activated:Connect(function()
+			dismissActive("Continue")
+		end)
 	end
 
 	backdrop.Visible = true
@@ -236,15 +258,16 @@ showNext = function()
 	UI.play("reward")
 end
 
-backdrop.Activated:Connect(dismissActive)
-card.Activated:Connect(dismissActive)
+backdrop.Activated:Connect(function()
+	dismissActive("Continue")
+end)
 
 UserInputService.InputBegan:Connect(function(input, gp)
 	if not activePayload or gp then
 		return
 	end
 	if input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.E then
-		dismissActive()
+		dismissActive("Continue")
 	end
 end)
 

@@ -16,6 +16,7 @@ local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local T = require(ReplicatedStorage:WaitForChild("UITheme"))
@@ -25,8 +26,11 @@ UI.Theme = T
 UI.P = T.Palette
 
 -- Icones (desenhados para o jogo; arquivos em C:\Blender\UI\icones)
+-- tower_token usa ticket (aprovado para o Place) como base garantida e sobe automaticamente
+-- para a arte dedicada 104480814023918 assim que o ativo estiver liberado para o Universo.
+UI.TowerTokenCustomId = 104480814023918
 UI.Icons = {
-	coin = 118743113406257, gem = 83435521270134, ore = 115504640219833, tower_token = 104480814023918, team = 100176500204648,
+	coin = 118743113406257, gem = 83435521270134, ore = 115504640219833, tower_token = 84773317662173, team = 100176500204648,
 	bag = 107691528595488, house = 129625179805204, shop = 82571282997846, gift = 135394029545926,
 	portal = 124302809506337, tower = 99196332730743, sword = 116765767066122, swap = 118546365097162,
 	run = 138859658767837, flag = 114050251606888, chest = 140132787874352, clock = 77329952900195,
@@ -79,6 +83,29 @@ UI.Sounds = {
 
 local player = Players.LocalPlayer
 local clickers = setmetatable({}, { __mode = "k" }) -- botao -> OnClick (gancho de teste do Studio)
+local tokenIconRefs = setmetatable({}, { __mode = "k" }) -- ImageLabels usando tower_token
+
+-- Tenta ativar automaticamente o icone customizado da Moeda da Torre se liberado no Universo
+task.spawn(function()
+	local probe = Instance.new("ImageLabel")
+	probe.Image = "rbxassetid://" .. tostring(UI.TowerTokenCustomId)
+	local status = nil
+	pcall(function()
+		ContentProvider:PreloadAsync({ probe }, function(_, s)
+			status = s
+		end)
+	end)
+	probe:Destroy()
+	if status == Enum.AssetFetchStatus.Success then
+		UI.Icons.tower_token = UI.TowerTokenCustomId
+		local url = "rbxassetid://" .. tostring(UI.TowerTokenCustomId)
+		for img in pairs(tokenIconRefs) do
+			if img and img.Parent then
+				img.Image = url
+			end
+		end
+	end
+end)
 
 --------------------------------------------------------------------
 -- Utilidades
@@ -501,6 +528,9 @@ function UI.icon(parent, name, p)
 	i.BackgroundTransparency = 1
 	i.Image = "rbxassetid://" .. tostring(UI.Icons[name] or name)
 	i.ScaleType = Enum.ScaleType.Fit
+	if name == "tower_token" then
+		tokenIconRefs[i] = true
+	end
 	if p.Aspect == nil then
 		p.Aspect = 1
 	end
@@ -514,6 +544,7 @@ end
 
 function UI.setIcon(img, name)
 	img.Image = "rbxassetid://" .. tostring(UI.Icons[name] or name)
+	tokenIconRefs[img] = if name == "tower_token" then true else nil
 end
 
 -- Painel com profundidade: sombra + face (degrade) + contorno. Retorna (container, face).

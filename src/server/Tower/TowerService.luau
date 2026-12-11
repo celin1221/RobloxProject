@@ -649,6 +649,7 @@ local function buildRunHudPayload(data, savedRun)
 	local biome = TowerRelics.BiomeForFloor(floor)
 	local ctx = computeInfiniteContext(data, savedRun)
 	local holdersByRelic: { [string]: { string } } = {}
+	local equippedByUid: { [string]: { any } } = {}
 	local membersSummary = {}
 	for _, uid in ipairs(savedRun.TeamUids or {}) do
 		local m = data.Collection[uid]
@@ -660,11 +661,19 @@ local function buildRunHudPayload(data, savedRun)
 			for _, eqId in ipairs(st.Equipped or {}) do
 				local rd = TowerRelics.Get(eqId)
 				if rd then
-					table.insert(eqDefs, { Id = rd.Id, Name = rd.Name, Desc = rd.Desc, Icon = rd.Icon, Rarity = rd.Rarity })
+					table.insert(eqDefs, {
+						Id = rd.Id,
+						Name = rd.Name,
+						Desc = rd.Desc,
+						ShortBuff = rd.ShortBuff or rd.Name,
+						Icon = rd.Icon,
+						Rarity = rd.Rarity,
+					})
 					holdersByRelic[eqId] = holdersByRelic[eqId] or {}
 					table.insert(holdersByRelic[eqId], memName)
 				end
 			end
+			equippedByUid[uid] = eqDefs
 			local cBon = def and ctx.ClassBonuses[def.Type]
 			local extraPp = (cBon and cBon.ExtraPp) or 0
 			local hasLowPp = false
@@ -680,6 +689,9 @@ local function buildRunHudPayload(data, savedRun)
 			end
 			table.insert(membersSummary, {
 				Uid = uid,
+				CharacterId = m.CharacterId,
+				Awakened = m.Awakened == true,
+				Type = def and def.Type or nil,
 				Name = memName,
 				Level = m.Level,
 				Hp = st.Hp,
@@ -765,10 +777,11 @@ local function buildRunHudPayload(data, savedRun)
 		BiomeIcon = biome.Icon,
 		Tokens = savedRun.Tokens or 0,
 		Relics = relicsSummary,
-		Pacts = activePacts,
+		Pacts = {},
 		RunItems = {},
 		Modifiers = modifiers,
 		Members = membersSummary,
+		EquippedByUid = equippedByUid,
 		Synergies = activeSynergies,
 		StreakFloors = savedRun.StreakFloors or 0,
 		BagLoot = savedRun.BagLoot,
@@ -890,12 +903,14 @@ end
 local function deliverInfiniteBagLoot(player: Player, data, savedRun, reason: string)
 	local loot = savedRun and savedRun.BagLoot
 	if not loot then
-		return {}
+		return {}, {}
 	end
 	local summary = {}
+	local summaryItems = {}
 	if (loot.Gold or 0) > 0 then
 		data.Gold += loot.Gold
 		table.insert(summary, "+" .. loot.Gold .. " Gold")
+		table.insert(summaryItems, { Icon = "coin", Label = "+" .. loot.Gold .. " Gold", Tone = "gold" })
 	end
 	for itemId, qty in pairs(loot.Items or {}) do
 		if qty > 0 then
@@ -905,13 +920,17 @@ local function deliverInfiniteBagLoot(player: Player, data, savedRun, reason: st
 					added += 1
 				end
 			end
+			local it = Items.Get(itemId)
+			local itName = (it and it.Name) or itemId
 			if added > 0 then
-				local it = Items.Get(itemId)
-				local suffix = if added < qty then string.format(" (%d n\u{e3}o coube na mochila)", qty - added) else ""
-				table.insert(summary, "+" .. added .. "x " .. (it and it.Name or itemId) .. suffix)
+				local suffix = if added < qty then string.format(" (%d n\u{e3}o coube)", qty - added) else ""
+				local txt = "+" .. added .. "x " .. itName .. suffix
+				table.insert(summary, txt)
+				table.insert(summaryItems, { Icon = RewardPopupService.IconForItem(itemId), Label = txt, Tone = RewardPopupService.ToneForItem(itemId) })
 			elseif qty > 0 then
-				local it = Items.Get(itemId)
-				table.insert(summary, "Mochila cheia: " .. qty .. "x " .. (it and it.Name or itemId) .. " ficou de fora")
+				local txt = "Mochila cheia: " .. qty .. "x " .. itName
+				table.insert(summary, txt)
+				table.insert(summaryItems, { Icon = RewardPopupService.IconForItem(itemId), Label = txt, Tone = "red" })
 			end
 		end
 	end
@@ -920,20 +939,26 @@ local function deliverInfiniteBagLoot(player: Player, data, savedRun, reason: st
 			local added = AwakeningService.AddMaterial(data, matId, qty)
 			if added > 0 then
 				local mat = Awakening.GetMaterial(matId)
-				table.insert(summary, "+" .. added .. "x " .. (mat and mat.Name or matId))
+				local txt = "+" .. added .. "x " .. (mat and mat.Name or matId)
+				table.insert(summary, txt)
+				table.insert(summaryItems, { Icon = RewardPopupService.IconForMaterial(matId), Label = txt, Tone = RewardPopupService.ToneForMaterial(matId) })
 			end
 		end
 	end
 	if (loot.PassiveTokens or 0) > 0 then
 		local added = PassiveRerollService.AddTokens(data, loot.PassiveTokens)
 		if added > 0 then
-			table.insert(summary, "+" .. added .. " Token(s) de Passiva")
+			local txt = "+" .. added .. " Token(s) de Passiva"
+			table.insert(summary, txt)
+			table.insert(summaryItems, { Icon = "sparkle", Label = txt, Tone = "epico" })
 		end
 	end
 	if (loot.ShinyTokens or 0) > 0 then
 		local added = ShinyTransferService.AddTokens(data, loot.ShinyTokens)
 		if added > 0 then
-			table.insert(summary, "+" .. added .. " Token(s) Shiny")
+			local txt = "+" .. added .. " Token(s) Shiny"
+			table.insert(summary, txt)
+			table.insert(summaryItems, { Icon = "sparkle", Label = txt, Tone = "lendario" })
 		end
 	end
 	data.InfiniteRuns = data.InfiniteRuns or {}
@@ -941,7 +966,7 @@ local function deliverInfiniteBagLoot(player: Player, data, savedRun, reason: st
 	player:SetAttribute("LiveGold", data.Gold or 0)
 	PlayerDataService.MarkChanged(player)
 	task.spawn(PlayerDataService.SaveNow, player)
-	return summary
+	return summary, summaryItems
 end
 
 local function createInfiniteRun(data, fmt: string)
@@ -1059,11 +1084,11 @@ local function completeMode(player: Player, run, lines)
 		if dropCfg.DailyGuaranteedCore and firstHardToday then
 			grantMaterial(data, "NucleoDespertar", 1, lines)
 			local mat = Awakening.GetMaterial("NucleoDespertar")
-			table.insert(popItems, { Icon = "star", Label = "+1 " .. (mat and mat.Name or "N\u{fa}cleo do Despertar"), Tone = "lendario", Tag = "DI\u{c1}RIO" })
+			table.insert(popItems, { Icon = RewardPopupService.IconForMaterial("NucleoDespertar"), Label = "+1 " .. (mat and mat.Name or "N\u{fa}cleo do Despertar"), Tone = RewardPopupService.ToneForMaterial("NucleoDespertar"), Tag = "DI\u{c1}RIO" })
 		elseif dropCfg.CoreChance and dropCfg.CoreChance > 0 and rng:NextNumber() < dropCfg.CoreChance then
 			grantMaterial(data, "NucleoDespertar", 1, lines)
 			local mat = Awakening.GetMaterial("NucleoDespertar")
-			table.insert(popItems, { Icon = "star", Label = "+1 " .. (mat and mat.Name or "N\u{fa}cleo do Despertar"), Tone = "lendario" })
+			table.insert(popItems, { Icon = RewardPopupService.IconForMaterial("NucleoDespertar"), Label = "+1 " .. (mat and mat.Name or "N\u{fa}cleo do Despertar"), Tone = RewardPopupService.ToneForMaterial("NucleoDespertar") })
 		end
 	end
 	-- Drops de Token de Passiva na Torre (Facil 35%, Medio 75%, Dificil 2 na 1a do dia / 1 garantido nas repeticoes)
@@ -1245,7 +1270,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 		local floor = savedRun.Floor or run.Floor
 		if result ~= "Win" then
 			run.Over = true
-			local summary = deliverInfiniteBagLoot(player, data, savedRun, result)
+			local summary, summaryItems = deliverInfiniteBagLoot(player, data, savedRun, result)
 			run.SummaryPayload = {
 				Mode = "Summary",
 				Format = run.Format,
@@ -1254,6 +1279,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 				FloorsCleared = (savedRun.BagLoot and savedRun.BagLoot.FloorsCleared) or (floor - 1),
 				BagLoot = savedRun.BagLoot,
 				SummaryLines = summary,
+				SummaryItems = summaryItems,
 			}
 			table.insert(lines, "Run (" .. run.Format .. ") encerrada no andar " .. floor .. ". Toda a Bolsa da Run foi entregue!")
 			return lines
@@ -1311,27 +1337,15 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 		savedRun.RunItems = {}
 		savedRun.StreakFloors = if anyFainted then 0 else ((savedRun.StreakFloors or 0) + 1)
 
-		-- Cura entre andares: Chefe = cura total + reviver; Normal/Treinador = sem cura automatica (apenas se tiver Amuleto Vital)
-		if isBoss then
-			for _, uid in ipairs(savedRun.TeamUids) do
-				local st = savedRun.Members[uid]
-				if st then
-					st.Hp = nil
-					st.Status = nil
-					st.StatusTurns = 0
-					st.Pp = nil
-				end
-			end
-			table.insert(lines, "Chefe derrotado! Time totalmente curado e revivido!")
-		else
-			local healFrac = (Tower.Modes.Infinito.HealBetweenFloors or 0) + (ctx.FloorHealBonus or 0)
-			if healFrac > 0 then
-				for _, b in ipairs(battle.Sides.Player.Team) do
-					if b.Uid and savedRun.Members[b.Uid] and b.Hp > 0 and b.Hp < b.MaxHp then
-						local st = savedRun.Members[b.Uid]
-						local nh = math.min(b.MaxHp, b.Hp + math.max(1, math.floor(b.MaxHp * healFrac + 0.5)))
-						st.Hp = if nh >= b.MaxHp then nil else nh
-					end
+		-- Sem cura automatica entre andares (nem apos Chefe): HP, PP e status persistem toda a run;
+		-- cura apenas via Loja de Fichas, Fonte Sagrada ou Reliquia Amuleto Vital.
+		local healFrac = (Tower.Modes.Infinito.HealBetweenFloors or 0) + (ctx.FloorHealBonus or 0)
+		if healFrac > 0 then
+			for _, b in ipairs(battle.Sides.Player.Team) do
+				if b.Uid and savedRun.Members[b.Uid] and b.Hp > 0 and b.Hp < b.MaxHp then
+					local st = savedRun.Members[b.Uid]
+					local nh = math.min(b.MaxHp, b.Hp + math.max(1, math.floor(b.MaxHp * healFrac + 0.5)))
+					st.Hp = if nh >= b.MaxHp then nil else nh
 				end
 			end
 		end
@@ -1418,14 +1432,26 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			table.insert(lines, "Ba\u{fa} de Marco: +" .. pTokBoss .. " Token(s) de Passiva!")
 			table.insert(floorPopItems, { Icon = "star", Label = "+" .. pTokBoss .. " Token Passiva", Tone = "epico", Tag = "CHEFE" })
 			if biome.Fragment then
-				loot.Materials[biome.Fragment] = (loot.Materials[biome.Fragment] or 0) + 1
-				local fMat = Awakening.GetMaterial(biome.Fragment)
-				table.insert(floorPopItems, { Icon = RewardPopupService.IconForMaterial(biome.Fragment), Label = "+1 " .. (fMat and fMat.Name or biome.Fragment), Tone = "epico", Tag = "BOLSA" })
+				local fragMat = Awakening.GetMaterial(biome.Fragment)
+				if fragMat then
+					loot.Materials[biome.Fragment] = (loot.Materials[biome.Fragment] or 0) + 1
+					table.insert(floorPopItems, {
+						Icon = RewardPopupService.IconForMaterial(biome.Fragment),
+						Label = "+1 " .. fragMat.Name,
+						Tone = RewardPopupService.ToneForMaterial(biome.Fragment),
+						Tag = "BOLSA",
+					})
+				end
 			end
 			local essId = randomEssenceId()
 			loot.Materials[essId] = (loot.Materials[essId] or 0) + 1
 			local eMat = Awakening.GetMaterial(essId)
-			table.insert(floorPopItems, { Icon = RewardPopupService.IconForMaterial(essId), Label = "+1 " .. (eMat and eMat.Name or essId), Tone = "teal", Tag = "BOLSA" })
+			table.insert(floorPopItems, {
+				Icon = RewardPopupService.IconForMaterial(essId),
+				Label = "+1 " .. (eMat and eMat.Name or essId),
+				Tone = RewardPopupService.ToneForMaterial(essId),
+				Tag = "BOLSA",
+			})
 			if floor >= 20 and (floor % 30 == 0 or rng:NextNumber() < 0.10) then
 				loot.ShinyTokens = (loot.ShinyTokens or 0) + 1
 				table.insert(lines, "Ba\u{fa} de Marco: +1 Token Shiny!")
@@ -1444,10 +1470,11 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			then "Clique em qualquer lugar para abrir a Escolha da Run"
 			else "Clique em qualquer lugar para o Andar " .. (floor + 1)
 		run.FloorPopup = {
-			Title = if isBoss then ("CHEFE DO ANDAR " .. floor .. " VENCIDO!") elseif wasElite then ("ELITE DO ANDAR " .. floor .. " VENCIDO!") else ("ANDAR " .. floor .. " VENCIDO!"),
-			Subtitle = string.format("%s · %s%s", biome.Name, run.Format, if isBoss then " · Time curado 100%!" else ""),
-			Accent = if isBoss then "lendario" elseif wasElite then "orange" else "purple",
+			Title = if isBoss then ("CHEFE DO ANDAR " .. floor .. " VENCIDO!") else ("ANDAR " .. floor .. " VENCIDO!"),
+			Subtitle = string.format("%s · %s", biome.Name, run.Format),
+			Accent = if isBoss then "lendario" else "purple",
 			Hint = nextHint,
+			ShowPause = true,
 			Items = floorPopItems,
 		}
 
@@ -1522,7 +1549,7 @@ startNext = function(player: Player, run)
 		noWriteBack = true
 		towerHud = buildRunHudPayload(data, savedRun)
 		if #team == 0 or aliveCountInTeam(team) == 0 then
-			local summary = deliverInfiniteBagLoot(player, data, savedRun, "Lose")
+			local summary, summaryItems = deliverInfiniteBagLoot(player, data, savedRun, "Lose")
 			Remotes.TowerRunChoice:FireClient(player, {
 				Mode = "Summary",
 				Format = run.Format,
@@ -1531,6 +1558,7 @@ startNext = function(player: Player, run)
 				FloorsCleared = (savedRun.BagLoot and savedRun.BagLoot.FloorsCleared) or 0,
 				BagLoot = savedRun.BagLoot,
 				SummaryLines = summary,
+				SummaryItems = summaryItems,
 			})
 			endRun(player, run, true)
 			return
@@ -1629,8 +1657,12 @@ startNext = function(player: Player, run)
 						if sr.PendingEvent then
 							fp.Hint = "Clique em qualquer lugar para abrir o Evento do Andar"
 						end
-						RewardPopupService.ShowAndWait(player, fp, 15)
+						local ack = RewardPopupService.ShowAndWait(player, fp, 15)
 						if runs[player] ~= run or not player.Parent then
+							return
+						end
+						if ack == "Pause" then
+							endRun(player, run, true)
 							return
 						end
 					end
@@ -1749,7 +1781,7 @@ function TowerService.AbandonInfiniteRun(player: Player, format: string?): (bool
 	local floor = savedRun.Floor or 1
 	local cleared = (savedRun.BagLoot and savedRun.BagLoot.FloorsCleared) or math.max(0, floor - 1)
 	local bagCopy = table.clone(savedRun.BagLoot or {})
-	local summary = deliverInfiniteBagLoot(player, data, savedRun, "Abandon")
+	local summary, summaryItems = deliverInfiniteBagLoot(player, data, savedRun, "Abandon")
 	local active = runs[player]
 	if active and active.Kind == "Tower" and active.Mode == "Infinito" and active.Format == fmt then
 		active.Over = true
@@ -1763,6 +1795,7 @@ function TowerService.AbandonInfiniteRun(player: Player, format: string?): (bool
 		FloorsCleared = cleared,
 		BagLoot = bagCopy,
 		SummaryLines = summary,
+		SummaryItems = summaryItems,
 	}
 	return true, payload
 end
@@ -1785,10 +1818,13 @@ local function runActionInner(player: Player, req): (boolean, any)
 	if act == "Abandon" then
 		return TowerService.AbandonInfiniteRun(player, fmt)
 	end
-	if act == "Pause" then
+	if act == "Pause" or act == "PauseBattle" then
+		if act == "PauseBattle" then
+			BattleService.CancelForPause(player)
+		end
 		local active = runs[player]
 		if active and active.Kind == "Tower" and active.Mode == "Infinito" and active.Format == fmt then
-			endRun(player, active, true)
+			endRun(player, active, act ~= "PauseBattle")
 		else
 			PlayerDataService.MarkChanged(player)
 			task.spawn(PlayerDataService.SaveNow, player)
@@ -1865,19 +1901,33 @@ local function runActionInner(player: Player, req): (boolean, any)
 			elseif pe.EventId == "BauMisterioso" then
 				local loot = savedRun.BagLoot
 				local roll = rng:NextInteger(1, 3)
+				local chestItems = {}
 				if roll == 1 then
 					local g = 450 + (savedRun.Floor or 1) * 20
 					loot.Gold = (loot.Gold or 0) + g
 					resultMsg = "Ba\u{fa} Misterioso: +" .. g .. " Gold na Bolsa!"
+					table.insert(chestItems, { Icon = "coin", Label = "+" .. g .. " Gold", Tone = "gold", Tag = "BOLSA" })
 				elseif roll == 2 then
 					loot.Items.DoceRaro = (loot.Items.DoceRaro or 0) + 2
 					resultMsg = "Ba\u{fa} Misterioso: +2 Doces Raros na Bolsa!"
+					table.insert(chestItems, { Icon = "doce_raro", Label = "+2 Doces Raros", Tone = "raro", Tag = "BOLSA" })
 				else
 					savedRun.Tokens = (savedRun.Tokens or 0) + 5
 					resultMsg = "Ba\u{fa} Misterioso: +5 Fichas da Torre!"
+					table.insert(chestItems, { Icon = "tower_token", Label = "+5 Fichas (" .. savedRun.Tokens .. ")", Tone = "purple", Tag = "TORRE" })
 				end
+				savedRun._ChestPopup = {
+					Title = "BA\u{da} MISTERIOSO ABERTO!",
+					Subtitle = "Andar " .. tostring(savedRun.Floor or 1) .. " · " .. fmt,
+					Accent = "gold",
+					Hint = "Clique em qualquer lugar para continuar",
+					ShowPause = true,
+					Items = chestItems,
+				}
 			end
 		end
+		local chestPopup = savedRun._ChestPopup
+		savedRun._ChestPopup = nil
 		savedRun.PendingEvent = nil
 		PlayerDataService.MarkChanged(player)
 		task.spawn(PlayerDataService.SaveNow, player)
@@ -1886,8 +1936,20 @@ local function runActionInner(player: Player, req): (boolean, any)
 			run = { Kind = "Tower", Format = fmt, Mode = "Infinito", Index = 0, Floor = savedRun.Floor, GoldEarned = (savedRun.BagLoot and savedRun.BagLoot.Gold) or 0 }
 			runs[player] = run
 		end
-		task.spawn(startNext, player, run)
-		return true, { Continued = true, Message = resultMsg }
+		task.spawn(function()
+			if chestPopup then
+				local ack = RewardPopupService.ShowAndWait(player, chestPopup, 15)
+				if runs[player] ~= run or not player.Parent then
+					return
+				end
+				if ack == "Pause" then
+					endRun(player, run, true)
+					return
+				end
+			end
+			startNext(player, run)
+		end)
+		return true, { Continued = true, Message = if chestPopup then nil else resultMsg }
 	end
 	local pc = savedRun.PendingChoice
 	if not pc then
@@ -2085,23 +2147,10 @@ local function runActionInner(player: Player, req): (boolean, any)
 		PlayerDataService.MarkChanged(player)
 		return true, buildChoicePayload(data, savedRun)
 
-	elseif act == "ToggleElite" then
-		savedRun.NextElite = not (savedRun.NextElite == true)
-		PlayerDataService.MarkChanged(player)
-		return true, buildChoicePayload(data, savedRun)
-
-	elseif act == "AcceptPact" then
-		local pId = req.PactId
-		if typeof(pId) ~= "string" or not TowerRelics.Pacts[pId] then
-			return false, "Pacto inv\u{e1}lido."
-		end
-		savedRun.Pacts = savedRun.Pacts or {}
-		if savedRun.Pacts[pId] then
-			return false, "Este Pacto j\u{e1} est\u{e1} ativo na run."
-		end
-		savedRun.Pacts[pId] = true
-		PlayerDataService.MarkChanged(player)
-		return true, buildChoicePayload(data, savedRun)
+	elseif act == "ToggleElite" or act == "AcceptPact" then
+		savedRun.NextElite = false
+		savedRun.Pacts = {}
+		return false, "Desafio Elite e Pactos foram temporariamente desativados."
 
 	elseif act == "Continue" then
 		if not pc.Picked then

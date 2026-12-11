@@ -26,6 +26,7 @@ local StartBattle = Remotes:WaitForChild("StartBattle")
 local SubmitAction = Remotes:WaitForChild("SubmitAction")
 local BattleUpdate = Remotes:WaitForChild("BattleUpdate")
 local BattleEnd = Remotes:WaitForChild("BattleEnd")
+local TowerRunAction = Remotes:WaitForChild("TowerRunAction")
 local DataFolder = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(DataFolder:WaitForChild("Characters"))
 local TypeChart = require(DataFolder:WaitForChild("TypeChart"))
@@ -112,7 +113,7 @@ local runHudBar = UI.panel(canvas, {
 local runHudFace = runHudBar:FindFirstChild("Face") :: Frame
 local runHudHeader = UI.text(runHudFace, "", {
 	Name = "RunHeader",
-	Size = UDim2.fromScale(0.76, 0.36),
+	Size = UDim2.fromScale(0.52, 0.36),
 	Position = UDim2.fromScale(0.02, 0.04),
 	Role = "Small",
 	Color = "gold",
@@ -122,14 +123,14 @@ local runHudHeader = UI.text(runHudFace, "", {
 })
 local runHudTokBox = UI.frame(runHudFace, {
 	Name = "TokenBox",
-	Size = UDim2.fromScale(0.20, 0.38),
-	Position = UDim2.fromScale(0.98, 0.03),
+	Size = UDim2.fromScale(0.18, 0.38),
+	Position = UDim2.fromScale(0.73, 0.03),
 	AnchorPoint = Vector2.new(1, 0),
 	ZIndex = 13,
 })
 UI.icon(runHudTokBox, "tower_token", {
 	Name = "TokenIcon",
-	Size = UDim2.fromScale(0.32, 0.92),
+	Size = UDim2.fromScale(0.34, 0.92),
 	Position = UDim2.fromScale(0.02, 0.5),
 	AnchorPoint = Vector2.new(0, 0.5),
 	AspectAxis = Enum.DominantAxis.Height,
@@ -137,13 +138,27 @@ UI.icon(runHudTokBox, "tower_token", {
 })
 local runHudTokensLbl = UI.text(runHudTokBox, "0", {
 	Name = "TokenQty",
-	Size = UDim2.fromScale(0.66, 0.94),
+	Size = UDim2.fromScale(0.64, 0.94),
 	Position = UDim2.fromScale(0.98, 0.5),
 	AnchorPoint = Vector2.new(1, 0.5),
 	Role = "Small",
 	Color = "gold",
 	AlignX = Enum.TextXAlignment.Right,
 	StrokeMult = 0.45,
+	ZIndex = 14,
+})
+local pauseConfirmUntil = 0
+local pauseBusy = false
+local pauseBattleBtn = UI.button(runHudFace, {
+	Name = "PauseBattleBtn",
+	Text = "PAUSAR RUN",
+	Color = "orange",
+	Role = "Small",
+	Size = UDim2.fromScale(0.24, 0.38),
+	Position = UDim2.fromScale(0.98, 0.03),
+	AnchorPoint = Vector2.new(1, 0),
+	Corner = 0.28,
+	Shadow = false,
 	ZIndex = 14,
 })
 local runHudChips = UI.frame(runHudFace, {
@@ -213,7 +228,15 @@ local function showRunTooltip(title: string, desc: string, anchor: GuiObject?)
 	if anchor then
 		local pos = anchor.AbsolutePosition
 		local sz = anchor.AbsoluteSize
-		runTooltip.Position = UDim2.fromOffset(math.max(8, pos.X), pos.Y + sz.Y + 6)
+		local cSz = canvas.AbsoluteSize
+		local tipW = math.max(240, runTooltip.AbsoluteSize.X)
+		local tipH = math.max(96, runTooltip.AbsoluteSize.Y)
+		local x = math.clamp(pos.X, 8, math.max(8, cSz.X - tipW - 8))
+		local y = pos.Y + sz.Y + 6
+		if cSz.Y > 0 and y + tipH + 8 > cSz.Y then
+			y = math.max(8, pos.Y - tipH - 6)
+		end
+		runTooltip.Position = UDim2.fromOffset(x, y)
 	end
 	runTooltip.Visible = true
 end
@@ -387,11 +410,31 @@ local function makeCard(name, anchor, position, stagesBelow: boolean?)
 		stageChips[statKey] = chip
 	end
 
+	local equipBar = nil
+	if not stagesBelow then
+		equipBar = UI.frame(holder, {
+			Name = "EquipBar",
+			Size = UDim2.fromScale(1, 0.25),
+			Position = UDim2.fromScale(0, -0.07),
+			AnchorPoint = Vector2.new(0, 1),
+			Visible = false,
+			ZIndex = holder.ZIndex + 2,
+		})
+		local el = Instance.new("UIListLayout")
+		el.FillDirection = Enum.FillDirection.Horizontal
+		el.HorizontalAlignment = Enum.HorizontalAlignment.Left
+		el.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		el.Padding = UDim.new(0.02, 0)
+		el.SortOrder = Enum.SortOrder.LayoutOrder
+		el.Parent = equipBar
+	end
+
 	return {
 		Frame = holder, Face = face, Scale = scale,
 		BorderStroke = borderStroke, DefaultStrokeColor = defaultStrokeColor, DefaultStrokeThick = defaultStrokeThick,
 		Title = title, Level = level, Type = typeChip, Status = status, Bar = bar, HpText = hpText,
 		StagesBar = stagesBar, StageChips = stageChips, HasStages = false,
+		EquipBar = equipBar, HasEquip = false,
 	}
 end
 
@@ -1118,6 +1161,88 @@ local function setStatus(card, status: string?)
 	end
 end
 
+local function layoutCardTopBars(card)
+	if not card or not card.EquipBar then
+		return
+	end
+	if card.HasStages and card.HasEquip then
+		card.EquipBar.Position = UDim2.fromScale(0, -0.35)
+	else
+		card.EquipBar.Position = UDim2.fromScale(0, -0.07)
+	end
+end
+
+local function setEquippedBadges(card, uid: string?)
+	if not card or not card.EquipBar then
+		return
+	end
+	UI.clear(card.EquipBar)
+	local byUid = currentRunHudData and currentRunHudData.EquippedByUid
+	local list = if uid and typeof(byUid) == "table" then byUid[uid] else nil
+	if typeof(list) ~= "table" or #list == 0 then
+		card.HasEquip = false
+		card.EquipBar.Visible = false
+		layoutCardTopBars(card)
+		return
+	end
+	card.HasEquip = true
+	card.EquipBar.Visible = true
+	local chipW = if #list >= 2 then 0.48 else 0.56
+	local baseZ = card.Frame.ZIndex + 3
+	for idx, rel in ipairs(list) do
+		if idx > 2 then
+			break
+		end
+		local tone = if rel.Rarity == "Lendaria" then "lendario"
+			elseif rel.Rarity == "Epica" then "epico"
+			elseif rel.Rarity == "Rara" then "raro"
+			else "blue"
+		local chip, eface = UI.panel(card.EquipBar, {
+			Name = "Equip_" .. idx,
+			Class = "TextButton",
+			Size = UDim2.fromScale(chipW, 1),
+			Color = tone,
+			Corner = 0.34,
+			Shadow = false,
+			LayoutOrder = idx,
+			ZIndex = baseZ,
+		})
+		UI.icon(eface, rel.Icon or "star", {
+			Name = "Icon",
+			Size = UDim2.fromScale(0.22, 0.80),
+			Position = UDim2.fromScale(0.05, 0.5),
+			AnchorPoint = Vector2.new(0, 0.5),
+			AspectAxis = Enum.DominantAxis.Height,
+			ZIndex = baseZ + 1,
+		})
+		local lbl = UI.text(eface, tostring(rel.ShortBuff or rel.Name or ""), {
+			Name = "Buff",
+			Size = UDim2.fromScale(0.70, 0.86),
+			Position = UDim2.fromScale(0.27, 0.07),
+			Role = "Small",
+			Color = "onDark",
+			AlignX = Enum.TextXAlignment.Left,
+			StrokeMult = 0.45,
+			ZIndex = baseZ + 1,
+		})
+		lbl.TextWrapped = false
+		local tipTitle = string.format("<b>%s</b> (%s)", tostring(rel.Name or ""), tostring(rel.Rarity or "Comum"))
+		local tipDesc = tostring(rel.Desc or "")
+		chip.MouseEnter:Connect(function()
+			showRunTooltip(tipTitle, tipDesc, chip)
+		end)
+		chip.MouseLeave:Connect(hideRunTooltip)
+		chip.Activated:Connect(function()
+			if runTooltip.Visible and runTooltipTitle.Text == tipTitle then
+				hideRunTooltip()
+			else
+				showRunTooltip(tipTitle, tipDesc, chip)
+			end
+		end)
+	end
+	layoutCardTopBars(card)
+end
+
 -- Atualiza a faixa de alteracoes de atributos (buffs verdes / debuffs vermelhos) no cartao do lutador
 local function setStages(card, stages: { [string]: number }?, highlightStat: string?, instant: boolean?)
 	local activeCount = 0
@@ -1150,6 +1275,7 @@ local function setStages(card, stages: { [string]: number }?, highlightStat: str
 			chip.Visible = false
 		end
 	end
+	layoutCardTopBars(card)
 	if card == enemyCards[2] then
 		updateEnemyCardsStack(instant)
 	end
@@ -1237,8 +1363,14 @@ local function refreshSide(side: string, instant: boolean?)
 			setHp(card, m.Hp, m.MaxHp, instant)
 			setStatus(card, m.Status)
 			setStages(card, m.Stages, nil, instant)
+			if side == "Player" then
+				setEquippedBadges(card, m.Uid)
+			end
 		else
 			setStages(card, nil, nil, instant)
+			if side == "Player" then
+				setEquippedBadges(card, nil)
+			end
 		end
 	end
 end
@@ -1554,7 +1686,16 @@ function refreshTeam()
 				elseif onField then "Em campo"
 				elseif reserved then "Escolhido"
 				else string.format("HP %d/%d", m.Hp, m.MaxHp)
-			face.Info.Text = tag .. (if badge then "  " .. badge[1] else "")
+			local eqShort = ""
+			local byUid = currentRunHudData and currentRunHudData.EquippedByUid
+			if m.Uid and typeof(byUid) == "table" and typeof(byUid[m.Uid]) == "table" and #byUid[m.Uid] > 0 then
+				local parts = {}
+				for _, rel in ipairs(byUid[m.Uid]) do
+					table.insert(parts, tostring(rel.ShortBuff or rel.Name or ""))
+				end
+				eqShort = " | " .. table.concat(parts, ", ")
+			end
+			face.Info.Text = tag .. (if badge then "  " .. badge[1] else "") .. eqShort
 			local modelBox = face:FindFirstChild("ModelBox")
 			if modelBox and modelBox:IsA("Frame") then
 				setMemberPreview(i, modelBox, m.Id, m.Awakened == true)
@@ -1908,6 +2049,11 @@ local function closeBattle()
 	resultLabel.Visible = false
 	runHudBar.Visible = false
 	runModifiersLabel.Visible = false
+	pauseConfirmUntil = 0
+	pauseBusy = false
+	for _, c in ipairs(playerCards) do
+		setEquippedBadges(c, nil)
+	end
 	hideRunTooltip()
 	restoreCamera()
 	setControls(true)
@@ -1916,6 +2062,29 @@ end
 --------------------------------------------------------------------
 -- Botoes
 --------------------------------------------------------------------
+pauseBattleBtn.Activated:Connect(function()
+	if not currentRunHudData or pauseBusy then
+		return
+	end
+	if os.clock() > pauseConfirmUntil then
+		pauseConfirmUntil = os.clock() + 4
+		log("<font color=\"#ffcc66\">Pausar e salvar a run agora? Clique de novo em PAUSAR.</font>")
+		return
+	end
+	pauseConfirmUntil = 0
+	pauseBusy = true
+	log("Pausando run e salvando progresso...")
+	local fmt = currentRunHudData.Format or "1x1"
+	local callOk, actOk, actRes = pcall(function()
+		return TowerRunAction:InvokeServer({ Action = "PauseBattle", Format = fmt })
+	end)
+	pauseBusy = false
+	if not callOk or not actOk then
+		log(tostring((if not callOk then actOk else actRes) or "N\u{e3}o foi poss\u{ed}vel pausar agora."))
+		UI.play("error")
+	end
+end)
+
 fightButton.Activated:Connect(function()
 	if not current or not current.Awaiting then
 		return
@@ -1964,7 +2133,11 @@ fleeButton.Activated:Connect(function()
 	end
 	if not current.State.CanFlee and os.clock() > fleeConfirmUntil then
 		fleeConfirmUntil = os.clock() + 4
-		log("<font color=\"#ffcc66\">Desistir conta como derrota. Toque de novo para confirmar.</font>")
+		if currentRunHudData then
+			log("<font color=\"#ffcc66\">Desistir encerra a run como derrota (use PAUSAR RUN acima para salvar). Toque de novo para confirmar.</font>")
+		else
+			log("<font color=\"#ffcc66\">Desistir conta como derrota. Toque de novo para confirmar.</font>")
+		end
 		return
 	end
 	fleeConfirmUntil = 0
@@ -2206,6 +2379,8 @@ StartBattle.OnClientEvent:Connect(function(battleId, payload)
 	logLabel.Text = ""
 	resultLabel.Visible = false
 	fleeConfirmUntil = 0
+	pauseConfirmUntil = 0
+	pauseBusy = false
 	teamMode = "Switch"
 	applyFormatLayout(isDouble())
 	local okHud, errHud = pcall(updateTowerRunHud, payload.TowerRunHud)
@@ -2461,6 +2636,9 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 				local old = sideState.Team[ev.ToIndex]
 				if old and old.Moves and not ev.Member.Moves then
 					ev.Member.Moves = old.Moves
+				end
+				if old and old.Uid and not ev.Member.Uid then
+					ev.Member.Uid = old.Uid
 				end
 				sideState.Team[ev.ToIndex] = ev.Member
 			end

@@ -2376,6 +2376,7 @@ function BattleEngine:_MemberInfo(b, withMoves: boolean)
 	local p = passiveOf(b)
 	local info = {
 		Id = b.Id,
+		Uid = if withMoves then b.Uid else nil,
 		Name = b.Name,
 		Type = b.Type,
 		TypeName = TypeChart.DisplayName[b.Type],

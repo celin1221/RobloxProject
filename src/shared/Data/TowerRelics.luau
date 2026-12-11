@@ -43,13 +43,13 @@ TowerRelics.CategoryLabel = {
 	Loot = "Saque",
 }
 
--- Biomas por bloco de 10 andares (ciclico)
+-- Biomas por bloco de 10 andares (ciclico; Fragment usa IDs reais de Awakening.Materials!)
 TowerRelics.Biomes = {
-	{ Id = "Naruto", Name = "Vila da Folha", Anime = "Naruto", BossId = "Sarutobi", BossTitle = "Mestre Hiruzo", Color = "orange", Icon = "insignia_naruto", Fragment = "FragNaruto" },
-	{ Id = "OnePiece", Name = "Mares Livres", Anime = "OnePiece", BossId = "BarbaBranca", BossTitle = "Barba Alva", Color = "blue", Icon = "insignia_onepiece", Fragment = "FragOnePiece" },
-	{ Id = "Bleach", Name = "Reino das Almas", Anime = "Bleach", BossId = "Byakuya", BossTitle = "Capitão Byakuren", Color = "teal", Icon = "insignia_bleach", Fragment = "FragBleach" },
-	{ Id = "JujutsuKaisen", Name = "Ordem Maldita", Anime = "JujutsuKaisen", BossId = "Setero", BossTitle = "Mestre Setero", Color = "purple", Icon = "insignia_jujutsu", Fragment = "FragJujutsuKaisen" },
-	{ Id = "DragonBall", Name = "Esfera Suprema", Anime = "DragonBall", BossId = "San", BossTitle = "Mestre San", Color = "lendario", Icon = "insignia_dragonball", Fragment = "FragDragonBall" },
+	{ Id = "Naruto", Name = "Vila da Folha", Anime = "Naruto", BossId = "Sarutobi", BossTitle = "Mestre Hiruzo", Color = "orange", Icon = "insignia_naruto", Fragment = "FragmentoFolha" },
+	{ Id = "OnePiece", Name = "Mares Livres", Anime = "OnePiece", BossId = "BarbaBranca", BossTitle = "Barba Alva", Color = "blue", Icon = "insignia_onepiece", Fragment = "FragmentoMares" },
+	{ Id = "Bleach", Name = "Reino das Almas", Anime = "Bleach", BossId = "Byakuya", BossTitle = "Capitão Byakuren", Color = "teal", Icon = "insignia_bleach", Fragment = "FragmentoAlmas" },
+	{ Id = "JujutsuKaisen", Name = "Ordem Maldita", Anime = "JujutsuKaisen", BossId = "Setero", BossTitle = "Mestre Setero", Color = "purple", Icon = "insignia_jujutsu", Fragment = "NucleoDespertar" },
+	{ Id = "DragonBall", Name = "Esfera Suprema", Anime = "DragonBall", BossId = "San", BossTitle = "Mestre San", Color = "lendario", Icon = "insignia_dragonball", Fragment = "NucleoDespertar" },
 }
 
 function TowerRelics.BiomeForFloor(floor: number)
@@ -118,57 +118,57 @@ TowerRelics.List = {
 
 	-- EQUIPAVEIS (11) - max 2 por personagem
 	LaminaAfiada = {
-		Id = "LaminaAfiada", Name = "Lâmina Afiada", Category = "Equip", Rarity = "Comum", Icon = "sword", MaxStacks = 6,
+		Id = "LaminaAfiada", Name = "Lâmina Afiada", Category = "Equip", Rarity = "Comum", Icon = "sword", MaxStacks = 6, ShortBuff = "+15% CRIT",
 		Desc = "Portador ganha +15% de chance de acerto crítico.",
 		Effect = { HolderCrit = 0.15 },
 	},
 	GarraRapida = {
-		Id = "GarraRapida", Name = "Garra Rápida", Category = "Equip", Rarity = "Comum", Icon = "run", MaxStacks = 6,
+		Id = "GarraRapida", Name = "Garra Rápida", Category = "Equip", Rarity = "Comum", Icon = "run", MaxStacks = 6, ShortBuff = "20% PRIO",
 		Desc = "Portador tem 20% de chance de agir primeiro no turno.",
 		Effect = { HolderQuickClaw = 0.20 },
 	},
 	OculosMira = {
-		Id = "OculosMira", Name = "Óculos de Mira", Category = "Equip", Rarity = "Comum", Icon = "star", MaxStacks = 6,
+		Id = "OculosMira", Name = "Óculos de Mira", Category = "Equip", Rarity = "Comum", Icon = "star", MaxStacks = 6, ShortBuff = "+10% PRE",
 		Desc = "Portador ganha +10% de precisão em todos os golpes.",
 		Effect = { HolderAccuracy = 10 },
 	},
 	ConchaSino = {
-		Id = "ConchaSino", Name = "Concha do Sino", Category = "Equip", Rarity = "Comum", Icon = "heal", MaxStacks = 6,
+		Id = "ConchaSino", Name = "Concha do Sino", Category = "Equip", Rarity = "Comum", Icon = "heal", MaxStacks = 6, ShortBuff = "ROUBO 1/8",
 		Desc = "Portador cura 1/8 do dano causado nos ataques.",
 		Effect = { HolderDrain = 0.125 },
 	},
 	Restos = {
-		Id = "Restos", Name = "Restos", Category = "Equip", Rarity = "Rara", Icon = "heart", MaxStacks = 6,
+		Id = "Restos", Name = "Restos", Category = "Equip", Rarity = "Rara", Icon = "heart", MaxStacks = 6, ShortBuff = "+6% HP/T",
 		Desc = "Portador recupera 6% do HP máximo ao final de cada turno.",
 		Effect = { HolderEndTurnHeal = 0.06 },
 	},
 	FaixaFoco = {
-		Id = "FaixaFoco", Name = "Faixa do Foco", Category = "Equip", Rarity = "Rara", Icon = "seal", MaxStacks = 6,
+		Id = "FaixaFoco", Name = "Faixa do Foco", Category = "Equip", Rarity = "Rara", Icon = "seal", MaxStacks = 6, ShortBuff = "1 HP",
 		Desc = "Sobrevive com 1 HP a um golpe fatal (1x por andar).",
 		Effect = { HolderFocusSash = true },
 	},
 	ColeteEspinhoso = {
-		Id = "ColeteEspinhoso", Name = "Colete Espinhoso", Category = "Equip", Rarity = "Rara", Icon = "ore_def", MaxStacks = 6,
+		Id = "ColeteEspinhoso", Name = "Colete Espinhoso", Category = "Equip", Rarity = "Rara", Icon = "ore_def", MaxStacks = 6, ShortBuff = "ESPINHOS",
 		Desc = "Devolve 1/8 do dano direto recebido ao atacante.",
 		Effect = { HolderThorns = 0.125 },
 	},
 	TalismaPurificador = {
-		Id = "TalismaPurificador", Name = "Talismã Purificador", Category = "Equip", Rarity = "Rara", Icon = "potion", MaxStacks = 6,
+		Id = "TalismaPurificador", Name = "Talismã Purificador", Category = "Equip", Rarity = "Rara", Icon = "potion", MaxStacks = 6, ShortBuff = "IMUNE",
 		Desc = "Portador fica imune a todos os status negativos.",
 		Effect = { HolderStatusImmune = true },
 	},
 	FaixaEscolha = {
-		Id = "FaixaEscolha", Name = "Faixa da Escolha", Category = "Equip", Rarity = "Epica", Icon = "ore_atq", MaxStacks = 4,
+		Id = "FaixaEscolha", Name = "Faixa da Escolha", Category = "Equip", Rarity = "Epica", Icon = "ore_atq", MaxStacks = 4, ShortBuff = "+40% ATQ",
 		Desc = "+40% de Ataque, mas prende o portador ao 1º golpe usado na luta.",
 		Effect = { HolderAtk = 0.40, ChoiceLock = true },
 	},
 	PedraVida = {
-		Id = "PedraVida", Name = "Pedra da Vida", Category = "Equip", Rarity = "Epica", Icon = "sparkle", MaxStacks = 4,
+		Id = "PedraVida", Name = "Pedra da Vida", Category = "Equip", Rarity = "Epica", Icon = "sparkle", MaxStacks = 4, ShortBuff = "+30% DANO",
 		Desc = "+30% de dano nos ataques, perdendo 10% do HP máximo por ataque.",
 		Effect = { HolderDamage = 0.30, LifeOrbRecoil = 0.10 },
 	},
 	PenaFenix = {
-		Id = "PenaFenix", Name = "Pena da Fênix", Category = "Equip", Rarity = "Lendaria", Icon = "gift", MaxStacks = 2,
+		Id = "PenaFenix", Name = "Pena da Fênix", Category = "Equip", Rarity = "Lendaria", Icon = "gift", MaxStacks = 2, ShortBuff = "REVIVE 50%",
 		Desc = "Ao desmaiar, revive automaticamente com 50% do HP (1x na run).",
 		Effect = { PhoenixRevive = 0.50 },
 	},

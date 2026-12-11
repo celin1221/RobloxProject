@@ -80,6 +80,26 @@ end
 
 BattleService.ReturnToPlaza = ArenaManager.ReturnToPlaza
 
+-- Encerra uma batalha PvE em andamento para PAUSAR uma run (sem contar derrota nem chamar OnClosed)
+function BattleService.CancelForPause(player: Player): boolean
+	local session = sessions[player]
+	if not session or session.PvP then
+		return false
+	end
+	session.Result = "Paused"
+	sessions[player] = nil
+	destroyAllModels(session)
+	if session.Arena and session.Arena.Parent then
+		ArenaManager.ConfigureAltars(session.Arena, false)
+		session.Arena:SetAttribute("InUse", false)
+	end
+	cooldownUntil[player] = os.clock() + Config.TriggerCooldown
+	mustLeaveTrigger[player] = true
+	BattleEndRE:FireClient(player, session.Id, { Result = "Cancelled" })
+	ArenaManager.ReturnToPlaza(player)
+	return true
+end
+
 local function modelFor(session, side: string?, fieldSlot: number?): Model?
 	if not side then
 		return nil

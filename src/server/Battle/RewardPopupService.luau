@@ -11,6 +11,7 @@ local HttpService = game:GetService("HttpService")
 
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Items = require(Data:WaitForChild("Items"))
+local Awakening = require(Data:WaitForChild("Awakening"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -36,12 +37,13 @@ local ITEM_ICONS = {
 	DoceComum = "doce_comum",
 	DoceRaro = "doce_raro",
 	DoceEpico = "doce_epico",
-	Pocao = "heal",
-	Superpocao = "heal",
-	Hiperpocao = "heal",
-	Reviver = "heart",
-	CuraStatus = "potion",
+	Pocao = "potion",
+	Superpocao = "potion",
+	Hiperpocao = "potion",
+	Reviver = "heal",
+	CuraStatus = "heal",
 	Eter = "potion",
+	SeloContrato = "seal_basic",
 	SeloBasico = "seal_basic",
 	SeloSuperior = "seal_superior",
 }
@@ -88,13 +90,31 @@ function RewardPopupService.IconForMaterial(matId: string?): string
 	if typeof(matId) ~= "string" then
 		return "sparkle"
 	end
-	if matId == "NucleoDespertar" then
-		return "star"
+	local mat = Awakening.GetMaterial(matId)
+	if mat and typeof(mat.Icon) == "string" and mat.Icon ~= "" then
+		return mat.Icon
 	end
-	if string.sub(matId, 1, 4) == "Frag" then
+	if matId == "NucleoDespertar" then
 		return "gem"
 	end
 	return "sparkle"
+end
+
+function RewardPopupService.ToneForMaterial(matId: string?): string
+	if typeof(matId) ~= "string" then
+		return "teal"
+	end
+	local mat = Awakening.GetMaterial(matId)
+	if mat then
+		if mat.Rarity == "Lendario" then
+			return "lendario"
+		elseif mat.Rarity == "Epico" then
+			return "epico"
+		elseif mat.Rarity == "Raro" then
+			return "raro"
+		end
+	end
+	return "teal"
 end
 
 function RewardPopupService.Show(player: Player, payload)
@@ -107,12 +127,12 @@ function RewardPopupService.Show(player: Player, payload)
 	ShowRewardPopupRE:FireClient(player, payload)
 end
 
-function RewardPopupService.ShowAndWait(player: Player, payload, timeoutSec: number?)
+function RewardPopupService.ShowAndWait(player: Player, payload, timeoutSec: number?): string
 	if not player or not player.Parent or typeof(payload) ~= "table" then
-		return
+		return "Continue"
 	end
 	if typeof(payload.Items) ~= "table" or #payload.Items == 0 then
-		return
+		return "Continue"
 	end
 	local id = HttpService:GenerateGUID(false)
 	local copy = table.clone(payload)
@@ -122,7 +142,7 @@ function RewardPopupService.ShowAndWait(player: Player, payload, timeoutSec: num
 		copy.Hint = "Clique em qualquer lugar para avan\u{e7}ar"
 	end
 
-	local entry = { Id = id, Thread = coroutine.running(), Done = false }
+	local entry = { Id = id, Thread = coroutine.running(), Done = false, Result = "Continue" }
 	waiters[player] = entry
 	ShowRewardPopupRE:FireClient(player, copy)
 
@@ -130,17 +150,20 @@ function RewardPopupService.ShowAndWait(player: Player, payload, timeoutSec: num
 	task.delay(maxWait, function()
 		if waiters[player] == entry and not entry.Done then
 			entry.Done = true
+			entry.Result = "Continue"
 			waiters[player] = nil
 			task.spawn(entry.Thread)
 		end
 	end)
 	coroutine.yield()
+	return entry.Result or "Continue"
 end
 
-RewardPopupAckRE.OnServerEvent:Connect(function(player, popupId)
+RewardPopupAckRE.OnServerEvent:Connect(function(player, popupId, action)
 	local entry = waiters[player]
 	if entry and not entry.Done and (popupId == nil or popupId == entry.Id) then
 		entry.Done = true
+		entry.Result = if action == "Pause" then "Pause" else "Continue"
 		waiters[player] = nil
 		task.spawn(entry.Thread)
 	end
@@ -150,6 +173,7 @@ Players.PlayerRemoving:Connect(function(player)
 	local entry = waiters[player]
 	if entry and not entry.Done then
 		entry.Done = true
+		entry.Result = "Disconnect"
 		waiters[player] = nil
 		task.spawn(entry.Thread)
 	end

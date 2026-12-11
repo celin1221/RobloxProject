@@ -2004,29 +2004,58 @@ assert(TowerRelics.ShopById.Pocao50Run and TowerRelics.ShopById.Pocao50Run.Cost 
     "Expected Pocao50Run (6), ElixirTimeRun (10) and ElixirSupremoRun (12)")
 assert(TowerRelics.ShopById.PocaoRun == nil, "Legacy PocaoRun (+20 HP) must be removed")
 local bNoIt = BattleEngine.New({
-    Player = { Team = { { CharacterId = "Kaen", Level = 30, Hp = 50, Moves = { "Fortificacao" } } } },
+    Player = { Team = { { Uid = "u_kaen_1", CharacterId = "Kaen", Level = 30, Hp = 50, Moves = { "Fortificacao" } } } },
     Enemy = { Team = { { CharacterId = "San", Level = 30, Moves = { "Fortificacao" } } } },
     NoItems = true,
     Bag = { Pocao = 3 },
     Seed = 3705,
 })
+local snapNoIt = bNoIt:Snapshot()
 local okIt, errIt = bNoIt:ValidateAction("Player", { Kind = "Item", ItemId = "Pocao", TargetIndex = 1 })
-assert(not okIt and bNoIt:Snapshot().NoItems == true and #bNoIt:Snapshot().Bag == 0,
+assert(not okIt and snapNoIt.NoItems == true and #snapNoIt.Bag == 0,
     "BattleEngine NoItems=true must block items and send empty Bag in Snapshot")
+assert(snapNoIt.Player.Team[1].Uid == "u_kaen_1",
+    "BattleEngine _MemberInfo must expose Uid for equipped-relic HUD badges")
 
+-- Audit Regression 6: Real material IDs/icons, Equip ShortBuffs, Pause everywhere, no Boss auto-heal, no Elite/Pacts, BattleTeamPicker & Summary icons
+local Awakening37 = require(rs.Data.Awakening:Clone())
+assert(TowerRelics.Biomes[1].Fragment == "FragmentoFolha", "Naruto biome must use FragmentoFolha (not FragNaruto)")
+for _, bm in ipairs(TowerRelics.Biomes) do
+    local mat = Awakening37.GetMaterial(bm.Fragment)
+    assert(mat ~= nil and typeof(mat.Icon) == "string" and mat.Icon ~= "",
+        "Biome " .. tostring(bm.Id) .. " Fragment must be a valid Awakening material: " .. tostring(bm.Fragment))
+end
+for _, rel in pairs(TowerRelics.List) do
+    if rel.Category == "Equip" then
+        assert(typeof(rel.ShortBuff) == "string" and rel.ShortBuff ~= "",
+            "Equip relic " .. tostring(rel.Id) .. " must define ShortBuff for battle card badge")
+    end
+end
+assert(TowerRelics.Get("LaminaAfiada").ShortBuff == "+15% CRIT", "LaminaAfiada ShortBuff mismatch")
+
+local rpsSrc37 = sss.Battle.RewardPopupService.Source
+assert(rpsSrc37:find("Awakening.GetMaterial", 1, true) and rpsSrc37:find("ToneForMaterial", 1, true),
+    "RewardPopupService must resolve real material icons via Awakening.GetMaterial")
 local tsSrc37 = sss.Tower.TowerService.Source
 assert(tsSrc37:find('shopDef.Kind == "HealPct"', 1, true) and tsSrc37:find('shopDef.Kind == "HealTeamPct"', 1, true) and tsSrc37:find('shopDef.Kind == "FullRestore"', 1, true),
     "TowerService BuyShop must apply instant-use HealPct, HealTeamPct and FullRestore")
 assert(tsSrc37:find("RewardPopupService.ShowAndWait", 1, true) and tsSrc37:find("RewardPopupService.Show(", 1, true) and tsSrc37:find("NoItems = noItems == true", 1, true),
     "TowerService must wire RewardPopupService (floor-by-floor in Infinite + completion in Classic/Gym) and NoItems")
-assert(tsSrc37:find('act == "Pause"', 1, true) and tsSrc37:find("grantRunRelic", 1, true) and tsSrc37:find("memberRunMaxHp", 1, true), "TowerService must support Pause, grantRunRelic and memberRunMaxHp")
+assert(tsSrc37:find('act == "PauseBattle"', 1, true) and tsSrc37:find("BattleService.CancelForPause", 1, true) and tsSrc37:find("SummaryItems", 1, true) and tsSrc37:find("_ChestPopup", 1, true),
+    "TowerService must support PauseBattle, CancelForPause, SummaryItems and BauMisterioso _ChestPopup")
+assert(tsSrc37:find("EquippedByUid", 1, true) and tsSrc37:find("ShowPause = true", 1, true),
+    "TowerService must send EquippedByUid in HUD and ShowPause=true in floor/chest popups")
+assert(not tsSrc37:find("Time totalmente curado", 1, true),
+    "TowerService must NOT auto-heal team after Boss (Floor 10)")
 assert(tsSrc37:find('sacDef.Category == "Equip"', 1, true), "AltarMisterioso must reject Equip relics server-side")
 local invSrc37 = sss.Economy.InventoryService.Source
 local _, invLockCnt = invSrc37:gsub("LockRunReason", "")
 assert(invLockCnt == 1, "InventoryService must only lock UseCandy (not out-of-battle Use potions), got " .. tostring(invLockCnt))
 local tcSrc37 = sg.TowerGui.TowerClient.Source
-assert(tcSrc37:find("RunEventWindow", 1, true) and tcSrc37:find("ToggleEliteBtn", 1, true),
-    "TowerClient must include RunEventWindow and ToggleEliteBtn")
+assert(tcSrc37:find("RunEventWindow", 1, true) and tcSrc37:find("BattleTeamPicker", 1, true) and tcSrc37:find("SummaryItems", 1, true),
+    "TowerClient must include RunEventWindow, BattleTeamPicker and SummaryItems icons")
+assert(not tcSrc37:find("ToggleEliteBtn", 1, true) and not tcSrc37:find("PACTOS DE RISCO", 1, true),
+    "TowerClient must NOT include removed Elite Challenge or Risk Pacts")
 assert(tcSrc37:find("PauseRunBtn", 1, true) and tcSrc37:find("PauseEventBtn", 1, true) and tcSrc37:find("invokeEventAction", 1, true),
     "TowerClient must include PauseRunBtn, PauseEventBtn and invokeEventAction")
 assert(tcSrc37:find("tower_token", 1, true) and tcSrc37:find("pendingShopBuy", 1, true),
@@ -2038,17 +2067,23 @@ assert(bcSrc37:find('local Items = require(DataFolder:WaitForChild("Items"))', 1
     "BattleClient must require Items, pcall updateTowerRunHud, and obey CloseDelay")
 assert(bcSrc37:find("TowerRunModifiers", 1, true) and bcSrc37:find("tower_token", 1, true) and bcSrc37:find("current.State.NoItems", 1, true),
     "BattleClient must render TowerRunModifiers below TowerRunHud, tower_token icon, and disable Bag when NoItems=true")
+assert(bcSrc37:find("PauseBattleBtn", 1, true) and bcSrc37:find("EquipBar", 1, true) and bcSrc37:find("setEquippedBadges", 1, true),
+    "BattleClient must include PauseBattleBtn and EquipBar/setEquippedBadges on player cards")
 local uiMod37 = require(rs.UI:Clone())
-assert(uiMod37.Icons.tower_token == 104480814023918, "UI.Icons.tower_token must be registered with approved Image ID")
+assert(uiMod37.Icons.tower_token == 84773317662173 and uiMod37.TowerTokenCustomId == 104480814023918,
+    "UI.Icons.tower_token must use guaranteed visible ticket fallback + auto-upgrade probe to 104480814023918")
 assert(sg:FindFirstChild("RewardPopupGui") and sg.RewardPopupGui:IsA("ScreenGui") and sg.RewardPopupGui:FindFirstChild("RewardPopupClient"),
     "StarterGui.RewardPopupGui must exist as ScreenGui with RewardPopupClient")
+local rpcSrc37 = sg.RewardPopupGui.RewardPopupClient.Source
+assert(rpcSrc37:find("PausePopupBtn", 1, true) and rpcSrc37:find("ShowPause", 1, true) and rpcSrc37:find('"Pause"', 1, true),
+    "RewardPopupClient must support PausePopupBtn when ShowPause=true")
 assert(sss.Battle:FindFirstChild("RewardPopupService"), "Missing ServerScriptService.Battle.RewardPopupService")
 local bCfg37 = require(sss.Battle.BattleConfig:Clone())
 assert((bCfg37.EventDelay.Faint or 9) <= 0.9 and (bCfg37.EventDelay.Summary or 9) <= 0.1 and (bCfg37.EventDelay.SummaryMaxTotal or 9) <= 0.5,
     "BattleConfig must keep post-KO Faint + SummaryMaxTotal fast (<= 0.9s + 0.5s)")
 local bsSrc37 = sss.Battle.BattleService.Source
-assert(bsSrc37:find("ev.Delay", 1, true) and bsSrc37:find("SummaryMaxTotal", 1, true) and bsSrc37:find("CloseDelay = waitSecs", 1, true),
-    "BattleService must apply capped summary delays, custom EndWait, and CloseDelay")
+assert(bsSrc37:find("ev.Delay", 1, true) and bsSrc37:find("SummaryMaxTotal", 1, true) and bsSrc37:find("CloseDelay = waitSecs", 1, true) and bsSrc37:find("function BattleService.CancelForPause", 1, true),
+    "BattleService must apply capped summary delays, custom EndWait, CloseDelay and CancelForPause")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
