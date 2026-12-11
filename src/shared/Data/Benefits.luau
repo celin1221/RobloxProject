@@ -12,7 +12,7 @@ Benefits.List = {
 	MochilaAmpliada = { Name = "Mochila Ampliada", Effect = "+20 espa\u{e7}os na mochila", Robux = 49, Gems = 250, Order = 1 },
 	DepositoAmpliado = { Name = "Dep\u{f3}sito Ampliado", Effect = "+50 vagas de personagens", Robux = 99, Order = 2 },
 	CuraAutomatica = { Name = "Cura Autom\u{e1}tica", Effect = "Time curado ap\u{f3}s cada batalha fora da torre", Robux = 99, Gems = 500, Order = 3 },
-	InvocacaoRapida = { Name = "Invoca\u{e7}\u{e3}o R\u{e1}pida", Effect = "Invoca 3 de uma vez e pula a anima\u{e7}\u{e3}o", Robux = 149, Order = 4 },
+	InvocacaoRapida = { Name = "Invoca\u{e7}\u{e3}o R\u{e1}pida", Effect = "Invoca 3x, pula anima\u{e7}\u{e3}o e roleta passivas r\u{e1}pido", Robux = 149, Order = 4 },
 	VIP = { Name = "VIP", Effect = "Tag no chat, base dourada, +10% de gold", Robux = 149, Order = 5 },
 	GoldEmDobro = { Name = "Gold em Dobro", Effect = "2x gold dos personagens passeando", Robux = 249, Gems = 1600, Order = 6 },
 	XpEmDobro = { Name = "XP em Dobro", Effect = "2x XP", Robux = 249, Order = 7 },

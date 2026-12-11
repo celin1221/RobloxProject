@@ -22,14 +22,15 @@ local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local T = UI.Theme
 
 local MODE_COLOR = { Facil = "green", Medio = "orange", Dificil = "red", Infinito = "purple" }
+local MODE_ICON = { Facil = "sword", Medio = "trophy", Dificil = "flag", Infinito = "sparkle" }
 
 local canvas = UI.screen(gui)
 gui.DisplayOrder = 8
 local win = UI.window(canvas, {
 	Name = "TowerWindow",
-	Title = "TORRE DE BATALHA",
+	Title = "TORRE",
 	Icon = "tower",
-	HeaderColor = "purple",
+	HeaderColor = "ribbonPurple",
 	Size = UDim2.fromScale(0.94, 0.88),
 	Aspect = 1.9,
 	OnClose = function()
@@ -148,29 +149,28 @@ for i, id in ipairs(Tower.Order) do
 	local row, face = UI.panel(modesScroll, {
 		Name = "Row_" .. id,
 		Size = UDim2.fromScale(1, 0),
-		Aspect = 7.0,
-		RowMax = 68,
-		Color = "panelAlt",
-		Corner = 0.18,
+		Aspect = 6.6,
+		RowMax = 74,
+		Color = "slot",
+		Corner = 0.24,
 		Shadow = false,
 		StrokeColor = modeColor,
-		StrokeMult = 0.8,
+		StrokeMult = 1.35,
 		LayoutOrder = i,
 	})
-	local accent = Instance.new("Frame")
-	accent.Name = "Accent"
-	accent.Size = UDim2.new(0, 5, 0.7, 0)
-	accent.Position = UDim2.new(0, 8, 0.5, 0)
-	accent.AnchorPoint = Vector2.new(0, 0.5)
-	accent.BackgroundColor3 = modeColor
-	accent.BorderSizePixel = 0
-	accent.Parent = face
-	UI.corner(accent, 0.5)
+	-- Medalhao circular com fundo animado para cada modo (estilo orbe tematico)
+	UI.orb(face, MODE_ICON[id] or "sword", MODE_COLOR[id], {
+		Name = "ModeOrb",
+		Size = UDim2.fromScale(0.11, 0.72),
+		Position = UDim2.fromScale(0.025, 0.5),
+		AnchorPoint = Vector2.new(0, 0.5),
+		ZIndex = face.ZIndex + 1,
+	})
 
 	UI.text(face, UI.upper(m.Name), {
 		Name = "Name",
-		Size = UDim2.fromScale(0.56, 0.32),
-		Position = UDim2.fromScale(0.045, 0.08),
+		Size = UDim2.fromScale(0.46, 0.36),
+		Position = UDim2.fromScale(0.135, 0.08),
 		Role = "Heading",
 		Color = modeColor,
 		AlignX = Enum.TextXAlignment.Left,
@@ -180,25 +180,26 @@ for i, id in ipairs(Tower.Order) do
 		infTokenPill, infTokenLbl = UI.pill(face, "tower_token", "gold", {
 			Name = "InfTokensPill",
 			Size = UDim2.fromScale(0.16, 0.30),
-			Position = UDim2.fromScale(0.32, 0.09),
+			Position = UDim2.fromScale(0.42, 0.09),
 			Role = "Small",
 			Visible = false,
 		})
 	end
 	local infoLabel = UI.text(face, "", {
 		Name = "Info",
-		Size = UDim2.fromScale(0.66, 0.24),
-		Position = UDim2.fromScale(0.045, 0.42),
+		Size = UDim2.fromScale(0.56, 0.22),
+		Position = UDim2.fromScale(0.135, 0.44),
 		Role = "Small",
 		Color = "inkSoft",
 		AlignX = Enum.TextXAlignment.Left,
 		StrokeMult = 0.4,
 	})
-	UI.icon(face, "trophy", { Size = UDim2.fromScale(0.038, 0.24), Position = UDim2.fromScale(0.045, 0.70) })
+	UI.icon(face, "trophy", { Size = UDim2.fromScale(0.036, 0.24), Position = UDim2.fromScale(0.135, 0.70) })
+	UI.icon(face, "coin", { Size = UDim2.fromScale(0.036, 0.24), Position = UDim2.fromScale(0.175, 0.70) })
 	UI.text(face, rewardText(m), {
 		Name = "Reward",
-		Size = UDim2.fromScale(0.61, 0.23),
-		Position = UDim2.fromScale(0.095, 0.71),
+		Size = UDim2.fromScale(0.50, 0.23),
+		Position = UDim2.fromScale(0.22, 0.70),
 		Role = "Small",
 		Color = "gold",
 		AlignX = Enum.TextXAlignment.Left,
@@ -208,7 +209,9 @@ for i, id in ipairs(Tower.Order) do
 		Name = "Enter_" .. id,
 		Text = "ENTRAR",
 		Color = MODE_COLOR[id],
-		Size = UDim2.fromScale(0.22, 0.64),
+		AnimatedBg = true,
+		Corner = T.Corner.Pill,
+		Size = UDim2.fromScale(0.25, 0.66),
 		Position = UDim2.fromScale(0.975, 0.5),
 		AnchorPoint = Vector2.new(1, 0.5),
 		Role = "Body",
@@ -239,8 +242,9 @@ for i, id in ipairs(Tower.Order) do
 			Name = "Abandon_" .. id,
 			Text = "ENCERRAR",
 			Color = "red",
+			Corner = T.Corner.Pill,
 			Size = UDim2.fromScale(0.14, 0.64),
-			Position = UDim2.fromScale(0.745, 0.5),
+			Position = UDim2.fromScale(0.715, 0.5),
 			AnchorPoint = Vector2.new(1, 0.5),
 			Role = "Small",
 			Visible = false,
@@ -259,17 +263,20 @@ for i, id in ipairs(Tower.Order) do
 			end,
 		})
 	end
-	local lockIcon = UI.icon(b.Face, "lock", {
+	-- Cadeado sobreposto no canto superior direito do botao ENTRAR bloqueado (fiel a arte TORRE)
+	local lockIcon = UI.icon(b, "lock", {
 		Name = "Lock",
-		Size = UDim2.fromScale(0.5, 0.78),
-		Position = UDim2.fromScale(0.5, 0.5),
-		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromScale(0.32, 0.64),
+		Position = UDim2.fromScale(1.02, -0.14),
+		AnchorPoint = Vector2.new(0.65, 0.2),
+		AspectAxis = Enum.DominantAxis.Height,
+		ZIndex = b.ZIndex + 6,
 		Visible = false,
 	})
 	modeRows[id] = { Button = b, Abandon = abandonBtn, Lock = lockIcon, Info = infoLabel, TokenPill = infTokenPill, TokenLbl = infTokenLbl, Open = false, Mode = m }
 end
 
--- Placar da temporada do Infinito (independente para 1x1 e 2x2)
+-- Placar da temporada do Infinito (painel rebaixado com medalhas 1o/2o/3o, igual a arte TORRE)
 local board, boardFace = UI.panel(torrePage, {
 	Name = "Board",
 	Size = UDim2.fromScale(0.34, 1),
@@ -277,25 +284,64 @@ local board, boardFace = UI.panel(torrePage, {
 	Color = "slot",
 	Corner = 0.06,
 	Shadow = false,
+	StrokeColor = Color3.fromRGB(78, 92, 168),
+	StrokeMult = 0.95,
 })
-local boardTitle = UI.text(boardFace, "Infinito 1x1", {
+local boardTitle = UI.text(boardFace, "PLACAR DO INFINITO", {
 	Name = "Title",
-	Size = UDim2.fromScale(0.92, 0.16),
-	Position = UDim2.fromScale(0.04, 0.02),
-	Role = "Small",
-	AlignX = Enum.TextXAlignment.Left,
+	Size = UDim2.fromScale(0.92, 0.14),
+	Position = UDim2.fromScale(0.04, 0.025),
+	Role = "Body",
+	Color = "goldSoft",
+	AlignX = Enum.TextXAlignment.Center,
 	Wrap = true,
 })
 local bestLabel = UI.text(boardFace, "", {
 	Name = "Best",
 	Size = UDim2.fromScale(0.92, 0.08),
-	Position = UDim2.fromScale(0.04, 0.18),
+	Position = UDim2.fromScale(0.04, 0.175),
 	Role = "Small",
 	Color = "inkSoft",
-	AlignX = Enum.TextXAlignment.Left,
+	AlignX = Enum.TextXAlignment.Center,
 	StrokeMult = 0.4,
 })
-local listBox = UI.scroll(boardFace, { Name = "List", Size = UDim2.fromScale(0.94, 0.48), Position = UDim2.fromScale(0.03, 0.48), Gap = 0.025, Flat = true })
+local listBox = UI.scroll(boardFace, { Name = "List", Size = UDim2.fromScale(0.94, 0.48), Position = UDim2.fromScale(0.03, 0.48), Gap = 0.028, Flat = true })
+
+local function makeMedalEntry(parent, i: number, leftText: string, rightText: string)
+	local medalCol = if i == 1 then "lendario" elseif i == 2 then "silver" elseif i == 3 then "orange" else "panelAlt"
+	local rowCol = if i <= 3 then "panelAlt" else "slot"
+	local rowStroke = if i == 1 then T.GoldTrim elseif i == 2 then Color3.fromRGB(196, 206, 228) elseif i == 3 then Color3.fromRGB(224, 134, 58) else T.Outline
+	local _, f = UI.panel(parent, {
+		Name = "Entry" .. i,
+		Size = UDim2.fromScale(1, 0),
+		Aspect = 5.4,
+		Color = rowCol,
+		Corner = 0.28,
+		Shadow = false,
+		StrokeColor = rowStroke,
+		StrokeMult = if i <= 3 then 0.85 else 0.65,
+		LayoutOrder = i,
+	})
+	-- Medalha circular (1 Ouro, 2 Prata, 3 Bronze) a esquerda igual a arte TORRE
+	local _, mface = UI.orb(f, nil, medalCol, {
+		Name = "Medal",
+		Size = UDim2.fromScale(0.16, 0.76),
+		Position = UDim2.fromScale(0.03, 0.5),
+		AnchorPoint = Vector2.new(0, 0.5),
+		AnimatedBg = i <= 3,
+		ZIndex = f.ZIndex + 1,
+	})
+	UI.text(mface, tostring(i), {
+		Name = "Rank",
+		Size = UDim2.fromScale(0.86, 0.86),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Role = "Small",
+		ZIndex = mface.ZIndex + 2,
+	})
+	UI.text(f, leftText, { Name = "Name", Size = UDim2.fromScale(0.46, 0.72), Position = UDim2.fromScale(0.20, 0.14), Role = "Small", AlignX = Enum.TextXAlignment.Left })
+	UI.text(f, rightText, { Name = "Floor", Size = UDim2.fromScale(0.30, 0.72), Position = UDim2.fromScale(0.95, 0.14), AnchorPoint = Vector2.new(1, 0), Role = "Small", Color = if i == 1 then "gold" else "onDark", AlignX = Enum.TextXAlignment.Right })
+end
 
 local function renderBoard()
 	UI.clear(listBox)
@@ -304,10 +350,10 @@ local function renderBoard()
 		local pvpData = boardByFormat[pvpKey]
 		local me = pvpData and pvpData.MyPvP
 		if me then
-			boardTitle.Text = string.format("Ranking PvP %s · %s (%d ELO)", towerFormat, me.Tier or "Bronze", me.Rating or 1000)
-			bestLabel.Text = string.format("Vit\u{f3}rias %s: %d · B\u{f4}nus hoje: %d/%d", towerFormat, me.Wins or 0, me.DailyRewards or 0, me.DailyCap or 3)
+			boardTitle.Text = string.format("PVP %s \u{b7} %s (%d)", towerFormat, me.Tier or "Bronze", me.Rating or 1000)
+			bestLabel.Text = string.format("Vit\u{f3}rias: %d \u{b7} B\u{f4}nus: %d/%d", me.Wins or 0, me.DailyRewards or 0, me.DailyCap or 3)
 		else
-			boardTitle.Text = "Ranking PvP " .. towerFormat
+			boardTitle.Text = "RANKING PVP " .. towerFormat
 			bestLabel.Text = "Carregando patentes..."
 		end
 		local list = pvpData and (if #(pvpData.Global or {}) > 0 then pvpData.Global else pvpData.Server) or {}
@@ -322,18 +368,7 @@ local function renderBoard()
 			return
 		end
 		for i, e in ipairs(list) do
-			local color = if i == 1 then "lendario" elseif i == 2 then "comum" elseif i == 3 then "orange" else "panelAlt"
-			local _, f = UI.panel(listBox, {
-				Name = "Entry" .. i,
-				Size = UDim2.fromScale(1, 0),
-				Aspect = 6,
-				Color = color,
-				Corner = T.Corner.Pill,
-				Shadow = false,
-				LayoutOrder = i,
-			})
-			UI.text(f, i .. ". " .. e.Name, { Name = "Name", Size = UDim2.fromScale(0.56, 0.72), Position = UDim2.fromScale(0.05, 0.14), Role = "Small", AlignX = Enum.TextXAlignment.Left })
-			UI.text(f, string.format("%s %d", e.Tier or "", e.Rating or 1000), { Name = "Floor", Size = UDim2.fromScale(0.38, 0.72), Position = UDim2.fromScale(0.95, 0.14), AnchorPoint = Vector2.new(1, 0), Role = "Small", AlignX = Enum.TextXAlignment.Right })
+			makeMedalEntry(listBox, i, e.Name, string.format("%s %d", e.Tier or "", e.Rating or 1000))
 		end
 		return
 	end
@@ -351,18 +386,7 @@ local function renderBoard()
 		return
 	end
 	for i, e in ipairs(list) do
-		local color = if i == 1 then "lendario" elseif i == 2 then "comum" elseif i == 3 then "orange" else "panelAlt"
-		local _, f = UI.panel(listBox, {
-			Name = "Entry" .. i,
-			Size = UDim2.fromScale(1, 0),
-			Aspect = 6,
-			Color = color,
-			Corner = T.Corner.Pill,
-			Shadow = false,
-			LayoutOrder = i,
-		})
-		UI.text(f, i .. ". " .. e.Name, { Name = "Name", Size = UDim2.fromScale(0.62, 0.72), Position = UDim2.fromScale(0.05, 0.14), Role = "Small", AlignX = Enum.TextXAlignment.Left })
-		UI.text(f, "andar " .. e.Floor, { Name = "Floor", Size = UDim2.fromScale(0.32, 0.72), Position = UDim2.fromScale(0.95, 0.14), AnchorPoint = Vector2.new(1, 0), Role = "Small", AlignX = Enum.TextXAlignment.Right })
+		makeMedalEntry(listBox, i, e.Name, "andar " .. e.Floor)
 	end
 end
 
@@ -423,11 +447,11 @@ refreshTowerView = function()
 		end
 		local open = Tower.IsUnlocked(unlocked, id)
 		r.Open = open
-		local enterText = if not open then "" elseif (id == "Infinito" and activeRun) then ("ANDAR " .. tostring(activeRun.Floor or 1)) else "ENTRAR"
+		local enterText = if (open and id == "Infinito" and activeRun) then ("ANDAR " .. tostring(activeRun.Floor or 1)) else "ENTRAR"
 		UI.setText(r.Button, enterText)
 		local lbl = r.Button.Face:FindFirstChild("Label")
 		if lbl then
-			lbl.Visible = open
+			lbl.Visible = true
 		end
 		UI.setDisabled(r.Button, not open, if id == "Infinito" and activeRun then "green" else MODE_COLOR[id])
 		r.Lock.Visible = not open

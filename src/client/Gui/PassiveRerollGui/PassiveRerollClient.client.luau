@@ -21,9 +21,12 @@ local Characters = require(Data:WaitForChild("Characters"))
 local Passives = require(Data:WaitForChild("Passives"))
 local TypeChart = require(Data:WaitForChild("TypeChart"))
 local Tower = require(Data:WaitForChild("Tower"))
+local Benefits = require(Data:WaitForChild("Benefits"))
+local CS = require(ReplicatedStorage:WaitForChild("ClientSettings"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
+CS.start()
 
 local profile = nil
 local selectedUid: string? = nil
@@ -789,21 +792,28 @@ refresh = function()
 	refreshRight()
 end
 
--- Animacao de giro passiva por passiva (usa Passives.AutoRollSpeedMult para futuro Game Pass de giro rapido)
+local function isFastRollOn(): boolean
+	return Benefits.Has(profile, "InvocacaoRapida") and CS.Current.FastPassiveRoll ~= false
+end
+
+-- Animacao de giro passiva por passiva (respeita GamePass InvocacaoRapida + Configuracoes -> GamePasses -> Roletar Rapido)
 local function playSpinPreview(speedMult: number?)
 	local pool = Passives.RollableList()
 	if #pool == 0 then
 		return
 	end
 	local spd = math.max(0.25, tonumber(speedMult) or 1.0)
+	local fast = isFastRollOn()
 	UI.play("summon_charge")
-	for step = 1, 6 do
+	local steps = if fast then 2 else 6
+	for step = 1, steps do
 		local pick = pool[math.random(1, #pool)]
 		passRarityLbl.Text = string.format("<font color='%s'><b>SORTEANDO...</b></font>", pick.Hex or "#FFFFFF")
 		passNameLbl.Text = pick.Name
 		passDescLbl.Text = pick.Short or ""
 		UI.paint(passCard, RARITY_PANEL[pick.Rarity] or "panelAlt")
-		task.wait((0.045 + step * 0.008) / spd)
+		local waitSec = if fast then (0.022 / spd) else ((0.045 + step * 0.008) / spd)
+		task.wait(waitSec)
 	end
 end
 
@@ -953,8 +963,8 @@ startAutoRoll = function()
 			break
 		end
 
-		-- Pausa breve para o jogador ler a passiva sorteada antes do proximo giro (controlada por speedMult)
-		task.wait(0.24 / speedMult)
+		-- Pausa breve para o jogador ler a passiva sorteada antes do proximo giro (controlada por speedMult e Roletar Rapido)
+		task.wait(if isFastRollOn() then (0.06 / speedMult) else (0.24 / speedMult))
 	end
 
 	autoRolling = false

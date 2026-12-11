@@ -138,7 +138,7 @@ Summon.Banners = {
 		Name = "Esfera Suprema",
 		Short = "SUPREMA",
 		Subtitle = "Pikor · Kurin · Vegor · Gohran · Frizor · San",
-		ImageId = 86187786633555,
+		ImageId = 127052899928956,
 		Accent = Color3.fromRGB(255, 204, 44),
 		Icon = "insignia_dragonball",
 	},

@@ -33,17 +33,25 @@ local canvas = UI.screen(gui)
 gui.DisplayOrder = 6 -- acima do HUD (5): o cartao do personagem fica por cima do menu
 
 --------------------------------------------------------------------
--- Barra do Time + Barra de Nivel da Conta (logo embaixo)
+-- Barra do Time + Barra de Nivel da Conta (moldura dourada + indigo noturno, mobile-safe)
 --------------------------------------------------------------------
-local bar, barFace = UI.panel(canvas, { Name = "TeamBar", Color = "slot", Transparency = 0.25, Corner = 0.3, Shadow = false, AnchorPoint = Vector2.new(0.5, 1) })
+local bar, barFace = UI.panel(canvas, {
+	Name = "TeamBar",
+	Color = "panel",
+	Transparency = 0.10,
+	Corner = 0.22,
+	Shadow = false,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.82,
+	AnchorPoint = Vector2.new(0.5, 1),
+})
 local slots = {}
 for i = 1, MAX do
 	local c = TeamCards.new(barFace, { Name = "Slot" .. i, ZIndex = 3 })
 	slots[i] = c
 end
 
--- Barra de Nivel da Conta (padrao roblox-ui + tema.json, estilo Anime Vanguards / TD:
--- wrapper transparente com pilula "Nv. X" + barra de XP limpa, mesmo contorno e paleta do jogo)
+-- Barra de Nivel da Conta (embaixo da barra do time, tema Santuario + friso dourado)
 local levelBar = UI.frame(canvas, {
 	Name = "AccountLevelBar",
 	AnchorPoint = Vector2.new(0.5, 1),
@@ -53,9 +61,11 @@ local levelBar = UI.frame(canvas, {
 
 local lvlPill, lvlPillFace = UI.panel(levelBar, {
 	Name = "LevelPill",
-	Color = "slot",
+	Color = "ribbonIndigo",
 	Corner = T.Corner.Pill,
 	Shadow = false,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.72,
 	AnchorPoint = Vector2.new(0, 0.5),
 	Position = UDim2.new(0, 0, 0.5, 0),
 	ZIndex = 5,
@@ -79,7 +89,7 @@ local xpTrack = UI.frame(levelBar, {
 	Position = UDim2.new(1, 0, 0.5, 0),
 	ZIndex = 5,
 })
-UI.stroke(xpTrack)
+UI.stroke(xpTrack, T.GoldTrim, 0.62)
 xpTrack.ClipsDescendants = true
 
 local xpFill = UI.frame(xpTrack, {
@@ -90,6 +100,7 @@ local xpFill = UI.frame(xpTrack, {
 	ZIndex = 6,
 	Visible = false,
 })
+UI.sheen(xpFill, T.Corner.Pill, 0.18)
 
 local xpLabel = UI.text(xpTrack, "0 / 129 XP", {
 	Name = "XpText",

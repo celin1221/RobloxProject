@@ -322,6 +322,60 @@ local function buildSkyCyclorama(parent: Instance, theme: Themes.StageTheme)
 		grad.Parent = bg
 	end
 
+	-- Estrelas cintilantes desenhadas nos paineis do ciclorama + lua / halo tematico no ceu noturno
+	local starRng = Random.new(4217)
+	for _, panel in ipairs(skyFolder:GetChildren()) do
+		if panel:IsA("BasePart") and panel.Name:sub(1, 9) == "SkyPanel_" then
+			local sg = panel:FindFirstChildOfClass("SurfaceGui")
+			local bg = sg and sg:FindFirstChildOfClass("Frame")
+			if bg then
+				for s = 1, 14 do
+					local dot = Instance.new("Frame")
+					dot.Name = "Star_" .. s
+					local sz = starRng:NextNumber(2, 6)
+					dot.Size = UDim2.fromOffset(sz, sz)
+					dot.Position = UDim2.fromScale(starRng:NextNumber(0.05, 0.95), starRng:NextNumber(0.06, 0.52))
+					dot.AnchorPoint = Vector2.new(0.5, 0.5)
+					dot.BackgroundColor3 = if s % 4 == 0 then theme.Accent else Color3.fromRGB(255, 250, 232)
+					dot.BackgroundTransparency = starRng:NextNumber(0.12, 0.55)
+					dot.BorderSizePixel = 0
+					local c = Instance.new("UICorner")
+					c.CornerRadius = UDim.new(0.5, 0)
+					c.Parent = dot
+					dot.Parent = bg
+				end
+			end
+		end
+	end
+
+	-- Lua / Astro luminoso no ceu noturno (cor personalizada por tema: carmesim em Jujutsu, ciano em Bleach, dourada/prata nos demais)
+	local moonColor = if theme.Architecture == "Jujutsu"
+		then Color3.fromRGB(255, 76, 98)
+		elseif theme.Architecture == "Bleach" then Color3.fromRGB(196, 244, 255)
+		elseif theme.Architecture == "Naruto" then Color3.fromRGB(255, 212, 134)
+		elseif theme.Architecture == "OnePiece" then Color3.fromRGB(238, 246, 255)
+		else Color3.fromRGB(255, 242, 198)
+	local moonPos = ORIGIN + Vector3.new(if theme.Architecture == "OnePiece" then -7.5 else 0, 16.5, -21.5)
+	local moonSize = if theme.Architecture == "Bleach" or theme.Architecture == "Jujutsu" then 11.5 else 7.6
+	makePart({
+		Name = "TwilightMoon",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(moonSize, moonSize, 0.6),
+		CFrame = CFrame.new(moonPos),
+		Color = moonColor,
+		Material = Enum.Material.Neon,
+		Transparency = 0.08,
+		Parent = skyFolder,
+	})
+	local moonHalo = makePart({
+		Name = "TwilightMoonHalo",
+		Size = Vector3.new(moonSize * 2.5, moonSize * 2.5, 0.1),
+		CFrame = CFrame.new(moonPos + Vector3.new(0, 0, -0.4)),
+		Transparency = 1,
+		Parent = skyFolder,
+	})
+	makeSurfaceImage(moonHalo, Enum.NormalId.Back, ASSETS.GlowFalloff, moonColor, 1.15, 0.42)
+
 	-- Brilho atmosferico unico e continuo no horizonte (sem nenhuma emenda entre paineis!)
 	local horizonGlow = makePart({
 		Name = "HorizonAtmosphereGlow",
@@ -351,7 +405,313 @@ local function buildSkyCyclorama(parent: Instance, theme: Themes.StageTheme)
 end
 
 -- ============================================================================
--- ARQUITETURA TEMATICA POR ANIME
+-- HELPERS DE CONSTRUCAO DE ARQUITETURA ORIENTAL (Lanternas, Sakura, Pagodes)
+-- ============================================================================
+local function buildStoneLantern(parent: Instance, pos: Vector3, flameCol: Color3, woodCol: Color3, stoneCol: Color3, tag: string)
+	makePart({ Name = "LanternBase_" .. tag, Size = Vector3.new(1.8, 0.55, 1.8), CFrame = CFrame.new(pos + Vector3.new(0, 0.275, 0)), Color = stoneCol, Material = Enum.Material.Cobblestone, Parent = parent })
+	makeCyl("LanternPost_" .. tag, pos + Vector3.new(0, 2.0, 0), 2.9, 0.72, stoneCol, Enum.Material.Slate, parent)
+	makePart({ Name = "LanternTray_" .. tag, Size = Vector3.new(1.75, 0.35, 1.75), CFrame = CFrame.new(pos + Vector3.new(0, 3.6, 0)), Color = stoneCol, Material = Enum.Material.Slate, Parent = parent })
+	local core = makePart({
+		Name = "LanternGlow_" .. tag,
+		Size = Vector3.new(1.05, 1.25, 1.05),
+		CFrame = CFrame.new(pos + Vector3.new(0, 4.4, 0)),
+		Color = flameCol,
+		Material = Enum.Material.Neon,
+		Parent = parent,
+	})
+	local pl = Instance.new("PointLight")
+	pl.Color = flameCol
+	pl.Brightness = 0.85
+	pl.Range = 15
+	pl.Parent = core
+	makePart({ Name = "LanternRoof1_" .. tag, Size = Vector3.new(2.35, 0.42, 2.35), CFrame = CFrame.new(pos + Vector3.new(0, 5.2, 0)), Color = woodCol, Material = Enum.Material.Slate, Parent = parent })
+	makePart({ Name = "LanternRoof2_" .. tag, Size = Vector3.new(1.3, 0.45, 1.3), CFrame = CFrame.new(pos + Vector3.new(0, 5.6, 0)), Color = woodCol, Material = Enum.Material.Slate, Parent = parent })
+end
+
+local function buildSakuraTree(parent: Instance, pos: Vector3, leafColA: Color3, leafColB: Color3, scale: number, tag: string)
+	local bark = Color3.fromRGB(54, 34, 30)
+	makeCyl("SakuraTrunk_" .. tag, pos + Vector3.new(0, 3.2 * scale, 0), 6.4 * scale, 1.25 * scale, bark, Enum.Material.Wood, parent)
+	local puffs = {
+		{ Vector3.new(0, 7.2, 0), 5.6, leafColA },
+		{ Vector3.new(-2.4, 6.2, 1.1), 4.2, leafColB },
+		{ Vector3.new(2.3, 6.4, 0.8), 4.4, leafColA },
+		{ Vector3.new(0.4, 8.6, -0.6), 3.9, leafColB },
+	}
+	for i, pf in ipairs(puffs) do
+		makePart({
+			Name = "SakuraCanopy_" .. tag .. "_" .. i,
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(pf[2] * scale, pf[2] * 0.72 * scale, pf[2] * scale),
+			CFrame = CFrame.new(pos + pf[1] * scale),
+			Color = pf[3],
+			Material = Enum.Material.SmoothPlastic,
+			Parent = parent,
+		})
+	end
+end
+
+-- ============================================================================
+-- 1. SANTUARIO SAKURA AO LUAR (Todos Comum & Premium — tributo direto a arte INVOCACAO!)
+-- ============================================================================
+local function buildShrineSetpiece(parent: Instance, theme: Themes.StageTheme)
+	local f = Instance.new("Folder")
+	f.Name = "Arch_Shrine"
+	f.Parent = parent
+
+	local isPrem = theme.Id == "Todos_Premium"
+	local woodDark = Color3.fromRGB(48, 28, 34)
+	local roofSlate = Color3.fromRGB(28, 32, 62)
+	local goldTrim = Color3.fromRGB(246, 202, 86)
+	local shojiGlow = if isPrem then Color3.fromRGB(238, 178, 255) else Color3.fromRGB(255, 206, 122)
+	local lanternCol = if isPrem then Color3.fromRGB(218, 134, 255) else Color3.fromRGB(255, 178, 72)
+
+	-- Dois pavilhoes japoneses tradicionais ladeando o patio do santuario (como na arte INVOCACAO)
+	for _, side in ipairs({ -1, 1 }) do
+		local sx = side * 14.8
+		local sz = -4.5
+		local yaw = math.rad(side * -18)
+		local baseCF = CFrame.new(ORIGIN + Vector3.new(sx, 0, sz)) * CFrame.Angles(0, yaw, 0)
+
+		-- Fundacao de pedra e escada frontal
+		makePart({ Name = "ShrineFound_" .. side, Size = Vector3.new(8.6, 1.4, 8.2), CFrame = baseCF * CFrame.new(0, 0.7, 0), Color = theme.StoneColor, Material = Enum.Material.Cobblestone, Parent = f })
+		makePart({ Name = "ShrineStep_" .. side, Size = Vector3.new(4.2, 0.7, 1.6), CFrame = baseCF * CFrame.new(0, 0.35, 4.6), Color = theme.StoneColor, Material = Enum.Material.Slate, Parent = f })
+
+		-- Corpo principal de madeira + janela Shoji iluminada por dentro
+		makePart({ Name = "ShrineWall_" .. side, Size = Vector3.new(7.4, 5.4, 6.8), CFrame = baseCF * CFrame.new(0, 4.1, 0), Color = woodDark, Material = Enum.Material.Wood, Parent = f })
+		local shoji = makePart({ Name = "ShrineShoji_" .. side, Size = Vector3.new(4.6, 3.6, 0.25), CFrame = baseCF * CFrame.new(0, 4.1, 3.45), Color = shojiGlow, Material = Enum.Material.Neon, Transparency = 0.14, Parent = f })
+		local spl = Instance.new("PointLight")
+		spl.Color = shojiGlow
+		spl.Brightness = 0.75
+		spl.Range = 18
+		spl.Parent = shoji
+		-- Moldura de madeira sobre a porta shoji
+		for _, gx in ipairs({ -1.1, 0, 1.1 }) do
+			makePart({ Name = "ShojiBar_" .. side .. "_" .. gx, Size = Vector3.new(0.18, 3.6, 0.34), CFrame = baseCF * CFrame.new(gx, 4.1, 3.48), Color = woodDark, Material = Enum.Material.Wood, Parent = f })
+		end
+
+		-- Telhado de pagode em duas camadas com friso dourado
+		makePart({ Name = "ShrineRoof1_" .. side, Size = Vector3.new(10.6, 0.85, 9.6), CFrame = baseCF * CFrame.new(0, 7.2, 0), Color = roofSlate, Material = Enum.Material.Slate, Parent = f })
+		makePart({ Name = "ShrineRoofGold1_" .. side, Size = Vector3.new(10.8, 0.18, 9.8), CFrame = baseCF * CFrame.new(0, 6.85, 0), Color = goldTrim, Material = Enum.Material.Neon, Parent = f })
+		makePart({ Name = "ShrineRoof2_" .. side, Size = Vector3.new(7.8, 1.35, 6.8), CFrame = baseCF * CFrame.new(0, 8.2, 0), Color = roofSlate, Material = Enum.Material.Slate, Parent = f })
+		makePart({ Name = "ShrineRidge_" .. side, Size = Vector3.new(8.6, 0.55, 1.0), CFrame = baseCF * CFrame.new(0, 9.15, 0), Color = goldTrim, Material = Enum.Material.Metal, Parent = f })
+
+		-- Corda sagrada Shimenawa dourada na fachada
+		makePart({ Name = "Shimenawa_" .. side, Size = Vector3.new(5.6, 0.42, 0.42), CFrame = baseCF * CFrame.new(0, 6.15, 3.65), Color = Color3.fromRGB(224, 188, 118), Material = Enum.Material.Fabric, Parent = f })
+	end
+
+	-- Silhuetas de pagodes distantes ao fundo criando profundidade de cena
+	for _, bg in ipairs({ { -10.5, -15.5, 1.0 }, { 10.8, -16.0, 1.15 } }) do
+		local bp = ORIGIN + Vector3.new(bg[1], 0, bg[2])
+		local sc = bg[3]
+		makePart({ Name = "FarPagodaBody_" .. bg[1], Size = Vector3.new(4.4 * sc, 9.0 * sc, 4.4 * sc), CFrame = CFrame.new(bp + Vector3.new(0, 4.5 * sc, 0)), Color = Color3.fromRGB(22, 24, 52), Material = Enum.Material.Slate, Parent = f })
+		for tier = 1, 3 do
+			local tw = (7.2 - tier * 1.1) * sc
+			makePart({ Name = "FarPagodaRoof_" .. bg[1] .. "_" .. tier, Size = Vector3.new(tw, 0.65 * sc, tw), CFrame = CFrame.new(bp + Vector3.new(0, (3.2 + tier * 2.5) * sc, 0)), Color = Color3.fromRGB(16, 18, 42), Material = Enum.Material.Slate, Parent = f })
+		end
+	end
+
+	-- 4 Lanternas de Pedra Toro iluminando o patio
+	buildStoneLantern(f, ORIGIN + Vector3.new(-10.4, 0, 2.2), lanternCol, roofSlate, theme.StoneColor, "FL")
+	buildStoneLantern(f, ORIGIN + Vector3.new(10.4, 0, 2.2), lanternCol, roofSlate, theme.StoneColor, "FR")
+	buildStoneLantern(f, ORIGIN + Vector3.new(-9.2, 0, -6.4), lanternCol, roofSlate, theme.StoneColor, "BL")
+	buildStoneLantern(f, ORIGIN + Vector3.new(9.2, 0, -6.4), lanternCol, roofSlate, theme.StoneColor, "BR")
+
+	-- Arvores Sakura em flor nas bordas (rosa suave no Comum, rosa-violeta celestial no Premium)
+	local sA = if isPrem then Color3.fromRGB(236, 142, 255) else Color3.fromRGB(255, 152, 202)
+	local sB = if isPrem then Color3.fromRGB(186, 108, 255) else Color3.fromRGB(255, 188, 222)
+	buildSakuraTree(f, ORIGIN + Vector3.new(-15.5, 0, -11.5), sA, sB, 1.3, "L")
+	buildSakuraTree(f, ORIGIN + Vector3.new(15.5, 0, -11.5), sA, sB, 1.3, "R")
+
+	-- Aneis celestiais dourados/miticos flutuando atras do heroi no Premium
+	if isPrem then
+		for k = 1, 2 do
+			local ring = makePart({
+				Name = "PremiumHaloRing_" .. k,
+				Size = Vector3.new(13.5 + k * 3.2, 13.5 + k * 3.2, 0.1),
+				CFrame = CFrame.new(ORIGIN + Vector3.new(0, 7.6, -6.0 - k * 1.4)),
+				Transparency = 1,
+				Parent = f,
+			})
+			makeSurfaceImage(ring, Enum.NormalId.Back, ASSETS.CelestialSeal, if k == 1 then goldTrim else theme.Primary, 1.25, 0.34)
+			table.insert(sceneSpinners, { part = ring, weld = nil, baseCF = ring.CFrame, speed = if k == 1 then 0.22 else -0.16, axis = "Z", bobAmp = 0, phase = k })
+		end
+	end
+end
+
+-- ============================================================================
+-- 2. PATIO DA ACADEMIA DOS RECRUTAS (Recrutas — esmeralda, estandartes e cristais)
+-- ============================================================================
+local function buildAcademySetpiece(parent: Instance, theme: Themes.StageTheme)
+	local f = Instance.new("Folder")
+	f.Name = "Arch_Academy"
+	f.Parent = parent
+
+	local goldTrim = Color3.fromRGB(246, 202, 86)
+	local bannerCloth = Color3.fromRGB(26, 148, 134)
+
+	-- Balaustrada curva de pedra e 4 pilares de estandarte com bandeiras luminosas
+	for _, cfg in ipairs({ { -11.2, -5.8 }, { 11.2, -5.8 }, { -14.5, -1.2 }, { 14.5, -1.2 } }) do
+		local px, pz = cfg[1], cfg[2]
+		makePart({ Name = "AcBase_" .. px, Size = Vector3.new(2.4, 1.2, 2.4), CFrame = CFrame.new(ORIGIN + Vector3.new(px, 0.6, pz)), Color = theme.StoneColor, Material = Enum.Material.Marble, Parent = f })
+		makeCyl("AcCol_" .. px, ORIGIN + Vector3.new(px, 5.8, pz), 9.6, 1.35, theme.StoneColor, Enum.Material.Marble, f)
+		makeCyl("AcRing_" .. px, ORIGIN + Vector3.new(px, 10.6, pz), 0.35, 1.75, goldTrim, Enum.Material.Neon, f)
+		-- Estandarte da Academia pendurado no pilar
+		makePart({ Name = "AcBanner_" .. px, Size = Vector3.new(1.5, 5.4, 0.16), CFrame = CFrame.new(ORIGIN + Vector3.new(px, 6.8, pz + 0.85)), Color = bannerCloth, Material = Enum.Material.Fabric, Parent = f })
+		makePart({ Name = "AcBannerStripe_" .. px, Size = Vector3.new(0.28, 4.8, 0.2), CFrame = CFrame.new(ORIGIN + Vector3.new(px, 6.8, pz + 0.89)), Color = theme.Primary, Material = Enum.Material.Neon, Parent = f })
+		-- Cristal esmeralda levitando no topo
+		local gemCF = CFrame.new(ORIGIN + Vector3.new(px, 12.1, pz)) * CFrame.Angles(math.rad(45), math.rad(45), 0)
+		local gem = makePart({ Name = "AcGem_" .. px, Size = Vector3.new(1.1, 1.1, 1.1), CFrame = gemCF, Color = theme.Primary, Material = Enum.Material.Neon, Parent = f })
+		table.insert(floaters, { part = gem, baseCF = gemCF, amp = 0.4, freq = 1.6, phase = math.abs(px) * 0.2 })
+	end
+
+	-- Arco do dojo da academia ao fundo
+	makePart({ Name = "AcArchBeam", Size = Vector3.new(25.2, 0.9, 1.4), CFrame = CFrame.new(ORIGIN + Vector3.new(0, 10.8, -5.8)), Color = theme.StoneColor, Material = Enum.Material.Marble, Parent = f })
+	makePart({ Name = "AcArchNeon", Size = Vector3.new(23.8, 0.22, 1.5), CFrame = CFrame.new(ORIGIN + Vector3.new(0, 10.35, -5.8)), Color = theme.Primary, Material = Enum.Material.Neon, Parent = f })
+
+	buildStoneLantern(f, ORIGIN + Vector3.new(-10.5, 0, 2.5), theme.Primary, theme.StoneColor, theme.StoneColor, "AcL")
+	buildStoneLantern(f, ORIGIN + Vector3.new(10.5, 0, 2.5), theme.Primary, theme.StoneColor, theme.StoneColor, "AcR")
+end
+
+-- ============================================================================
+-- 3. PALACIO LUNAR DO REINO DAS ALMAS (Bleach — pagodes brancos, reishi ciano, lua gigante)
+-- ============================================================================
+local function buildBleachSetpiece(parent: Instance, theme: Themes.StageTheme)
+	local f = Instance.new("Folder")
+	f.Name = "Arch_Bleach"
+	f.Parent = parent
+
+	local plaster = Color3.fromRGB(224, 232, 244)
+	local obsidian = Color3.fromRGB(22, 26, 44)
+	local reishi = Color3.fromRGB(68, 228, 255)
+
+	-- Pagodes brancos e negros de Seireitei ladeando o patio lunar
+	for _, side in ipairs({ -1, 1 }) do
+		local bx = side * 13.8
+		local bz = -5.4
+		local baseCF = CFrame.new(ORIGIN + Vector3.new(bx, 0, bz)) * CFrame.Angles(0, math.rad(side * -16), 0)
+		makePart({ Name = "SoulWall1_" .. side, Size = Vector3.new(6.8, 5.2, 6.2), CFrame = baseCF * CFrame.new(0, 2.6, 0), Color = plaster, Material = Enum.Material.SmoothPlastic, Parent = f })
+		makePart({ Name = "SoulRoof1_" .. side, Size = Vector3.new(9.6, 0.85, 8.8), CFrame = baseCF * CFrame.new(0, 5.5, 0), Color = obsidian, Material = Enum.Material.Slate, Parent = f })
+		makePart({ Name = "SoulTrim1_" .. side, Size = Vector3.new(9.8, 0.16, 9.0), CFrame = baseCF * CFrame.new(0, 5.15, 0), Color = reishi, Material = Enum.Material.Neon, Parent = f })
+		makePart({ Name = "SoulWall2_" .. side, Size = Vector3.new(5.0, 4.0, 4.6), CFrame = baseCF * CFrame.new(0, 7.9, 0), Color = plaster, Material = Enum.Material.SmoothPlastic, Parent = f })
+		makePart({ Name = "SoulRoof2_" .. side, Size = Vector3.new(7.4, 0.8, 6.8), CFrame = baseCF * CFrame.new(0, 10.2, 0), Color = obsidian, Material = Enum.Material.Slate, Parent = f })
+		makePart({ Name = "SoulTrim2_" .. side, Size = Vector3.new(7.6, 0.14, 7.0), CFrame = baseCF * CFrame.new(0, 9.9, 0), Color = reishi, Material = Enum.Material.Neon, Parent = f })
+		-- Pilar luminoso de Reishi subindo atras de cada pagode
+		makePillarBeam(f, ORIGIN + Vector3.new(side * 9.5, 0.2, -9.8), 20, 3.2, reishi, 0.58, 0.7)
+	end
+
+	-- Portal espiritual de pedra escura com runas ciano ao fundo
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({ Name = "SoulGateCol_" .. side, Size = Vector3.new(1.5, 13.5, 1.5), CFrame = CFrame.new(ORIGIN + Vector3.new(side * 8.4, 6.75, -8.0)), Color = obsidian, Material = Enum.Material.Slate, Parent = f })
+		makePart({ Name = "SoulGateRune_" .. side, Size = Vector3.new(0.24, 12.2, 0.24), CFrame = CFrame.new(ORIGIN + Vector3.new(side * 8.4, 6.75, -7.2)), Color = reishi, Material = Enum.Material.Neon, Parent = f })
+	end
+	makePart({ Name = "SoulGateTop", Size = Vector3.new(21.0, 1.1, 1.8), CFrame = CFrame.new(ORIGIN + Vector3.new(0, 13.6, -8.0)), Color = obsidian, Material = Enum.Material.Slate, Parent = f })
+	makePart({ Name = "SoulGateGlow", Size = Vector3.new(19.6, 0.22, 1.9), CFrame = CFrame.new(ORIGIN + Vector3.new(0, 13.0, -8.0)), Color = reishi, Material = Enum.Material.Neon, Parent = f })
+
+	buildStoneLantern(f, ORIGIN + Vector3.new(-10.2, 0, 2.0), reishi, obsidian, plaster, "BlL")
+	buildStoneLantern(f, ORIGIN + Vector3.new(10.2, 0, 2.0), reishi, obsidian, plaster, "BlR")
+end
+
+-- ============================================================================
+-- 4. SANTUARIO AMALDICOADO CARMESIM (JujutsuKaisen — lua de sangue + templos sombrios + selos)
+-- ============================================================================
+local function buildJujutsuSetpiece(parent: Instance, theme: Themes.StageTheme)
+	local f = Instance.new("Folder")
+	f.Name = "Arch_Jujutsu"
+	f.Parent = parent
+
+	local obsidian = Color3.fromRGB(20, 14, 24)
+	local crimson = Color3.fromRGB(224, 38, 68)
+	local cursedViolet = Color3.fromRGB(168, 56, 248)
+
+	-- Grande arco sombrio amaldicoado com pontas afiadas e selos carmesim
+	local gz = -7.6
+	for _, side in ipairs({ -1, 1 }) do
+		makePart({ Name = "CursedPillar_" .. side, Size = Vector3.new(2.2, 14.5, 2.2), CFrame = CFrame.new(ORIGIN + Vector3.new(side * 10.2, 7.25, gz)), Color = obsidian, Material = Enum.Material.Slate, Parent = f })
+		-- Faixas de energia amaldicoada subindo nos pilares
+		makePart({ Name = "CursedVein_" .. side, Size = Vector3.new(0.32, 13.2, 0.24), CFrame = CFrame.new(ORIGIN + Vector3.new(side * 10.2, 7.25, gz + 1.12)), Color = crimson, Material = Enum.Material.Neon, Parent = f })
+		-- Chifres / beirais pontiagudos inclinados para cima no topo
+		makePart({ Name = "CursedHorn_" .. side, Size = Vector3.new(6.8, 1.0, 2.2), CFrame = CFrame.new(ORIGIN + Vector3.new(side * 12.6, 15.8, gz)) * CFrame.Angles(0, 0, math.rad(side * 22)), Color = obsidian, Material = Enum.Material.Slate, Parent = f })
+		makePart({ Name = "CursedHornEdge_" .. side, Size = Vector3.new(6.6, 0.22, 2.3), CFrame = CFrame.new(ORIGIN + Vector3.new(side * 12.6, 15.25, gz)) * CFrame.Angles(0, 0, math.rad(side * 22)), Color = crimson, Material = Enum.Material.Neon, Parent = f })
+	end
+	makePart({ Name = "CursedRoofMid", Size = Vector3.new(21.4, 1.2, 2.4), CFrame = CFrame.new(ORIGIN + Vector3.new(0, 14.5, gz)), Color = obsidian, Material = Enum.Material.Slate, Parent = f })
+	makePart({ Name = "CursedRoofTrim", Size = Vector3.new(20.6, 0.26, 2.5), CFrame = CFrame.new(ORIGIN + Vector3.new(0, 13.9, gz)), Color = crimson, Material = Enum.Material.Neon, Parent = f })
+
+	-- 4 Esferas de energia amaldicoada levitando ao redor (vermelho + roxo)
+	local orbs = {
+		{ -13.2, 5.2, -2.5, crimson, 0.2 },
+		{ 13.2, 5.2, -2.5, crimson, 2.0 },
+		{ -11.4, 9.6, -6.5, cursedViolet, 1.1 },
+		{ 11.4, 9.6, -6.5, cursedViolet, 3.4 },
+	}
+	for i, o in ipairs(orbs) do
+		local cf = CFrame.new(ORIGIN + Vector3.new(o[1], o[2], o[3]))
+		local orb = makePart({ Name = "CursedOrb_" .. i, Shape = Enum.PartType.Ball, Size = Vector3.new(1.55, 1.55, 1.55), CFrame = cf, Color = o[4], Material = Enum.Material.Neon, Parent = f })
+		local pl = Instance.new("PointLight")
+		pl.Color = o[4]
+		pl.Brightness = 0.9
+		pl.Range = 16
+		pl.Parent = orb
+		table.insert(floaters, { part = orb, baseCF = cf, amp = 0.55, freq = 1.9, phase = o[5] })
+	end
+
+	buildStoneLantern(f, ORIGIN + Vector3.new(-10.8, 0, 2.2), crimson, obsidian, obsidian, "JjkL")
+	buildStoneLantern(f, ORIGIN + Vector3.new(10.8, 0, 2.2), crimson, obsidian, obsidian, "JjkR")
+end
+
+-- ============================================================================
+-- 5. TEMPLO CELESTIAL DAS ESFERAS (DragonBall — cupulas brancas/douradas + 7 Esferas brilhantes!)
+-- ============================================================================
+local function buildDragonBallSetpiece(parent: Instance, theme: Themes.StageTheme)
+	local f = Instance.new("Folder")
+	f.Name = "Arch_DragonBall"
+	f.Parent = parent
+
+	local marbleWhite = Color3.fromRGB(236, 234, 224)
+	local goldTrim = Color3.fromRGB(255, 206, 54)
+	local orbOrange = Color3.fromRGB(255, 168, 34)
+
+	-- Templos com cupulas brancas e frisos dourados nas laterais (estilo Plataforma Celeste)
+	for _, side in ipairs({ -1, 1 }) do
+		local tx = side * 14.2
+		local tz = -5.6
+		makeCyl("LookoutBase_" .. side, ORIGIN + Vector3.new(tx, 3.4, tz), 6.8, 6.4, marbleWhite, Enum.Material.Marble, f)
+		makeCyl("LookoutGoldBand_" .. side, ORIGIN + Vector3.new(tx, 6.7, tz), 0.35, 6.65, goldTrim, Enum.Material.Neon, f)
+		makePart({ Name = "LookoutDome_" .. side, Shape = Enum.PartType.Ball, Size = Vector3.new(6.2, 5.2, 6.2), CFrame = CFrame.new(ORIGIN + Vector3.new(tx, 7.1, tz)), Color = marbleWhite, Material = Enum.Material.Marble, Parent = f })
+		makeCyl("LookoutSpire_" .. side, ORIGIN + Vector3.new(tx, 10.6, tz), 2.4, 0.35, goldTrim, Enum.Material.Neon, f)
+	end
+
+	-- 7 Esferas Douradas levitando em arco majestoso atras do heroi!
+	for i = 1, 7 do
+		local u = (i - 1) / 6
+		local ang = math.rad(15 + 150 * u)
+		local rX, rY = 10.8, 6.8
+		local pos = ORIGIN + Vector3.new(math.cos(ang) * rX, 7.6 + math.sin(ang) * rY, -6.4)
+		local cf = CFrame.new(pos)
+		local sphere = makePart({
+			Name = "DragonOrb_" .. i,
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(1.55, 1.55, 1.55),
+			CFrame = cf,
+			Color = orbOrange,
+			Material = Enum.Material.Neon,
+			Parent = f,
+		})
+		if i == 4 then
+			local pl = Instance.new("PointLight")
+			pl.Color = goldTrim
+			pl.Brightness = 1.0
+			pl.Range = 22
+			pl.Parent = sphere
+		end
+		table.insert(floaters, { part = sphere, baseCF = cf, amp = 0.42, freq = 1.5, phase = i * 0.7 })
+	end
+
+	buildStoneLantern(f, ORIGIN + Vector3.new(-10.2, 0, 2.2), goldTrim, marbleWhite, marbleWhite, "DbL")
+	buildStoneLantern(f, ORIGIN + Vector3.new(10.2, 0, 2.2), goldTrim, marbleWhite, marbleWhite, "DbR")
+end
+
+-- ============================================================================
+-- ARQUITETURA TEMATICA POR ANIME (Legado Celestial preservado como fallback)
 -- ============================================================================
 local function buildCelestialSetpiece(parent: Instance, theme: Themes.StageTheme)
 	local f = Instance.new("Folder")
@@ -632,7 +992,7 @@ local function buildNarutoSetpiece(parent: Instance, theme: Themes.StageTheme)
 		makePart({ Name = "ToroRoof2_" .. side, Size = Vector3.new(1.5, 0.55, 1.5), CFrame = CFrame.new(ORIGIN + Vector3.new(lx, 6.7, lz)), Color = darkWood, Material = Enum.Material.Slate, Parent = f })
 	end
 
-	-- 3. SILHUETAS DE PENHASCOS DE KONOHA + COPAS DE FOLHAS OUTONAIS NAS BORDAS
+	-- 3. SILHUETAS DE PENHASCOS DE KONOHA + ARVORES OUTONAIS/SAKURA NAS BORDAS
 	local cliffs = {
 		{ x = -18.5, y = 5.5, z = -14.5, sx = 12, sy = 14, sz = 6, col = cliffRock },
 		{ x = 18.5, y = 6.0, z = -14.5, sx = 12, sy = 15, sz = 6, col = cliffRock },
@@ -649,6 +1009,8 @@ local function buildNarutoSetpiece(parent: Instance, theme: Themes.StageTheme)
 			Parent = f,
 		})
 	end
+	buildSakuraTree(f, ORIGIN + Vector3.new(-15.2, 0, -9.5), Color3.fromRGB(238, 108, 54), Color3.fromRGB(255, 162, 74), 1.25, "KonL")
+	buildSakuraTree(f, ORIGIN + Vector3.new(15.2, 0, -9.5), Color3.fromRGB(238, 108, 54), Color3.fromRGB(255, 162, 74), 1.25, "KonR")
 
 	-- Lanternas japonesas Chochin vermelhas e douradas penduradas na viga do Torii (muito mais autenticas!)
 	for _, side in ipairs({ -1, 1 }) do
@@ -846,6 +1208,26 @@ local function buildOnePieceSetpiece(parent: Instance, theme: Themes.StageTheme)
 		table.insert(floaters, { part = flag, baseCF = flag.CFrame, amp = 0.22, freq = 2.6, phase = side })
 	end
 
+	-- Lanternas de latao brilhantes nas amuradas do navio pirata sob o luar
+	for _, side in ipairs({ -1, 1 }) do
+		local lPos = ORIGIN + Vector3.new(side * 12.6, 3.65, -2.2)
+		makeCyl("ShipLanternBase_" .. side, lPos - Vector3.new(0, 0.55, 0), 0.35, 1.15, brassGold, Enum.Material.Metal, f)
+		local lamp = makePart({
+			Name = "ShipLanternGlow_" .. side,
+			Size = Vector3.new(1.0, 1.35, 1.0),
+			CFrame = CFrame.new(lPos + Vector3.new(0, 0.25, 0)),
+			Color = Color3.fromRGB(255, 198, 86),
+			Material = Enum.Material.Neon,
+			Parent = f,
+		})
+		local spl = Instance.new("PointLight")
+		spl.Color = Color3.fromRGB(255, 188, 78)
+		spl.Brightness = 0.95
+		spl.Range = 18
+		spl.Parent = lamp
+		makeCyl("ShipLanternCap_" .. side, lPos + Vector3.new(0, 1.05, 0), 0.35, 1.35, oakDark, Enum.Material.Metal, f)
+	end
+
 	-- 4. MAR TURQUESA E ONDAS ESTILIZADAS DA GRAND LINE ao redor do conves
 	makePart({
 		Name = "GrandLineSea",
@@ -933,16 +1315,26 @@ local function rebuildThemeScene(theme: Themes.StageTheme, featured: { { Id: str
 		Parent = tf,
 	})
 
-	-- 3. Arquitetura especifica do anime
-	if theme.Architecture == "Naruto" then
+	-- 3. Arquitetura especifica do anime (7 cenarios exclusivos!)
+	if theme.Architecture == "Shrine" then
+		buildShrineSetpiece(tf, theme)
+	elseif theme.Architecture == "Academy" then
+		buildAcademySetpiece(tf, theme)
+	elseif theme.Architecture == "Naruto" then
 		buildNarutoSetpiece(tf, theme)
 	elseif theme.Architecture == "OnePiece" then
 		buildOnePieceSetpiece(tf, theme)
+	elseif theme.Architecture == "Bleach" then
+		buildBleachSetpiece(tf, theme)
+	elseif theme.Architecture == "Jujutsu" then
+		buildJujutsuSetpiece(tf, theme)
+	elseif theme.Architecture == "DragonBall" then
+		buildDragonBallSetpiece(tf, theme)
 	else
 		buildCelestialSetpiece(tf, theme)
 	end
 
-	-- 4. Os 3 Pedestais + Selos de Chao + Pilares de Energia por Raridade
+	-- 4. Os 3 Pedestais + Pedras Esculpidas em Anel (estilo arte INVOCACAO) + Selos + Pilares de Energia
 	for i, slotCfg in ipairs(Themes.Slots) do
 		local pick = featured[i]
 		local rarity = pick and pick.Def and pick.Def.Rarity or (if slotCfg.IsHero then "Lendario" else "Epico")
@@ -951,18 +1343,33 @@ local function rebuildThemeScene(theme: Themes.StageTheme, featured: { { Id: str
 		local topY = slotCfg.PedestalHeight
 
 		if slotCfg.IsHero then
-			-- Dais cerimonial elevado em 3 degraus para o Lendario Central
-			makeCyl("HeroStep1", baseCenter + Vector3.new(0, 0.3, 0), 0.6, 9.4, theme.StoneColor, theme.FloorMaterial, tf)
-			makeCyl("HeroStep2", baseCenter + Vector3.new(0, 0.95, 0), 0.7, 8.0, theme.FloorColor:Lerp(theme.StoneColor, 0.5), theme.FloorMaterial, tf)
+			-- Dais cerimonial elevado em 3 degraus + anel de blocos de pedra esculpida (igual a arte INVOCACAO!)
+			makeCyl("HeroStep1", baseCenter + Vector3.new(0, 0.3, 0), 0.6, 9.6, theme.StoneColor, theme.FloorMaterial, tf)
+			makeCyl("HeroStep2", baseCenter + Vector3.new(0, 0.95, 0), 0.7, 8.2, theme.FloorColor:Lerp(theme.StoneColor, 0.5), theme.FloorMaterial, tf)
 			makeCyl("HeroTop", baseCenter + Vector3.new(0, 1.75, 0), 1.0, slotCfg.PedestalRadius * 2, theme.StoneColor, theme.FloorMaterial, tf)
-			-- Anel dourado luminoso na borda superior
-			makeCyl("HeroRimGlow", baseCenter + Vector3.new(0, topY - 0.16, 0), 0.16, slotCfg.PedestalRadius * 2 + 0.34, rInfo.Main, Enum.Material.Neon, tf, 0.22)
-			makeCyl("HeroRimLow", baseCenter + Vector3.new(0, 0.62, 0), 0.12, 9.55, theme.Primary, Enum.Material.Neon, tf, 0.32)
+			-- 12 blocos de pedra esculpida formando o circulo runico ao redor do altar central
+			local ringR = slotCfg.PedestalRadius + 0.55
+			for bIdx = 1, 12 do
+				local a = (bIdx - 1) * (math.pi * 2 / 12)
+				local bx = math.cos(a) * ringR
+				local bz = math.sin(a) * ringR
+				makePart({
+					Name = "AltarStone_" .. bIdx,
+					Size = Vector3.new(1.38, 0.55, 0.92),
+					CFrame = CFrame.new(baseCenter + Vector3.new(bx, topY - 0.14, bz)) * CFrame.Angles(0, -a + math.pi / 2, 0),
+					Color = theme.StoneColor:Lerp(Color3.new(1, 1, 1), 0.08),
+					Material = Enum.Material.Cobblestone,
+					Parent = tf,
+				})
+			end
+			-- Aneis dourados/runicos luminosos na borda superior e inferior
+			makeCyl("HeroRimGlow", baseCenter + Vector3.new(0, topY - 0.12, 0), 0.18, slotCfg.PedestalRadius * 2 + 0.34, rInfo.Main, Enum.Material.Neon, tf, 0.16)
+			makeCyl("HeroRimLow", baseCenter + Vector3.new(0, 0.62, 0), 0.14, 9.75, theme.Primary, Enum.Material.Neon, tf, 0.25)
 		else
 			-- Pedestal lateral elegante para os 2 Epicos
 			makeCyl("SideStep1_" .. i, baseCenter + Vector3.new(0, 0.22, 0), 0.44, slotCfg.PedestalRadius * 2 + 1.1, theme.StoneColor, theme.FloorMaterial, tf)
 			makeCyl("SideTop_" .. i, baseCenter + Vector3.new(0, 0.72, 0), 0.56, slotCfg.PedestalRadius * 2, theme.FloorColor:Lerp(theme.StoneColor, 0.55), theme.FloorMaterial, tf)
-			makeCyl("SideRimGlow_" .. i, baseCenter + Vector3.new(0, topY - 0.15, 0), 0.16, slotCfg.PedestalRadius * 2 + 0.28, rInfo.Main, Enum.Material.Neon, tf, 0.24)
+			makeCyl("SideRimGlow_" .. i, baseCenter + Vector3.new(0, topY - 0.15, 0), 0.16, slotCfg.PedestalRadius * 2 + 0.28, rInfo.Main, Enum.Material.Neon, tf, 0.20)
 		end
 
 		-- Selo/Vortex luminoso girando no topo de cada pedestal

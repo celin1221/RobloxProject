@@ -40,29 +40,32 @@ local function typeColor(t)
 end
 
 --------------------------------------------------------------------
--- Topo: moedas
+-- Topo: moedas (estilo pilulas escuras com brilho dourado/rosa das artes conceituais)
 --------------------------------------------------------------------
 local hud = UI.frame(canvas, { Name = "Hud" })
-local top = UI.frame(hud, { Name = "Top", Size = UDim2.fromScale(0.42, 0.095), Position = UDim2.fromScale(0.02, 0.028), MaxSize = Vector2.new(470, 50) })
+local top = UI.frame(hud, { Name = "Top", Size = UDim2.fromOffset(390, 44), Position = UDim2.new(0, 12, 0, 10) })
 local topLayout = Instance.new("UIListLayout")
 topLayout.FillDirection = Enum.FillDirection.Horizontal
-topLayout.Padding = UDim.new(0.04, 0)
+topLayout.Padding = UDim.new(0, 12)
 topLayout.VerticalAlignment = Enum.VerticalAlignment.Center
 topLayout.SortOrder = Enum.SortOrder.LayoutOrder
 topLayout.Parent = top
-local _, goldLabel = UI.pill(top, "coin", "gold", { Name = "Gold", Size = UDim2.fromScale(0.34, 1), Aspect = 3.1, LayoutOrder = 1 })
-local _, gemsLabel = UI.pill(top, "gem", "gems", { Name = "Gems", Size = UDim2.fromScale(0.27, 1), Aspect = 2.4, LayoutOrder = 2 })
-local _, oreLabel = UI.pill(top, "ore", "ore", { Name = "Ore", Size = UDim2.fromScale(0.29, 1), Aspect = 2.7, LayoutOrder = 3 })
+local goldPill, goldLabel = UI.pill(top, "coin", "gold", { Name = "Gold", Size = UDim2.fromScale(0.35, 1), Aspect = 3.0, LayoutOrder = 1, StrokeColor = T.GoldTrim, StrokeMult = 0.72 })
+local gemsPill, gemsLabel = UI.pill(top, "gem", "gems", { Name = "Gems", Size = UDim2.fromScale(0.28, 1), Aspect = 2.4, LayoutOrder = 2, StrokeColor = T.Palette.gems, StrokeMult = 0.72 })
+local orePill, oreLabel = UI.pill(top, "ore", "ore", { Name = "Ore", Size = UDim2.fromScale(0.30, 1), Aspect = 2.6, LayoutOrder = 3, StrokeColor = T.Palette.ore, StrokeMult = 0.72 })
+local _ = goldPill
+local _2 = gemsPill
+local _3 = orePill
 -- um pequeno respiro a esquerda para o icone que sai da pilula
 local topPad = Instance.new("UIPadding")
-topPad.PaddingLeft = UDim.new(0.02, 0)
+topPad.PaddingLeft = UDim.new(0, 8)
 topPad.Parent = top
 
--- Taxa de gold ao vivo da Base (+X/s logo abaixo da pilula de gold)
+-- Taxa de gold ao vivo da Base (+X/s logo abaixo da pilula de gold, ajustada dinamicamente)
 local liveRateLabel = UI.text(hud, "", {
 	Name = "LiveGoldRate",
-	Size = UDim2.fromScale(0.18, 0.038),
-	Position = UDim2.fromScale(0.032, 0.128),
+	Size = UDim2.fromOffset(120, 18),
+	Position = UDim2.new(0, 22, 0, 56),
 	Role = "Small",
 	Color = "gold",
 	AlignX = Enum.TextXAlignment.Left,
@@ -90,22 +93,40 @@ end
 player:GetAttributeChangedSignal("LiveGoldRate"):Connect(syncLiveGoldRate)
 syncLiveGoldRate()
 
--- Card compacto da Trilha de Objetivos Iniciais (canto superior direito, logo abaixo da engrenagem)
+-- Card compacto da Trilha de Objetivos Iniciais (canto superior direito, com recolhimento rapido no celular)
 local trackBtn, trackFace = UI.button(hud, {
 	Name = "StarterTrack",
 	Color = "panel",
-	Size = UDim2.fromScale(0.25, 0.21),
-	Position = UDim2.fromScale(0.985, 0.20),
+	Size = UDim2.fromOffset(238, 78),
+	Position = UDim2.new(1, -12, 0, 68),
 	AnchorPoint = Vector2.new(1, 0),
 	Corner = 0.16,
 	MaxSize = Vector2.new(255, 86),
 	Visible = false,
 	Sound = false,
 })
-local trackStroke = UI.stroke(trackFace, T.Palette.gold, 1.15)
+local trackStroke = UI.stroke(trackFace, T.GoldTrim, 0.95)
+local trackCollapsed = false
+local trackToggleBtn = Instance.new("TextButton")
+trackToggleBtn.Name = "CollapseToggle"
+trackToggleBtn.Text = "-"
+trackToggleBtn.AutoButtonColor = false
+trackToggleBtn.FontFace = T.Font
+trackToggleBtn.TextScaled = true
+trackToggleBtn.TextColor3 = T.Palette.onDark
+trackToggleBtn.BackgroundColor3 = Color3.fromRGB(24, 30, 68)
+trackToggleBtn.BorderSizePixel = 0
+trackToggleBtn.Size = UDim2.fromOffset(22, 20)
+trackToggleBtn.Position = UDim2.new(1, -6, 0, 4)
+trackToggleBtn.AnchorPoint = Vector2.new(1, 0)
+trackToggleBtn.ZIndex = trackFace.ZIndex + 6
+UI.corner(trackToggleBtn, 0.35)
+UI.stroke(trackToggleBtn, T.GoldTrim, 0.55)
+trackToggleBtn.Parent = trackFace
+
 local trackHeader = UI.text(trackFace, "", {
 	Name = "Header",
-	Size = UDim2.fromScale(0.92, 0.28),
+	Size = UDim2.new(1, -34, 0.28, 0),
 	Position = UDim2.fromScale(0.04, 0.06),
 	Role = "Small",
 	Color = "gold",
@@ -133,6 +154,23 @@ local trackFoot = UI.text(trackFace, "", {
 local currentTrackStep = nil
 local currentTrackDone = false
 local claimingTrack = false
+local layoutHud -- forward-declarada para sincronizar tamanho do card recolhido/expandido
+
+local function applyTrackCollapseState()
+	trackToggleBtn.Text = if trackCollapsed then "+" else "-"
+	trackDesc.Visible = not trackCollapsed
+	trackFoot.Visible = not trackCollapsed
+	trackHeader.Size = if trackCollapsed then UDim2.new(1, -36, 0.76, 0) else UDim2.new(1, -34, 0.28, 0)
+	trackHeader.Position = if trackCollapsed then UDim2.fromScale(0.05, 0.12) else UDim2.fromScale(0.04, 0.06)
+	if layoutHud then
+		layoutHud()
+	end
+end
+trackToggleBtn.Activated:Connect(function()
+	trackCollapsed = not trackCollapsed
+	UI.play("click")
+	applyTrackCollapseState()
+end)
 
 local function refreshStarterTrack()
 	if not profile or not profile.StarterChosen then
@@ -154,6 +192,11 @@ local function refreshStarterTrack()
 	trackHeader.Text = string.format("GUIA %d/%d \u{b7} %s", step.Index, #StarterTrack.Steps, step.Title)
 	trackDesc.Text = step.Desc
 	if done then
+		-- Quando concluida, expande automaticamente para o jogador ver o resgate
+		if trackCollapsed then
+			trackCollapsed = false
+			applyTrackCollapseState()
+		end
 		UI.paint(trackBtn, "green")
 		trackStroke.Color = T.Palette.gold
 		trackFoot.TextColor3 = T.Palette.gold
@@ -163,7 +206,7 @@ local function refreshStarterTrack()
 		local pGui = player:FindFirstChildOfClass("PlayerGui")
 		local guideHidden = pGui ~= nil and pGui:GetAttribute("TutorialGuideHidden") == true
 		if step.WorldTarget then
-			trackStroke.Color = if guideHidden then T.Palette.grey else T.Palette.gold
+			trackStroke.Color = if guideHidden then T.Palette.grey else T.GoldTrim
 			trackFoot.TextColor3 = if guideHidden then T.Palette.inkSoft else T.Palette.gold
 			trackFoot.Text = string.format("%d/%d \u{b7} %s \u{b7} Trilha %s", have, need, step.RewardText, if guideHidden then "OFF" else "ON")
 		else
@@ -208,24 +251,85 @@ trackBtn.Activated:Connect(function()
 end)
 
 --------------------------------------------------------------------
--- Menu 3x2 (acima da zona do analogico)
+-- Menu VERTICAL na lateral esquerda (1 coluna no PC; grade vertical compacta + recolher no celular)
+-- Todos os icones com fundo animado tematico (raios celestiais + onda glossy)
 --------------------------------------------------------------------
-local menu = UI.frame(hud, { Name = "Menu", Size = UDim2.fromScale(0.3, 0.4), Position = UDim2.fromScale(0.02, 0.20), Aspect = 1.55, AspectAxis = Enum.DominantAxis.Height, MaxSize = Vector2.new(330, 213) })
+local menuDrawerOpen = true
+local menuToggleBtn = UI.button(hud, {
+	Name = "MenuToggle",
+	Text = "MENU",
+	Layout = "text",
+	Color = "ribbonIndigo",
+	AnimatedBg = true,
+	Role = "Small",
+	Size = UDim2.fromOffset(78, 34),
+	Position = UDim2.new(0, 12, 0, 52),
+	Corner = 0.45,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.72,
+	Visible = false,
+	ZIndex = 6,
+	OnClick = function()
+		menuDrawerOpen = not menuDrawerOpen
+		if layoutHud then
+			layoutHud()
+		end
+	end,
+})
+-- Permite altura compacta de 34px no botao recolher apenas no celular (sem quebrar toque)
+do
+	local sc = menuToggleBtn:FindFirstChildOfClass("UISizeConstraint")
+	if sc then
+		sc.MinSize = Vector2.new(78, 34)
+	end
+end
+
+local menuDock, menuDockFace = UI.panel(hud, {
+	Name = "MenuDock",
+	Color = "slot",
+	Transparency = 0.14,
+	Corner = 0.08,
+	Shadow = false,
+	Sheen = false,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.78,
+	Size = UDim2.fromOffset(72, 380),
+	Position = UDim2.new(0, 12, 0.5, 14),
+	AnchorPoint = Vector2.new(0, 0.5),
+	ZIndex = 2,
+})
+local menu = UI.frame(menuDockFace, {
+	Name = "Menu",
+	Size = UDim2.fromScale(1, 1),
+	Position = UDim2.fromScale(0, 0),
+	ZIndex = 3,
+})
 local MENU = {
 	{ "Equipe", "team", "EQUIPE", "blue" }, -- tela de Equipe (EquipeClient); golpes e doces abrem pelo cartao do personagem
 	{ "Bag", "bag", "MOCHILA", "green" },
 	{ "Base", "house", "BASE", "orange" },
-	{ "Shop", "shop", "LOJA", "teal" },
+	{ "Shop", "shop", "LOJA", "ribbonPink" },
 	{ "Rewards", "gift", "PR\u{ca}MIOS", "purple" },
 	{ "Album", "book", "\u{c1}LBUM", "red" },
 }
 local menuButtons = {}
 local menuPulseFrames = {}
 for i, e in ipairs(MENU) do
-	local col, row = (i - 1) % 3, (i - 1) // 3
 	local btn = UI.button(menu, {
-		Name = e[1] .. "Button", Icon = e[2], Text = e[3], Color = e[4], Layout = "stack", Role = "Small",
-		Size = UDim2.fromScale(0.29, 0.42), Position = UDim2.fromScale(col * 0.355, row * 0.55), Aspect = 1, Corner = 0.26,
+		Name = e[1] .. "Button",
+		Icon = e[2],
+		Text = e[3],
+		Color = e[4],
+		Layout = "stack",
+		AnimatedBg = true,
+		AnimSpeed = 24 + (i % 3) * 6,
+		Role = "Small",
+		Size = UDim2.fromOffset(56, 56),
+		Position = UDim2.fromOffset(8, 8 + (i - 1) * 62),
+		Corner = 0.28,
+		StrokeColor = T.Outline,
+		StrokeMult = 0.88,
+		ZIndex = 4,
 		OnClick = function()
 			if not profile or not profile.StarterChosen then
 				return
@@ -233,18 +337,37 @@ for i, e in ipairs(MENU) do
 			UI.open(e[1])
 		end,
 	})
+	-- Borda interna dourada sutil nos icones do menu vertical
+	local bFace = btn:FindFirstChild("Face")
+	if bFace then
+		local goldRim = Instance.new("Frame")
+		goldRim.Name = "GoldInnerRim"
+		goldRim.Size = UDim2.new(1, -4, 1, -4)
+		goldRim.Position = UDim2.fromScale(0.5, 0.5)
+		goldRim.AnchorPoint = Vector2.new(0.5, 0.5)
+		goldRim.BackgroundTransparency = 1
+		goldRim.ZIndex = bFace.ZIndex + 1
+		UI.corner(goldRim, 0.25)
+		local gs = Instance.new("UIStroke")
+		gs.Color = T.GoldTrim
+		gs.Thickness = 1.4
+		gs.Transparency = 0.32
+		gs.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		gs.Parent = goldRim
+		goldRim.Parent = bFace
+	end
 	menuButtons[e[1]] = btn
 
 	-- Brilho piscante de tutorial no botao do HUD quando a missao atual pede este menu
 	local pulse = Instance.new("Frame")
 	pulse.Name = "TutorialPulse"
-	pulse.Size = UDim2.fromScale(1.12, 1.12)
+	pulse.Size = UDim2.fromScale(1.14, 1.14)
 	pulse.Position = UDim2.fromScale(0.5, 0.5)
 	pulse.AnchorPoint = Vector2.new(0.5, 0.5)
 	pulse.BackgroundColor3 = Color3.fromRGB(255, 224, 92)
 	pulse.BackgroundTransparency = 0.72
 	pulse.BorderSizePixel = 0
-	pulse.ZIndex = (btn.ZIndex or 2) + 8
+	pulse.ZIndex = (btn.ZIndex or 4) + 8
 	pulse.Visible = false
 	pulse.Active = false
 	local pc = Instance.new("UICorner")
@@ -287,6 +410,13 @@ RunService.RenderStepped:Connect(function()
 	local targetMenu = if profile and profile.StarterChosen and currentTrackStep and not currentTrackDone and not UI.inBattle()
 		then currentTrackStep.PulseMenu
 		else nil
+	-- Se o tutorial apontar para um botao enquanto a gaveta mobile estiver fechada, abre automaticamente
+	if targetMenu and not menuDrawerOpen then
+		menuDrawerOpen = true
+		if layoutHud then
+			layoutHud()
+		end
+	end
 	local blink = 0.5 + 0.5 * math.sin(os.clock() * 6.5)
 	for id, pulse in pairs(menuPulseFrames) do
 		local active = (id == targetMenu)
@@ -308,8 +438,20 @@ RunService.RenderStepped:Connect(function()
 		trackStroke.Thickness = 2.2 + 2.2 * blink
 	end
 end)
--- Configuracoes: engrenagem no canto de cima a direita + botao discreto da Arena PvP ao lado
-local settingsButton = UI.button(hud, { Name = "SettingsButton", Icon = "gear", Color = "grey", Layout = "icon", Size = UDim2.fromScale(0.10, 0.12), Position = UDim2.fromScale(0.985, 0.028), AnchorPoint = Vector2.new(1, 0), Aspect = 1, AspectAxis = Enum.DominantAxis.Height, MaxSize = Vector2.new(52, 52), Corner = 0.3,
+
+-- Configuracoes: orbe circular glossy no canto superior direito + botao Arena PvP ao lado
+local settingsButton = UI.button(hud, {
+	Name = "SettingsButton",
+	Icon = "gear",
+	Color = "silver",
+	Circular = true,
+	AnimatedBg = true,
+	Layout = "icon",
+	Size = UDim2.fromOffset(48, 48),
+	Position = UDim2.new(1, -12, 0, 10),
+	AnchorPoint = Vector2.new(1, 0),
+	Aspect = 1,
+	MaxSize = Vector2.new(52, 52),
 	OnClick = function()
 		UI.open("Settings")
 	end,
@@ -320,12 +462,13 @@ local pvpButton = UI.button(hud, {
 	Text = "PVP",
 	Color = "red",
 	Layout = "row",
+	AnimatedBg = true,
 	Role = "Small",
-	Size = UDim2.fromOffset(92, 50),
-	Position = UDim2.new(0.985, -62, 0.028, 0),
+	Size = UDim2.fromOffset(92, 48),
+	Position = UDim2.new(1, -70, 0, 10),
 	AnchorPoint = Vector2.new(1, 0),
-	Corner = 0.3,
-	MaxSize = Vector2.new(100, 52),
+	Corner = 0.38,
+	MaxSize = Vector2.new(104, 52),
 	OnClick = function()
 		if not profile or not profile.StarterChosen then
 			return
@@ -334,23 +477,127 @@ local pvpButton = UI.button(hud, {
 	end,
 })
 
--- Posiciona o botao PVP ao lado da engrenagem e a Trilha Inicial abaixo sem colisoes
-local function layoutRightStack()
-	local h = hud.AbsoluteSize.Y
-	if h < 40 then
+-- Layout completo responsivo (PC / Tablet / Celular pequeno 667x375):
+--   - PC (H > 460): trilho VERTICAL unico (1 coluna x 6 icones) na esquerda, sem encostar no topo ou base.
+--   - Celular (H <= 460): trilho vertical compacto (2 colunas x 3 linhas) 100% ACIMA do analogico (Y < 62%)
+--     com botao "MENU" para recolher/expandir, pilulas compactas no topo e card de guia recolhivel a direita.
+layoutHud = function()
+	local W, H = hud.AbsoluteSize.X, hud.AbsoluteSize.Y
+	if W < 40 or H < 40 then
 		return
 	end
-	local topY = math.floor(h * 0.028)
-	local gearW = math.max(T.TouchMin, math.floor(settingsButton.AbsoluteSize.X))
-	local gearH = math.max(T.TouchMin, math.floor(settingsButton.AbsoluteSize.Y))
-	local pvpW = math.clamp(math.floor(gearH * 1.8), 80, 100)
-	pvpButton.Size = UDim2.fromOffset(pvpW, gearH)
-	pvpButton.Position = UDim2.new(0.985, -(gearW + 10), 0, topY)
-	trackBtn.Position = UDim2.new(0.985, 0, 0, topY + gearH + 14)
+	local compact = (H <= 460 or W <= 820)
+	local marginX = if compact then 8 else 14
+	local topY = if compact then 6 else 12
+
+	-- 1. Topo moedas (compacto no celular para nao colidir com PVP/Engrenagem e com folga entre icones)
+	local pillH = if compact then math.clamp(math.floor(H * 0.105), 32, 38) else math.clamp(math.floor(H * 0.068), 42, 48)
+	local topW = math.min(if compact then math.floor(W * 0.58) else 440, W - 165)
+	top.Size = UDim2.fromOffset(math.max(200, topW), pillH)
+	top.Position = UDim2.new(0, marginX, 0, topY)
+	topLayout.Padding = UDim.new(0, if compact then 12 else 18)
+
+	-- 2. Taxa ao vivo de gold logo abaixo da pilula de Gold (ou ao lado no celular)
+	liveRateLabel.Position = UDim2.new(0, marginX + 12, 0, topY + pillH + 2)
+	liveRateLabel.Size = UDim2.fromOffset(120, if compact then 14 else 18)
+
+	-- 3. Direita: Engrenagem + PVP + Trilha Inicial (compacta e recolhivel no celular)
+	local gearSz = if compact then math.clamp(math.floor(H * 0.12), 40, 44) else math.clamp(math.floor(H * 0.072), 46, 52)
+	settingsButton.Size = UDim2.fromOffset(gearSz, gearSz)
+	settingsButton.Position = UDim2.new(1, -marginX, 0, topY)
+	local pvpW = if compact then math.clamp(math.floor(gearSz * 1.72), 72, 84) else math.clamp(math.floor(gearSz * 1.9), 84, 102)
+	pvpButton.Size = UDim2.fromOffset(pvpW, gearSz)
+	pvpButton.Position = UDim2.new(1, -(marginX + gearSz + 8), 0, topY)
+
+	local trackW = if compact then math.clamp(math.floor(W * 0.27), 166, 204) else 242
+	local trackH = if trackCollapsed then 32 elseif compact then 64 else 80
+	trackBtn.Size = UDim2.fromOffset(trackW, trackH)
+	trackBtn.Position = UDim2.new(1, -marginX, 0, topY + gearSz + (if compact then 6 else 12))
+
+	-- 4. Menu VERTICAL na lateral esquerda
+	local topClear = topY + pillH + (if liveRateLabel.Visible and not compact then 20 else 5)
+	if compact then
+		-- Celular: trilho vertical compacto (2 colunas x 3 linhas = 44px) 100% ACIMA do analogico (Y < 62%)
+		-- + alca lateral de recolher/abrir para liberar a tela inteira com 1 toque!
+		menuToggleBtn.Visible = true
+		local thumbTop = math.floor(H * T.Safe.Thumbstick[2]) - 4
+		local dockTop = topClear
+		local availH = math.max(138, thumbTop - dockTop)
+		local pad = 4
+		local gap = 4
+		local btnSz = math.clamp(math.floor((availH - pad * 2 - gap * 2) / 3), T.TouchMin, 48)
+		local cols, rows = 2, 3
+		local dockW = pad * 2 + cols * btnSz + (cols - 1) * gap
+		local dockH = pad * 2 + rows * btnSz + (rows - 1) * gap
+		menuDock.AnchorPoint = Vector2.new(0, 0)
+		menuDock.Size = UDim2.fromOffset(dockW, dockH)
+		menuDock.Position = UDim2.new(0, marginX, 0, dockTop)
+		menuDock.Visible = menuDrawerOpen
+
+		if menuDrawerOpen then
+			-- Alca compacta colada no topo direito da doca vertical (nao rouba altura acima do analogico!)
+			menuToggleBtn.Size = UDim2.fromOffset(32, 34)
+			menuToggleBtn.Position = UDim2.new(0, marginX + dockW + 4, 0, dockTop)
+			UI.setText(menuToggleBtn, "<")
+			local sc = menuToggleBtn:FindFirstChildOfClass("UISizeConstraint")
+			if sc then
+				sc.MinSize = Vector2.new(32, 34)
+			end
+		else
+			menuToggleBtn.Size = UDim2.fromOffset(82, 36)
+			menuToggleBtn.Position = UDim2.new(0, marginX, 0, dockTop)
+			UI.setText(menuToggleBtn, "MENU")
+			local sc = menuToggleBtn:FindFirstChildOfClass("UISizeConstraint")
+			if sc then
+				sc.MinSize = Vector2.new(76, 36)
+			end
+		end
+
+		-- No celular, posiciona LiveGoldRate discretamente a direita da alca para nunca encostar na doca
+		liveRateLabel.Position = UDim2.new(0, marginX + (if menuDrawerOpen then dockW + 42 else 94), 0, topY + pillH + 4)
+
+		-- Preenche em ordem VERTICAL (coluna 1 de cima pra baixo, depois coluna 2)
+		for idx, e in ipairs(MENU) do
+			local btn = menuButtons[e[1]]
+			local c = (idx - 1) // rows
+			local r = (idx - 1) % rows
+			btn.Size = UDim2.fromOffset(btnSz, btnSz)
+			btn.Position = UDim2.fromOffset(pad + c * (btnSz + gap), pad + r * (btnSz + gap))
+			local minC = btn:FindFirstChildOfClass("UISizeConstraint")
+			if minC then
+				minC.MinSize = Vector2.new(btnSz, btnSz)
+			end
+		end
+	else
+		-- Desktop / Tablet: trilho VERTICAL puro (1 coluna x 6 icones empilhados na esquerda)
+		menuToggleBtn.Visible = false
+		menuDock.Visible = true
+		local bottomClear = math.floor(H * 0.05)
+		local availH = math.max(290, H - topClear - bottomClear)
+		local pad = 7
+		local gap = 7
+		local btnSz = math.clamp(math.floor((availH - pad * 2 - gap * 5) / #MENU), 46, 62)
+		local dockW = pad * 2 + btnSz
+		local dockH = pad * 2 + #MENU * btnSz + (#MENU - 1) * gap
+		local centerY = topClear + math.floor((availH - dockH) / 2)
+		menuDock.AnchorPoint = Vector2.new(0, 0)
+		menuDock.Size = UDim2.fromOffset(dockW, dockH)
+		menuDock.Position = UDim2.new(0, marginX, 0, math.max(topClear, centerY))
+
+		for idx, e in ipairs(MENU) do
+			local btn = menuButtons[e[1]]
+			btn.Size = UDim2.fromOffset(btnSz, btnSz)
+			btn.Position = UDim2.fromOffset(pad, pad + (idx - 1) * (btnSz + gap))
+			local minC = btn:FindFirstChildOfClass("UISizeConstraint")
+			if minC then
+				minC.MinSize = Vector2.new(T.TouchMin, T.TouchMin)
+			end
+		end
+	end
 end
-hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutRightStack)
-settingsButton:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutRightStack)
-task.defer(layoutRightStack)
+hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutHud)
+liveRateLabel:GetPropertyChangedSignal("Visible"):Connect(layoutHud)
+task.defer(layoutHud)
 
 -- ponto vermelho dos Premios (RewardsClient marca o atributo RewardsBadge no PlayerGui)
 local badge = UI.frame(menuButtons.Rewards, { Name = "Badge", Size = UDim2.fromScale(0.36, 0.36), Position = UDim2.fromScale(0.95, -0.08), AnchorPoint = Vector2.new(0.5, 0), Color = "red", Aspect = 1, ZIndex = 4, Visible = false })
@@ -1632,7 +1879,7 @@ local function apply(p)
 		end
 		UI.badge(menuButtons.Album, albumPending)
 	end
-	layoutRightStack()
+	layoutHud()
 	if not p.StarterChosen then
 		hud.Visible = false
 		if not starterWin.IsOpen() then

@@ -162,7 +162,9 @@ function SummonService.Summon(player: Player, portalId: string, count: number, b
 	if not data then
 		return false, "Dados ainda carregando."
 	end
-	local quick = count == Benefits.QuickSummonCount and Benefits.Has(data, "InvocacaoRapida")
+	local quick = count == Benefits.QuickSummonCount
+		and Benefits.Has(data, "InvocacaoRapida")
+		and (not data.Settings or data.Settings.FastSummon3x ~= false)
 	if count ~= 1 and count ~= 10 and not quick then
 		return false, "Quantidade inv\u{e1}lida."
 	end

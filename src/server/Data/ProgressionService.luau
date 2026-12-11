@@ -336,6 +336,9 @@ local function autoHeal(player: Player, battle, lines)
 	if not data or battle.Mode == "Tower" or not Benefits.Has(data, "CuraAutomatica") then
 		return
 	end
+	if data.Settings and data.Settings.AutoHealOn == false then
+		return
+	end
 	for _, uid in ipairs(data.Team) do
 		local m = data.Collection[uid]
 		if m then

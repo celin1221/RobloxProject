@@ -2070,8 +2070,10 @@ assert(bcSrc37:find("TowerRunModifiers", 1, true) and bcSrc37:find("tower_token"
 assert(bcSrc37:find("PauseBattleBtn", 1, true) and bcSrc37:find("EquipBar", 1, true) and bcSrc37:find("setEquippedBadges", 1, true),
     "BattleClient must include PauseBattleBtn and EquipBar/setEquippedBadges on player cards")
 local uiMod37 = require(rs.UI:Clone())
-assert(uiMod37.Icons.tower_token == 84773317662173 and uiMod37.TowerTokenCustomId == 104480814023918,
-    "UI.Icons.tower_token must use guaranteed visible ticket fallback + auto-upgrade probe to 104480814023918")
+assert(uiMod37.Icons.tower_token == 132438269579323 and uiMod37.TowerTokenCustomId == 132438269579323,
+    "UI.Icons.tower_token must use approved owner Image ID 132438269579323")
+assert(uiMod37.Icons.insignia_dragonball == 96132453111119 and uiMod37.Icons.banner_dragonball == 127052899928956,
+    "UI.Icons DragonBall insignia/banner must use approved owner Image IDs")
 assert(sg:FindFirstChild("RewardPopupGui") and sg.RewardPopupGui:IsA("ScreenGui") and sg.RewardPopupGui:FindFirstChild("RewardPopupClient"),
     "StarterGui.RewardPopupGui must exist as ScreenGui with RewardPopupClient")
 local rpcSrc37 = sg.RewardPopupGui.RewardPopupClient.Source

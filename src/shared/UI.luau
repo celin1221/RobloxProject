@@ -13,6 +13,7 @@
 ]]
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
@@ -26,11 +27,10 @@ UI.Theme = T
 UI.P = T.Palette
 
 -- Icones (desenhados para o jogo; arquivos em C:\Blender\UI\icones)
--- tower_token usa ticket (aprovado para o Place) como base garantida e sobe automaticamente
--- para a arte dedicada 104480814023918 assim que o ativo estiver liberado para o Universo.
-UI.TowerTokenCustomId = 104480814023918
+-- tower_token usa a arte dedicada aprovada pela conta dona do Universo (132438269579323).
+UI.TowerTokenCustomId = 132438269579323
 UI.Icons = {
-	coin = 118743113406257, gem = 83435521270134, ore = 115504640219833, tower_token = 84773317662173, team = 100176500204648,
+	coin = 118743113406257, gem = 83435521270134, ore = 115504640219833, tower_token = 132438269579323, team = 100176500204648,
 	bag = 107691528595488, house = 129625179805204, shop = 82571282997846, gift = 135394029545926,
 	portal = 124302809506337, tower = 99196332730743, sword = 116765767066122, swap = 118546365097162,
 	run = 138859658767837, flag = 114050251606888, chest = 140132787874352, clock = 77329952900195,
@@ -42,12 +42,12 @@ UI.Icons = {
 	doce_comum = 135488822674293, doce_raro = 132697637242766, doce_epico = 140556027915418, gear = 80957102713866,
 	ore_hp = 98190850262557, ore_def = 81379071551950, ore_vel = 131534143692832, ore_atq = 94276779585364,
 	music = 95544281526372, speaker = 136399284995956, sparkle = 84255360310628,
-	summon_sunburst = 139837721546408, banner_todos = 80124787437807, banner_recrutas = 101527404037740, banner_onepiece = 88088550646321, banner_naruto = 90282977605958, banner_bleach = 77274797232236, banner_jujutsu = 140680943806077, banner_dragonball = 86187786633555,
+	summon_sunburst = 139837721546408, banner_todos = 80124787437807, banner_recrutas = 101527404037740, banner_onepiece = 88088550646321, banner_naruto = 90282977605958, banner_bleach = 77274797232236, banner_jujutsu = 140680943806077, banner_dragonball = 127052899928956,
 	-- classes (selos redondos: Blender/UI/icones/classe_*.png)
 	classe_espadachim = 107664037444284, classe_lutador = 116069555686683,
 	classe_mago = 139698755747879, classe_atirador = 123518987490984,
 	-- insignias dos ginasios de anime (Blender/UI/icones/insignia_*.png)
-	insignia_naruto = 78965692677391, insignia_onepiece = 112911216601734, insignia_bleach = 102949134179674, insignia_jujutsu = 82094936324685, insignia_dragonball = 118201028417794,
+	insignia_naruto = 78965692677391, insignia_onepiece = 112911216601734, insignia_bleach = 102949134179674, insignia_jujutsu = 82094936324685, insignia_dragonball = 96132453111119,
 	-- tipos antigos (mantidos por compatibilidade visual)
 	tipo_fogo = 75267357253313, tipo_agua = 80328198116962, tipo_natureza = 114992050529106,
 	tipo_raio = 72227189979725, tipo_luz = 109203429684282, tipo_trevas = 109541332454865,
@@ -127,6 +127,14 @@ local function colorOf(c)
 	return c
 end
 
+local function singleColorOf(c): Color3
+	c = colorOf(c)
+	if typeof(c) == "table" then
+		return c[1]
+	end
+	return c
+end
+
 -- Degrade (topo, base) a partir de uma cor ou par de cores
 local function pair(c)
 	c = colorOf(c)
@@ -134,7 +142,7 @@ local function pair(c)
 		return c[1], c[2]
 	end
 	local h, s, v = c:ToHSV()
-	return Color3.fromHSV(h, math.max(0, s - 0.1), math.min(1, v + 0.16)), c
+	return Color3.fromHSV(h, math.max(0, s - 0.12), math.min(1, v + 0.18)), c
 end
 UI.pair = pair
 
@@ -143,7 +151,204 @@ local function shadeOf(c)
 	local _, bottom = pair(c)
 	local h, s, v = bottom:ToHSV()
 	h = (h + (if h < 0.6 then 0.04 else -0.04)) % 1
-	return Color3.fromHSV(h, math.min(1, s + 0.10), math.max(0.06, v * 0.52))
+	return Color3.fromHSV(h, math.min(1, s + 0.12), math.max(0.06, v * 0.48))
+end
+
+--------------------------------------------------------------------
+-- Motor de Fundos Animados de Icones (unico RenderStepped a 60 FPS)
+--------------------------------------------------------------------
+local animatedBgs = {} -- [container] = { Rays = ImageLabel?, WaveGrad = UIGradient?, Pulse = Frame?, Speed = number, Phase = number }
+local animBgClock = 0
+local animBgStarted = false
+
+local function isHierarchyVisible(obj: Instance?): boolean
+	local cur = obj
+	while cur do
+		if cur:IsA("GuiObject") and not cur.Visible then
+			return false
+		elseif cur:IsA("ScreenGui") then
+			return cur.Enabled
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
+local function ensureAnimBgLoop()
+	if animBgStarted then
+		return
+	end
+	animBgStarted = true
+	RunService.RenderStepped:Connect(function(dt)
+		animBgClock += math.min(dt, 0.05)
+		local pg = player and player:FindFirstChildOfClass("PlayerGui")
+		local fxEnabled = (not pg) or (pg:GetAttribute("MapFx") ~= false)
+		for holder, entry in pairs(animatedBgs) do
+			if not holder.Parent then
+				animatedBgs[holder] = nil
+			elseif fxEnabled and isHierarchyVisible(holder) then
+				local t = animBgClock + entry.Phase
+				if entry.Rays and entry.Rays.Parent then
+					entry.Rays.Rotation = (t * entry.Speed) % 360
+				end
+				if entry.WaveGrad and entry.WaveGrad.Parent then
+					-- onda diagonal suave passando periodicamente sobre o icone
+					local cycle = (t * 0.55) % 2.4
+					local u = if cycle < 1.1 then (cycle / 1.1) * 2.2 - 1.1 else 1.2
+					entry.WaveGrad.Offset = Vector2.new(u, 0)
+				end
+				if entry.Pulse and entry.Pulse.Parent then
+					entry.Pulse.BackgroundTransparency = 0.78 + 0.14 * (0.5 + 0.5 * math.sin(t * 2.6))
+				end
+			end
+		end
+	end)
+end
+
+-- Anexa um fundo animado tematico (raios giratorios + onda de brilho + brilho glossy de orbe/botao)
+function UI.attachAnimatedBg(face: GuiObject, opts)
+	opts = opts or {}
+	local existing = face:FindFirstChild("_AnimBg")
+	if existing then
+		existing:Destroy()
+	end
+	local cornerR = opts.Corner or T.Corner.Button
+	local bg = Instance.new("Frame")
+	bg.Name = "_AnimBg"
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.Position = UDim2.fromScale(0, 0)
+	bg.BackgroundTransparency = 1
+	bg.BorderSizePixel = 0
+	bg.ClipsDescendants = true
+	bg.ZIndex = face.ZIndex
+	local bc = Instance.new("UICorner")
+	bc.CornerRadius = UDim.new(cornerR, 0)
+	bc.Parent = bg
+
+	-- Camada 1: Raios celestiais girando suavemente atras do icone
+	local rays = Instance.new("ImageLabel")
+	rays.Name = "Rays"
+	rays.BackgroundTransparency = 1
+	rays.BorderSizePixel = 0
+	rays.AnchorPoint = Vector2.new(0.5, 0.5)
+	rays.Position = UDim2.fromScale(0.5, 0.5)
+	rays.Size = UDim2.fromScale(1.9, 1.9)
+	rays.Image = "rbxassetid://" .. tostring(UI.Icons.summon_sunburst)
+	rays.ImageColor3 = opts.RayColor or Color3.fromRGB(255, 248, 224)
+	rays.ImageTransparency = opts.RayTransparency or 0.72
+	rays.ScaleType = Enum.ScaleType.Stretch
+	rays.ZIndex = face.ZIndex
+	rays.Parent = bg
+
+	-- Camada 2: Brilho interno pulsante
+	local pulse = Instance.new("Frame")
+	pulse.Name = "Pulse"
+	pulse.Size = UDim2.fromScale(1, 1)
+	pulse.BackgroundColor3 = opts.PulseColor or Color3.fromRGB(255, 244, 210)
+	pulse.BackgroundTransparency = 0.84
+	pulse.BorderSizePixel = 0
+	pulse.ZIndex = face.ZIndex
+	local pc = Instance.new("UICorner")
+	pc.CornerRadius = UDim.new(cornerR, 0)
+	pc.Parent = pulse
+	local pg = Instance.new("UIGradient")
+	pg.Rotation = 90
+	pg.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(0.55, 0.75),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	pg.Parent = pulse
+	pulse.Parent = bg
+
+	-- Camada 3: Faixa de reflexo diagonal animada
+	local wave = Instance.new("Frame")
+	wave.Name = "Wave"
+	wave.Size = UDim2.fromScale(1, 1)
+	wave.BackgroundColor3 = Color3.new(1, 1, 1)
+	wave.BackgroundTransparency = 0
+	wave.BorderSizePixel = 0
+	wave.ZIndex = face.ZIndex
+	local wc = Instance.new("UICorner")
+	wc.CornerRadius = UDim.new(cornerR, 0)
+	wc.Parent = wave
+	local wg = Instance.new("UIGradient")
+	wg.Rotation = 34
+	wg.Offset = Vector2.new(-1.1, 0)
+	wg.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.38, 1),
+		NumberSequenceKeypoint.new(0.5, opts.WaveTransparency or 0.62),
+		NumberSequenceKeypoint.new(0.62, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	wg.Parent = wave
+	wave.Parent = bg
+
+	-- Camada 4: Brilho especular glossy no topo (estilo orbe/botao anime)
+	if opts.Gloss ~= false then
+		local gloss = Instance.new("Frame")
+		gloss.Name = "TopGloss"
+		if opts.Circular then
+			gloss.Size = UDim2.fromScale(0.46, 0.24)
+			gloss.Position = UDim2.fromScale(0.32, 0.19)
+			gloss.AnchorPoint = Vector2.new(0.5, 0.5)
+			gloss.Rotation = -28
+			gloss.BackgroundTransparency = 0.28
+		else
+			gloss.Size = UDim2.fromScale(0.84, 0.30)
+			gloss.Position = UDim2.fromScale(0.5, 0.06)
+			gloss.AnchorPoint = Vector2.new(0.5, 0)
+			gloss.BackgroundTransparency = 0.58
+		end
+		gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+		gloss.BorderSizePixel = 0
+		gloss.ZIndex = face.ZIndex
+		local gc = Instance.new("UICorner")
+		gc.CornerRadius = UDim.new(0.5, 0)
+		gc.Parent = gloss
+		local gg = Instance.new("UIGradient")
+		gg.Rotation = 90
+		gg.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 0.85),
+		})
+		gg.Parent = gloss
+		gloss.Parent = bg
+
+		if opts.Circular then
+			local dot = Instance.new("Frame")
+			dot.Name = "SpecDot"
+			dot.Size = UDim2.fromScale(0.14, 0.14)
+			dot.Position = UDim2.fromScale(0.18, 0.34)
+			dot.AnchorPoint = Vector2.new(0.5, 0.5)
+			dot.BackgroundColor3 = Color3.new(1, 1, 1)
+			dot.BackgroundTransparency = 0.32
+			dot.BorderSizePixel = 0
+			dot.ZIndex = face.ZIndex
+			local dc = Instance.new("UICorner")
+			dc.CornerRadius = UDim.new(0.5, 0)
+			dc.Parent = dot
+			dot.Parent = bg
+		end
+	end
+
+	bg.Parent = face
+	face.ChildAdded:Connect(function(ch)
+		if ch:IsA("UIGridStyleLayout") and bg.Parent then
+			bg:Destroy()
+		end
+	end)
+
+	animatedBgs[bg] = {
+		Rays = rays,
+		WaveGrad = wg,
+		Pulse = pulse,
+		Speed = opts.Speed or 28,
+		Phase = (opts.Phase ~= nil and opts.Phase) or (math.random() * 6.28),
+	}
+	ensureAnimBgLoop()
+	return bg
 end
 
 -- Textura diagonal de luz (3 bandas a 38 graus, padrao patterns.py da skill roblox-ui)
@@ -503,7 +708,7 @@ function UI.text(parent, text, p)
 	l.TextWrapped = p.Wrap ~= false
 	l.RichText = p.Rich == true
 	l.Text = text or ""
-	l.TextColor3 = colorOf(p.Color or "onDark")
+	l.TextColor3 = singleColorOf(p.Color or "onDark")
 	l.TextXAlignment = p.AlignX or Enum.TextXAlignment.Center
 	l.TextYAlignment = p.AlignY or Enum.TextYAlignment.Center
 	setCommon(l, p, parent)
@@ -598,7 +803,7 @@ function UI.panel(parent, p)
 	return holder, face
 end
 
--- Troca a cor de um painel/botao/frame ja criado
+-- Troca a cor de um painel/botao/frame ja criado (inclui fitas de cabecalho Ribbon)
 function UI.paint(holder, color)
 	local face = holder:FindFirstChild("Face")
 	local top, bottom = pair(color)
@@ -615,6 +820,13 @@ function UI.paint(holder, color)
 	local sh = holder:FindFirstChild("Shadow")
 	if sh then
 		sh.BackgroundColor3 = shadeOf(color)
+	end
+	-- Se for um cabecalho em fita (Ribbon), atualiza tambem as pontas dobradas
+	for _, tailName in ipairs({ "TailL", "TailR" }) do
+		local tail = holder:FindFirstChild(tailName)
+		if tail and tail:IsA("Frame") then
+			tail.BackgroundColor3 = shadeOf(color)
+		end
 	end
 end
 
@@ -663,11 +875,21 @@ end
 -- Botao
 --------------------------------------------------------------------
 -- p: Text, Icon, Color, Role, Layout ("row" icone a esquerda | "stack" icone em cima | "icon"),
---    OnClick, Sound (nome; false = mudo), Disabled
+--    OnClick, Sound (nome; false = mudo), Disabled, AnimatedBg, Circular
 function UI.button(parent, p)
 	p = p or {}
 	p.Class = "TextButton"
-	p.Corner = p.Corner or T.Corner.Button
+	if p.Circular then
+		p.Corner = 0.5
+		p.Aspect = p.Aspect or 1
+	else
+		p.Corner = p.Corner or T.Corner.Button
+	end
+	local layout = p.Layout or (if p.Icon and p.Text then "row" elseif p.Icon then "icon" else "text")
+	local wantsAnimBg = if p.AnimatedBg ~= nil then p.AnimatedBg else (layout == "stack" or layout == "icon" or p.Circular == true)
+	if wantsAnimBg then
+		p.Sheen = false
+	end
 	local holder, face = UI.panel(parent, p)
 	if not (parent and parent:FindFirstChildOfClass("UIGridLayout")) then
 		-- em grade a celula ja garante o tamanho (constraint dentro de grade encolhe a celula)
@@ -692,28 +914,68 @@ function UI.button(parent, p)
 		shScale = s
 	end
 
-	local layout = p.Layout or (if p.Icon and p.Text then "row" elseif p.Icon then "icon" else "text")
+	-- Fundo animado tematico nos botoes de icone / orbes / destaque (e brilho glossy sutil nos demais)
+	if wantsAnimBg then
+		UI.attachAnimatedBg(face, {
+			Corner = p.Corner,
+			Circular = p.Circular == true,
+			Speed = p.AnimSpeed or 28,
+			RayTransparency = p.RayTransparency or 0.72,
+			WaveTransparency = 0.60,
+		})
+	elseif p.Gloss ~= false then
+		local gloss = Instance.new("Frame")
+		gloss.Name = "_TopGloss"
+		gloss.Size = UDim2.fromScale(0.86, 0.28)
+		gloss.Position = UDim2.fromScale(0.5, 0.06)
+		gloss.AnchorPoint = Vector2.new(0.5, 0)
+		gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+		gloss.BackgroundTransparency = 0.66
+		gloss.BorderSizePixel = 0
+		gloss.ZIndex = face.ZIndex
+		local gc = Instance.new("UICorner")
+		gc.CornerRadius = UDim.new(0.5, 0)
+		gc.Parent = gloss
+		local gg = Instance.new("UIGradient")
+		gg.Rotation = 90
+		gg.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0),
+			NumberSequenceKeypoint.new(1, 0.9),
+		})
+		gg.Parent = gloss
+		gloss.Parent = face
+		face.ChildAdded:Connect(function(ch)
+			if ch:IsA("UIGridStyleLayout") and gloss.Parent then
+				gloss:Destroy()
+			end
+		end)
+	end
+
+	local iconImg: ImageLabel? = nil
 	if p.Icon then
 		local ip
 		if layout == "stack" then
-			ip = { Name = "Icon", Size = UDim2.fromScale(0.78, 0.62), Position = UDim2.fromScale(0.5, 0.06), AnchorPoint = Vector2.new(0.5, 0) }
+			ip = { Name = "Icon", Size = UDim2.fromScale(0.74, 0.60), Position = UDim2.fromScale(0.5, 0.08), AnchorPoint = Vector2.new(0.5, 0), ZIndex = face.ZIndex + 2 }
 		elseif layout == "row" then
-			ip = { Name = "Icon", Size = UDim2.fromScale(0.28, 0.78), Position = UDim2.fromScale(0.05, 0.5), AnchorPoint = Vector2.new(0, 0.5), AspectAxis = Enum.DominantAxis.Height }
+			ip = { Name = "Icon", Size = UDim2.fromScale(0.28, 0.78), Position = UDim2.fromScale(0.05, 0.5), AnchorPoint = Vector2.new(0, 0.5), AspectAxis = Enum.DominantAxis.Height, ZIndex = face.ZIndex + 2 }
 		else
-			ip = { Name = "Icon", Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5) }
+			ip = { Name = "Icon", Size = UDim2.fromScale(0.74, 0.74), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), ZIndex = face.ZIndex + 2 }
 		end
-		UI.icon(face, p.Icon, ip)
+		iconImg = UI.icon(face, p.Icon, ip)
 	end
 	if p.Text then
 		local tp
 		if layout == "stack" then
-			tp = { Name = "Label", Size = UDim2.fromScale(1.12, 0.34), Position = UDim2.fromScale(0.5, 1.04), AnchorPoint = Vector2.new(0.5, 1), Role = p.Role or "Small" }
+			tp = { Name = "Label", Size = UDim2.fromScale(1.12, 0.33), Position = UDim2.fromScale(0.5, 1.03), AnchorPoint = Vector2.new(0.5, 1), Role = p.Role or "Small", ZIndex = face.ZIndex + 3 }
 		elseif layout == "row" then
-			tp = { Name = "Label", Size = UDim2.fromScale(0.61, 0.72), Position = UDim2.fromScale(0.35, 0.14), Role = p.Role or "Body", AlignX = Enum.TextXAlignment.Left }
+			tp = { Name = "Label", Size = UDim2.fromScale(0.61, 0.72), Position = UDim2.fromScale(0.35, 0.14), Role = p.Role or "Body", AlignX = Enum.TextXAlignment.Left, ZIndex = face.ZIndex + 3 }
 		else
-			tp = { Name = "Label", Size = UDim2.fromScale(0.9, 0.72), Position = UDim2.fromScale(0.05, 0.14), Role = p.Role or "Body" }
+			tp = { Name = "Label", Size = UDim2.fromScale(0.9, 0.72), Position = UDim2.fromScale(0.05, 0.14), Role = p.Role or "Body", ZIndex = face.ZIndex + 3 }
 		end
 		tp.Wrap = p.Wrap
+		if p.TextColor then
+			tp.Color = p.TextColor
+		end
 		UI.text(face, p.Text, tp)
 	end
 
@@ -735,12 +997,18 @@ function UI.button(parent, p)
 		hovering = true
 		if not holder:GetAttribute("Disabled") then
 			tween(T.Motion.HoverScale, T.Motion.HoverTime)
+			if iconImg and iconImg.Parent then
+				TweenService:Create(iconImg, TweenInfo.new(0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Rotation = -5 }):Play()
+			end
 		end
 	end)
 	holder.MouseLeave:Connect(function()
 		hovering = false
 		tween(1, T.Motion.HoverTime)
 		pressFace(false)
+		if iconImg and iconImg.Parent then
+			TweenService:Create(iconImg, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+		end
 	end)
 	holder.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -777,6 +1045,154 @@ function UI.button(parent, p)
 	return holder, face
 end
 
+-- Helper de tela compacta (celular / landscape baixo)
+function UI.isCompact(obj: Instance?): boolean
+	local c = obj and canvasOf(obj) or nil
+	local w = if c and c.AbsoluteSize.X > 1 then c.AbsoluteSize.X else (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X or 1280)
+	local h = if c and c.AbsoluteSize.Y > 1 then c.AbsoluteSize.Y else (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y or 720)
+	return h <= 460 or w <= 840
+end
+
+-- Orbe glossy circular tematico (fiel a arte conceitual dos orbes elementais/classes)
+function UI.orb(parent, iconName, color, p)
+	p = p or {}
+	local holder, face = UI.panel(parent, {
+		Name = p.Name or "Orb",
+		Class = p.Class or "Frame",
+		Size = p.Size or UDim2.fromScale(1, 1),
+		Position = p.Position,
+		AnchorPoint = p.AnchorPoint,
+		Color = color or "blue",
+		Corner = 0.5,
+		Aspect = 1,
+		AspectAxis = p.AspectAxis or Enum.DominantAxis.Height,
+		Shadow = if p.Shadow ~= nil then p.Shadow else false,
+		Sheen = false,
+		StrokeColor = p.StrokeColor or T.Outline,
+		StrokeMult = p.StrokeMult or 1.0,
+		ZIndex = p.ZIndex,
+		LayoutOrder = p.LayoutOrder,
+		Visible = p.Visible,
+	})
+	if p.GoldRim then
+		local rim = Instance.new("Frame")
+		rim.Name = "GoldRim"
+		rim.Size = UDim2.new(1, 4, 1, 4)
+		rim.Position = UDim2.fromScale(0.5, 0.5)
+		rim.AnchorPoint = Vector2.new(0.5, 0.5)
+		rim.BackgroundTransparency = 1
+		rim.ZIndex = face.ZIndex + 1
+		local rc = Instance.new("UICorner")
+		rc.CornerRadius = UDim.new(0.5, 0)
+		rc.Parent = rim
+		UI.stroke(rim, T.GoldTrim, 0.75)
+		rim.Parent = holder
+	end
+	if p.AnimatedBg ~= false then
+		UI.attachAnimatedBg(face, {
+			Corner = 0.5,
+			Circular = true,
+			Speed = p.Speed or 32,
+			RayTransparency = 0.68,
+		})
+	end
+	local iconImg = nil
+	if iconName then
+		local isz = p.IconScale or 0.64
+		iconImg = UI.icon(face, iconName, {
+			Name = "Icon",
+			Size = UDim2.fromScale(isz, isz),
+			Position = UDim2.fromScale(0.5, 0.52),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			ZIndex = face.ZIndex + 2,
+		})
+	end
+	return holder, face, iconImg
+end
+
+-- Detalhes decorativos de nuvens douradas e petalas sakura nos cantos (como na Batalha e Invocacao)
+function UI.addSakuraCorners(parent: GuiObject, zIndex: number?)
+	local z = zIndex or (parent.ZIndex + 4)
+	local function makeCloud(name: string, pos: UDim2, anchor: Vector2)
+		local g = Instance.new("Frame")
+		g.Name = name
+		g.BackgroundTransparency = 1
+		g.Size = UDim2.fromOffset(54, 28)
+		g.Position = pos
+		g.AnchorPoint = anchor
+		g.ZIndex = z
+		g.Parent = parent
+		local puffs = {
+			{ UDim2.fromScale(0.28, 0.56), UDim2.fromScale(0.46, 0.74) },
+			{ UDim2.fromScale(0.54, 0.42), UDim2.fromScale(0.52, 0.86) },
+			{ UDim2.fromScale(0.76, 0.60), UDim2.fromScale(0.40, 0.66) },
+		}
+		for i, pf in ipairs(puffs) do
+			local f = Instance.new("Frame")
+			f.Name = "Puff" .. i
+			f.Size = pf[2]
+			f.Position = pf[1]
+			f.AnchorPoint = Vector2.new(0.5, 0.5)
+			f.BackgroundColor3 = T.CloudCream
+			f.BorderSizePixel = 0
+			f.ZIndex = z + (if i == 2 then 1 else 0)
+			local c = Instance.new("UICorner")
+			c.CornerRadius = UDim.new(0.5, 0)
+			c.Parent = f
+			UI.stroke(f, T.Outline, 0.55)
+			local gr = Instance.new("UIGradient")
+			gr.Rotation = 90
+			gr.Color = ColorSequence.new(Color3.fromRGB(255, 250, 232), Color3.fromRGB(246, 212, 138))
+			gr.Parent = f
+			f.Parent = g
+		end
+		return g
+	end
+	local function makeFlower(name: string, pos: UDim2, sz: number)
+		local fl = Instance.new("Frame")
+		fl.Name = name
+		fl.BackgroundTransparency = 1
+		fl.Size = UDim2.fromOffset(sz, sz)
+		fl.Position = pos
+		fl.AnchorPoint = Vector2.new(0.5, 0.5)
+		fl.ZIndex = z + 2
+		fl.Parent = parent
+		for i = 0, 4 do
+			local ang = math.rad(i * 72)
+			local pet = Instance.new("Frame")
+			pet.Name = "P" .. i
+			pet.Size = UDim2.fromScale(0.46, 0.46)
+			pet.Position = UDim2.fromScale(0.5 + math.cos(ang) * 0.25, 0.5 + math.sin(ang) * 0.25)
+			pet.AnchorPoint = Vector2.new(0.5, 0.5)
+			pet.BackgroundColor3 = T.Sakura
+			pet.BorderSizePixel = 0
+			pet.ZIndex = z + 2
+			local pc = Instance.new("UICorner")
+			pc.CornerRadius = UDim.new(0.5, 0)
+			pc.Parent = pet
+			pet.Parent = fl
+		end
+		local core = Instance.new("Frame")
+		core.Name = "Core"
+		core.Size = UDim2.fromScale(0.32, 0.32)
+		core.Position = UDim2.fromScale(0.5, 0.5)
+		core.AnchorPoint = Vector2.new(0.5, 0.5)
+		core.BackgroundColor3 = T.GoldTrim
+		core.BorderSizePixel = 0
+		core.ZIndex = z + 3
+		local cc = Instance.new("UICorner")
+		cc.CornerRadius = UDim.new(0.5, 0)
+		cc.Parent = core
+		core.Parent = fl
+		return fl
+	end
+	makeCloud("CloudTL", UDim2.new(0, 6, 0, -4), Vector2.new(0.25, 0.45))
+	makeFlower("SakuraTL", UDim2.new(0, 6, 0, 22), 14)
+	makeFlower("SakuraBL", UDim2.new(0, 8, 1, -10), 13)
+	makeCloud("CloudBR", UDim2.new(1, -4, 1, 2), Vector2.new(0.75, 0.55))
+	makeFlower("SakuraBR", UDim2.new(1, -6, 1, -22), 14)
+end
+
 -- Botao apagado (cinza), ainda clicavel para mostrar o motivo
 function UI.setDisabled(btn, on: boolean, color)
 	btn:SetAttribute("Disabled", on or nil)
@@ -809,7 +1225,7 @@ function UI.pill(parent, iconName, color, p)
 	local iw = 1.3 / aspect
 	UI.icon(holder, iconName, { Name = "Icon", Size = UDim2.fromScale(iw, 1.3), Position = UDim2.fromScale(-iw * 0.22, 0.5), AnchorPoint = Vector2.new(0, 0.5), ZIndex = baseZ + 3 })
 	local start = iw * 0.86
-	local l = UI.text(face, p.Text or "0", { Name = "Value", Size = UDim2.fromScale(0.95 - start, 0.72), Position = UDim2.fromScale(start, 0.14), Color = color, Role = p.Role or "Heading", AlignX = p.AlignX or Enum.TextXAlignment.Left, ZIndex = baseZ + 2 })
+	local l = UI.text(face, p.Text or "0", { Name = "Value", Size = UDim2.fromScale(0.95 - start, 0.72), Position = UDim2.fromScale(start, 0.14), Color = color, Role = p.Role or "Heading", AlignX = p.AlignX or Enum.TextXAlignment.Left, Wrap = false, ZIndex = baseZ + 2 })
 	return holder, l
 end
 
@@ -994,12 +1410,13 @@ function UI.scroll(parent, p)
 		local innerW = w - leftPx - rightPx
 		if cols then
 			local g = layout :: UIGridLayout
+			local curCols = math.max(1, g.FillDirectionMaxCells or cols)
 			if innerW > 0 then
 				local minGapX = st * 2 + 4
 				local maxGapX = math.max(minGapX, math.floor(innerW * 0.08))
 				local gapX = math.clamp(math.floor(innerW * math.max(gap, 0.028) + 0.5), minGapX, maxGapX)
 				local gapY = if isFlat then gapX else math.max(gapX, sh + st * 2 + 4)
-				local cw = math.max(1, math.floor((innerW - gapX * (cols - 1)) / cols))
+				local cw = math.max(1, math.floor((innerW - gapX * (curCols - 1)) / curCols))
 				local cellH = math.max(1, math.floor(cw / aspect))
 				if g.CellPadding.X.Offset ~= gapX or g.CellPadding.Y.Offset ~= gapY then
 					g.CellPadding = UDim2.fromOffset(gapX, gapY)
@@ -1077,6 +1494,19 @@ function UI.onWindows(fn)
 	return windowsSignal.Event:Connect(fn)
 end
 
+-- Mapeia cores simples de cabecalho para fitas (Ribbons) tematicas com degrade rico
+local RIBBON_MAP = {
+	purple = "ribbonPurple",
+	pink = "ribbonPink",
+	teal = "ribbonPink",
+	header = "ribbonIndigo",
+	blue = "ribbonBlue",
+	orange = "ribbonOrange",
+	gold = "ribbonGold",
+	lendario = "ribbonGold",
+	red = "ribbonRed",
+}
+
 -- p: Title, Icon, HeaderColor, Size (escala do canvas), Aspect, OnClose
 -- retorna objeto { Root, Panel, Body, Open(), Close(), IsOpen() }
 function UI.window(canvas, p)
@@ -1090,61 +1520,194 @@ function UI.window(canvas, p)
 	-- cobre a tela toda, inclusive a faixa da barra do Roblox e as bordas seguras fora do Canvas
 	scrim.Size = UDim2.fromScale(3, 3)
 	scrim.Position = UDim2.fromScale(-1, -1)
-	scrim.BackgroundColor3 = Color3.new(0, 0, 0)
-	scrim.BackgroundTransparency = 0.45
+	scrim.BackgroundColor3 = Color3.fromRGB(8, 10, 26)
+	scrim.BackgroundTransparency = 0.42
 	scrim.BorderSizePixel = 0
 	scrim.Parent = root
 
+	local cornerR = p.Corner or 0.055
 	local holder, face = UI.panel(root, {
 		Name = "Panel",
 		MaxSize = p.MaxSize or Vector2.new(1150, 640),
 		Size = p.Size or UDim2.fromScale(0.9, 0.84),
-		Position = UDim2.fromScale(0.5, 0.56),
+		Position = UDim2.fromScale(0.5, 0.55),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Color = "panel",
-		Corner = p.Corner or 0.06,
+		Corner = cornerR,
 		Aspect = p.Aspect,
 		AspectType = Enum.AspectType.FitWithinMaxSize,
 		AspectAxis = Enum.DominantAxis.Height,
+		StrokeColor = T.Outline,
+		StrokeMult = 1.0,
+		ZIndex = 3,
 	})
+	-- Sombra atras da moldura dourada
+	local panelShadow = holder:FindFirstChild("Shadow")
+	if panelShadow and panelShadow:IsA("GuiObject") then
+		panelShadow.ZIndex = 1
+		panelShadow.Size = UDim2.new(1, 10, 1, 10)
+		panelShadow.AnchorPoint = Vector2.new(0.5, 0.5)
+		panelShadow.Position = UDim2.new(0.5, 0, 0.5, shadowPxFor(UI.height(holder)) + 2)
+	end
+	-- Moldura dourada dupla ao redor do painel (estilo TORRE / LOJA das artes conceituais)
+	local goldFrame = Instance.new("Frame")
+	goldFrame.Name = "GoldFrame"
+	goldFrame.Size = UDim2.new(1, 10, 1, 10)
+	goldFrame.Position = UDim2.fromScale(0.5, 0.5)
+	goldFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+	goldFrame.BackgroundColor3 = Color3.new(1, 1, 1)
+	goldFrame.BorderSizePixel = 0
+	goldFrame.ZIndex = 2
+	corner(goldFrame, cornerR)
+	local gfGrad = Instance.new("UIGradient")
+	gfGrad.Rotation = 90
+	gfGrad.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 232, 134)),
+		ColorSequenceKeypoint.new(0.45, T.GoldTrim),
+		ColorSequenceKeypoint.new(1, T.GoldTrimDark),
+	})
+	gfGrad.Parent = goldFrame
+	UI.stroke(goldFrame, T.Outline, 1.15)
+	goldFrame.Parent = holder
+	face.ZIndex = 3
+
 	local sc = Instance.new("UIScale")
 	sc.Parent = holder
 
-	-- cabecalho em pilula saindo pela borda de cima
+	-- Cabecalho em FITA (Ribbon) saindo pela borda superior com pontas dobradas e friso dourado
+	local hdrColor = RIBBON_MAP[p.HeaderColor or "header"] or (p.HeaderColor or "ribbonIndigo")
 	local header, hface = UI.panel(holder, {
 		Name = "Header",
-		Size = UDim2.fromScale(0.52, 0.15),
-		Position = UDim2.fromScale(0.5, 0),
-		AnchorPoint = Vector2.new(0.5, 0.45),
-		Color = p.HeaderColor or "header",
-		Corner = T.Corner.Pill,
-		ZIndex = 3,
+		Size = UDim2.fromScale(0.50, 0.145),
+		Position = UDim2.fromScale(0.5, -0.01),
+		AnchorPoint = Vector2.new(0.5, 0.48),
+		Color = hdrColor,
+		Corner = 0.24,
+		Shadow = false,
+		Sheen = false,
+		StrokeColor = T.Outline,
+		StrokeMult = 1.0,
+		ZIndex = face.ZIndex + 3,
 	})
-	if p.Icon then
-		UI.icon(header, p.Icon, { Name = "Icon", Size = UDim2.fromScale(0.3, 1.25), Position = UDim2.fromScale(-0.04, 0.5), AnchorPoint = Vector2.new(0, 0.5), AspectAxis = Enum.DominantAxis.Height, ZIndex = 4 })
+	-- Pontas dobradas da fita atras do cabecalho (esquerda e direita)
+	local tailCol = shadeOf(hdrColor)
+	for _, side in ipairs({ -1, 1 }) do
+		local tail = Instance.new("Frame")
+		tail.Name = if side == -1 then "TailL" else "TailR"
+		tail.Size = UDim2.fromScale(0.14, 0.78)
+		tail.Position = UDim2.fromScale(if side == -1 then -0.055 else 1.055, 0.62)
+		tail.AnchorPoint = Vector2.new(0.5, 0.5)
+		tail.Rotation = side * 4
+		tail.BackgroundColor3 = tailCol
+		tail.BorderSizePixel = 0
+		tail.ZIndex = header.ZIndex - 1
+		corner(tail, 0.22)
+		UI.stroke(tail, T.Outline, 0.9)
+		local tailGold = Instance.new("Frame")
+		tailGold.Name = "GoldTrim"
+		tailGold.Size = UDim2.new(0.84, 0, 0, 3)
+		tailGold.Position = UDim2.new(0.08, 0, 1, -5)
+		tailGold.BackgroundColor3 = T.GoldTrim
+		tailGold.BorderSizePixel = 0
+		tailGold.ZIndex = tail.ZIndex + 1
+		tailGold.Parent = tail
+		tail.Parent = header
 	end
-	win.Title = UI.text(hface, p.Title or "", { Name = "Title", Size = UDim2.fromScale(0.74, 0.74), Position = UDim2.fromScale(0.56, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Role = "Title", ZIndex = 4 })
+	-- Frisos dourados no topo e na base da fita + brilho glossy sutil
+	for _, barDef in ipairs({ { "GoldTop", 0, 2 }, { "GoldBot", 1, -5 } }) do
+		local bar = Instance.new("Frame")
+		bar.Name = barDef[1]
+		bar.Size = UDim2.new(0.94, 0, 0, 3)
+		bar.Position = UDim2.new(0.03, 0, barDef[2], barDef[3])
+		bar.BackgroundColor3 = T.GoldTrim
+		bar.BorderSizePixel = 0
+		bar.ZIndex = hface.ZIndex + 1
+		corner(bar, 0.5)
+		bar.Parent = hface
+	end
+	local hGloss = Instance.new("Frame")
+	hGloss.Name = "Gloss"
+	hGloss.Size = UDim2.fromScale(0.88, 0.34)
+	hGloss.Position = UDim2.fromScale(0.5, 0.10)
+	hGloss.AnchorPoint = Vector2.new(0.5, 0)
+	hGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	hGloss.BackgroundTransparency = 0.68
+	hGloss.BorderSizePixel = 0
+	hGloss.ZIndex = hface.ZIndex + 1
+	corner(hGloss, 0.5)
+	hGloss.Parent = hface
 
-	-- fechar (vermelho) saindo pelo canto
+	if p.Icon then
+		UI.icon(hface, p.Icon, {
+			Name = "Icon",
+			Size = UDim2.fromScale(0.18, 0.88),
+			Position = UDim2.fromScale(0.06, 0.5),
+			AnchorPoint = Vector2.new(0, 0.5),
+			AspectAxis = Enum.DominantAxis.Height,
+			ZIndex = hface.ZIndex + 2,
+		})
+	end
+	win.Title = UI.text(hface, p.Title or "", {
+		Name = "Title",
+		Size = UDim2.fromScale(if p.Icon then 0.72 else 0.88, 0.72),
+		Position = UDim2.fromScale(if p.Icon then 0.56 else 0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Role = "Title",
+		Color = Color3.fromRGB(255, 250, 232),
+		ZIndex = hface.ZIndex + 2,
+	})
+
+	-- Botao fechar circular vermelho glossy (sobreposto no canto superior direito da moldura dourada)
 	local close = UI.button(holder, {
 		Name = "Close",
 		Icon = "close",
 		Color = "red",
-		Size = UDim2.fromScale(0.09, 0.15),
-		Position = UDim2.fromScale(1, 0),
-		AnchorPoint = Vector2.new(0.65, 0.35),
+		Circular = true,
+		AnimatedBg = false,
+		Size = UDim2.fromScale(0.088, 0.145),
+		Position = UDim2.fromScale(1.01, -0.01),
+		AnchorPoint = Vector2.new(0.58, 0.42),
 		Aspect = 1,
-		Corner = 0.3,
-		ZIndex = 5,
+		ZIndex = face.ZIndex + 6,
 		Sound = "close",
 		OnClick = function()
 			win.Close()
 		end,
 	})
+	-- Reflexo glossy de orbe no botao X vermelho
+	do
+		local cFace = close:FindFirstChild("Face")
+		if cFace then
+			local cg = Instance.new("Frame")
+			cg.Name = "OrbGloss"
+			cg.Size = UDim2.fromScale(0.46, 0.24)
+			cg.Position = UDim2.fromScale(0.32, 0.20)
+			cg.AnchorPoint = Vector2.new(0.5, 0.5)
+			cg.Rotation = -26
+			cg.BackgroundColor3 = Color3.new(1, 1, 1)
+			cg.BackgroundTransparency = 0.28
+			cg.BorderSizePixel = 0
+			cg.ZIndex = cFace.ZIndex + 1
+			corner(cg, 0.5)
+			cg.Parent = cFace
+		end
+	end
 	win.CloseButton = close
 
-	local body = UI.frame(face, { Name = "Body", Size = UDim2.fromScale(0.94, 0.8), Position = UDim2.fromScale(0.03, 0.15) })
+	local body = UI.frame(face, { Name = "Body", Size = UDim2.fromScale(0.94, 0.82), Position = UDim2.fromScale(0.03, 0.135), ZIndex = face.ZIndex + 1 })
 	win.Root, win.Panel, win.Face, win.Body, win.Header = root, holder, face, body, header
+
+	-- Responsividade mobile: amplia levemente a janela em telas pequenas para maximo conforto de toque
+	local baseSize = p.Size or UDim2.fromScale(0.9, 0.84)
+	local function fitWindowSize()
+		if UI.isCompact(canvas) then
+			holder.Size = UDim2.fromScale(math.max(baseSize.X.Scale, 0.95), math.max(baseSize.Y.Scale, 0.88))
+		else
+			holder.Size = baseSize
+		end
+	end
+	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitWindowSize)
+	task.defer(fitWindowSize)
 
 	local isOpen = false
 	function win.IsOpen()
@@ -1164,11 +1727,11 @@ function UI.window(canvas, p)
 		windowsSignal:Fire()
 		root.Visible = true
 		sc.Scale = T.Motion.OpenFrom
-		holder.Position = UDim2.fromScale(0.5, 0.56 + T.Motion.OpenSlide)
+		holder.Position = UDim2.fromScale(0.5, 0.55 + T.Motion.OpenSlide)
 		scrim.BackgroundTransparency = 1
 		TweenService:Create(sc, TweenInfo.new(T.Motion.OpenTime, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
-		TweenService:Create(holder, TweenInfo.new(T.Motion.OpenTime, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0.5, 0.56) }):Play()
-		TweenService:Create(scrim, TweenInfo.new(0.2), { BackgroundTransparency = 0.45 }):Play()
+		TweenService:Create(holder, TweenInfo.new(T.Motion.OpenTime, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0.5, 0.55) }):Play()
+		TweenService:Create(scrim, TweenInfo.new(0.2), { BackgroundTransparency = 0.42 }):Play()
 		UI.play("open")
 		if p.OnOpen then
 			p.OnOpen()
@@ -1181,7 +1744,7 @@ function UI.window(canvas, p)
 		isOpen = false
 		openWindows[win] = nil
 		windowsSignal:Fire()
-		local tw = TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.8 })
+		local tw = TweenService:Create(sc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0.82 })
 		tw.Completed:Connect(function()
 			if not isOpen then
 				root.Visible = false
@@ -1235,10 +1798,15 @@ function UI.tabs(parent, list, p, onSelect)
 		current = id
 		for bid, b in pairs(buttons) do
 			local active = (bid == id)
-			UI.paint(b, if active then (p.ActiveColor or "lendario") else "slot")
-			local lbl = b:FindFirstChild("Face") and b.Face:FindFirstChild("Label")
+			UI.paint(b, if active then (p.ActiveColor or "orange") else "slot")
+			local bFace = b:FindFirstChild("Face")
+			local lbl = bFace and bFace:FindFirstChild("Label")
 			if lbl and lbl:IsA("TextLabel") then
 				lbl.TextColor3 = if active then T.Palette.onDark else T.Palette.inkSoft
+			end
+			local barGlow = bFace and bFace:FindFirstChild("ActiveBar")
+			if barGlow and barGlow:IsA("Frame") then
+				barGlow.Visible = active
 			end
 		end
 		if onSelect then
@@ -1247,7 +1815,7 @@ function UI.tabs(parent, list, p, onSelect)
 	end
 	for i, t in ipairs(list) do
 		local iconName = if t.Icon ~= false then (t.Icon or DEFAULT_TAB_ICONS[t.Id]) else nil
-		buttons[t.Id] = UI.button(bar, {
+		local tabBtn, tabFace = UI.button(bar, {
 			Name = "Tab_" .. t.Id,
 			Text = t.Text,
 			Icon = iconName,
@@ -1255,7 +1823,7 @@ function UI.tabs(parent, list, p, onSelect)
 			Color = "slot",
 			Size = UDim2.fromScale(w, 1),
 			Position = UDim2.fromScale((i - 1) * (w + gap), 0),
-			Corner = 0.35,
+			Corner = 0.28,
 			Role = "Small",
 			OnClick = function()
 				if current ~= t.Id then
@@ -1263,6 +1831,17 @@ function UI.tabs(parent, list, p, onSelect)
 				end
 			end,
 		})
+		local activeBar = Instance.new("Frame")
+		activeBar.Name = "ActiveBar"
+		activeBar.Size = UDim2.new(0.76, 0, 0, 3)
+		activeBar.Position = UDim2.new(0.12, 0, 1, -4)
+		activeBar.BackgroundColor3 = T.GoldTrim
+		activeBar.BorderSizePixel = 0
+		activeBar.Visible = false
+		activeBar.ZIndex = tabFace.ZIndex + 3
+		corner(activeBar, 0.5)
+		activeBar.Parent = tabFace
+		buttons[t.Id] = tabBtn
 	end
 	return select, buttons
 end

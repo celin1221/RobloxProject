@@ -31,10 +31,12 @@ local Benefits = require(Data:WaitForChild("Benefits"))
 local StageThemes = require(Data:WaitForChild("SummonStageThemes"))
 local BannerStage = require(ReplicatedStorage:WaitForChild("SummonBannerStage"))
 local SummonChamber = require(ReplicatedStorage:WaitForChild("SummonChamber"))
+local CS = require(ReplicatedStorage:WaitForChild("ClientSettings"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
 local player = Players.LocalPlayer
+CS.start()
 
 local PORTAL = "Comum"
 local portal = Summon.Portals[PORTAL]
@@ -249,14 +251,14 @@ bannerHud = UI.frame(win.Root, { Name = "BannerStageHUD", Size = UDim2.fromScale
 
 local function makeGlassCard(parent: Instance, name: string, size: UDim2, pos: UDim2, anchor: Vector2?, cornerPx: number?, zIndex: number?): (Frame, UIStroke)
 	local z = zIndex or 24
-	local rScale = if cornerPx and cornerPx <= 12 then 0.18 else 0.14
+	local rScale = if cornerPx and cornerPx <= 12 then 0.16 else 0.12
 	local f = Instance.new("Frame")
 	f.Name = name
 	f.Size = size
 	f.Position = pos
 	f.AnchorPoint = anchor or Vector2.zero
 	f.BackgroundColor3 = Color3.new(1, 1, 1)
-	f.BackgroundTransparency = 0.04
+	f.BackgroundTransparency = 0.06
 	f.BorderSizePixel = 0
 	f.ZIndex = z
 	f.Parent = parent
@@ -265,7 +267,7 @@ local function makeGlassCard(parent: Instance, name: string, size: UDim2, pos: U
 	c.CornerRadius = UDim.new(rScale, 0)
 	c.Parent = f
 
-	local st = UI.stroke(f)
+	local st = UI.stroke(f, T.GoldTrim, 0.85)
 
 	local topCol, botCol = UI.pair("panel")
 	local g = Instance.new("UIGradient")
@@ -274,7 +276,7 @@ local function makeGlassCard(parent: Instance, name: string, size: UDim2, pos: U
 	g.Parent = f
 
 	if UI.sheen then
-		UI.sheen(f, rScale, 0.12)
+		UI.sheen(f, rScale, 0.10)
 	end
 	return f, st
 end
@@ -298,50 +300,80 @@ local function pulseSwapFlash(col: Color3)
 	}):Play()
 end
 
--- === 1. BARRA SUPERIOR (Titulo do Portal/Anime + Abas com Icones + Carteira + Fechar) ===
-local topBar = UI.frame(bannerHud, { Name = "TopBar", Size = UDim2.fromScale(0.96, 0.095), Position = UDim2.fromScale(0.02, 0.016), ZIndex = 25 })
-UI.clampHeight(topBar, 48, 60)
+-- === 1. BARRA SUPERIOR (Fita Ribbon Central INVOCACAO estilo arte conceitual + Carteira + X Circular) ===
+local topBar = UI.frame(bannerHud, { Name = "TopBar", Size = UDim2.fromScale(0.96, 0.105), Position = UDim2.fromScale(0.02, 0.014), ZIndex = 25 })
+UI.clampHeight(topBar, 46, 62)
 
-local titleCard, titleCardStroke = makeGlassCard(topBar, "TitleCard", UDim2.fromScale(0.30, 1), UDim2.fromScale(0, 0), Vector2.zero, 14, 26)
+-- Fita Ribbon centralizada no topo com pontas dobradas e frisos dourados (fiel a arte INVOCACAO!)
+local titleCard, titleCardFace = UI.panel(topBar, {
+	Name = "TitleCard",
+	Size = UDim2.fromScale(0.42, 0.96),
+	Position = UDim2.fromScale(0.5, 0.5),
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Color = "ribbonIndigo",
+	Corner = 0.28,
+	Shadow = false,
+	Sheen = false,
+	StrokeColor = T.Outline,
+	StrokeMult = 1.0,
+	ZIndex = 26,
+})
+local titleCardStroke = UI.stroke(titleCardFace, T.GoldTrim, 0.85)
+for _, side in ipairs({ -1, 1 }) do
+	local tail = Instance.new("Frame")
+	tail.Name = if side == -1 then "TailL" else "TailR"
+	tail.Size = UDim2.fromScale(0.11, 0.78)
+	tail.Position = UDim2.fromScale(if side == -1 then -0.045 else 1.045, 0.62)
+	tail.AnchorPoint = Vector2.new(0.5, 0.5)
+	tail.Rotation = side * 5
+	tail.BackgroundColor3 = Color3.fromRGB(38, 46, 108)
+	tail.BorderSizePixel = 0
+	tail.ZIndex = 25
+	UI.corner(tail, 0.22)
+	UI.stroke(tail, T.Outline, 0.85)
+	tail.Parent = titleCard
+end
 local titleAccentBar = Instance.new("Frame")
 titleAccentBar.Name = "AccentBar"
-titleAccentBar.Size = UDim2.new(0, 5, 0.68, 0)
-titleAccentBar.Position = UDim2.new(0, 8, 0.5, 0)
-titleAccentBar.AnchorPoint = Vector2.new(0, 0.5)
-titleAccentBar.BackgroundColor3 = T.Palette.gold
+titleAccentBar.Size = UDim2.new(0.92, 0, 0, 3)
+titleAccentBar.Position = UDim2.new(0.04, 0, 0, 2)
+titleAccentBar.BackgroundColor3 = T.GoldTrim
 titleAccentBar.BorderSizePixel = 0
-titleAccentBar.ZIndex = 27
-titleAccentBar.Parent = titleCard
+titleAccentBar.ZIndex = 28
+UI.corner(titleAccentBar, 0.5)
+titleAccentBar.Parent = titleCardFace
 do
-	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(1, 0)
-	c.Parent = titleAccentBar
+	local botGold = titleAccentBar:Clone()
+	botGold.Name = "GoldBot"
+	botGold.Position = UDim2.new(0.04, 0, 1, -5)
+	botGold.Parent = titleCardFace
 end
-UI.icon(titleCard, "portal", {
+UI.icon(titleCardFace, "star", {
 	Name = "PortalIcon",
-	Size = UDim2.fromScale(0.16, 0.72),
-	Position = UDim2.new(0, 16, 0.5, 0),
+	Size = UDim2.fromScale(0.12, 0.70),
+	Position = UDim2.fromScale(0.05, 0.5),
 	AnchorPoint = Vector2.new(0, 0.5),
 	AspectAxis = Enum.DominantAxis.Height,
-	ZIndex = 27,
+	ZIndex = 28,
 })
-local hudTitleLabel = UI.text(titleCard, "PORTAL COMUM", {
+local hudTitleLabel = UI.text(titleCardFace, "INVOCA\u{c7}\u{c3}O", {
 	Name = "Title",
-	Size = UDim2.new(1, -68, 0.52, 0),
-	Position = UDim2.new(0, 62, 0.06, 0),
+	Size = UDim2.fromScale(0.76, 0.56),
+	Position = UDim2.fromScale(0.54, 0.06),
+	AnchorPoint = Vector2.new(0.5, 0),
 	Role = "Heading",
-	AlignX = Enum.TextXAlignment.Left,
-	ZIndex = 27,
+	Color = Color3.fromRGB(255, 250, 234),
+	ZIndex = 28,
 })
-local hudTaglineLabel = UI.text(titleCard, "TODOS OS ANIMES", {
+local hudTaglineLabel = UI.text(titleCardFace, "TODOS OS ANIMES", {
 	Name = "Tagline",
-	Size = UDim2.new(1, -68, 0.36, 0),
-	Position = UDim2.new(0, 62, 0.58, 0),
+	Size = UDim2.fromScale(0.76, 0.34),
+	Position = UDim2.fromScale(0.54, 0.60),
+	AnchorPoint = Vector2.new(0.5, 0),
 	Role = "Small",
 	Color = "gold",
-	AlignX = Enum.TextXAlignment.Left,
 	StrokeMult = 0.5,
-	ZIndex = 27,
+	ZIndex = 28,
 })
 
 -- NavTabs oculto no Portal (Album fica separado no botao do HUD, sem link direto para o Portal)
@@ -384,26 +416,29 @@ for i, def in ipairs(hudNavTabs) do
 	end
 end
 
--- Carteira + Botao Fechar (direita)
-local hudRightTop = UI.frame(topBar, { Name = "RightTop", Size = UDim2.fromScale(0.29, 1), Position = UDim2.fromScale(1, 0.5), AnchorPoint = Vector2.new(1, 0.5), ZIndex = 26 })
+-- Carteira + Botao Fechar circular vermelho glossy (direita)
+local hudRightTop = UI.frame(topBar, { Name = "RightTop", Size = UDim2.fromScale(0.28, 1), Position = UDim2.fromScale(1, 0.5), AnchorPoint = Vector2.new(1, 0.5), ZIndex = 26 })
 local hudWalletHolder, hudWalletLabel = UI.pill(hudRightTop, "coin", "gold", {
 	Name = "HudWallet",
-	Size = UDim2.new(1, -60, 0.86, 0),
-	Position = UDim2.new(1, -54, 0.5, 0),
+	Size = UDim2.new(1, -56, 0.84, 0),
+	Position = UDim2.new(1, -52, 0.5, 0),
 	AnchorPoint = Vector2.new(1, 0.5),
-	Aspect = 3.2,
-	MaxSize = Vector2.new(230, 46),
+	Aspect = 3.1,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.72,
+	MaxSize = Vector2.new(220, 44),
 	ZIndex = 27,
 })
 local hudCloseBtn = UI.button(hudRightTop, {
 	Name = "HudClose",
 	Icon = "close",
 	Color = "red",
-	Size = UDim2.fromScale(0.22, 0.92),
+	Circular = true,
+	AnimatedBg = false,
+	Size = UDim2.fromScale(0.22, 0.90),
 	Position = UDim2.fromScale(1, 0.5),
 	AnchorPoint = Vector2.new(1, 0.5),
 	Aspect = 1,
-	Corner = 0.28,
 	ZIndex = 28,
 	Sound = "close",
 	OnClick = function()
@@ -860,23 +895,30 @@ autoSellBtn.Activated:Connect(function()
 	end
 end)
 
--- Garante que BannerRail e RatesRail sempre comecem abaixo do TopBar sem colidir em telas pequenas
+-- Garante que BannerRail, RatesRail e BottomDock fiquem impecaveis tanto no PC quanto no celular
 local function layoutBannerRails()
-	local H = bannerHud.AbsoluteSize.Y
+	local W, H = bannerHud.AbsoluteSize.X, bannerHud.AbsoluteSize.Y
 	if H < 40 then
 		return
 	end
-	local topBottom = math.floor(H * 0.016) + math.max(48, math.floor(topBar.AbsoluteSize.Y)) + 6
+	local compact = (H <= 460 or W <= 840)
+	local topBottom = math.floor(H * 0.014) + math.max(46, math.floor(topBar.AbsoluteSize.Y)) + 6
 	local railH = math.max(120, H - topBottom - math.floor(H * 0.04))
-	leftRail.Position = UDim2.new(0.018, 0, 0, topBottom)
-	leftRail.Size = UDim2.new(0.168, 0, 0, math.min(math.floor(H * 0.68), railH))
-	local rightH = math.min(math.floor(H * 0.56), math.max(120, railH - 48))
-	rightRail.Position = UDim2.new(0.982, 0, 0, topBottom)
-	rightRail.Size = UDim2.new(0.175, 0, 0, rightH)
+	local leftW = if compact then 0.185 else 0.168
+	local rightW = if compact then 0.185 else 0.175
+	leftRail.Position = UDim2.new(0.014, 0, 0, topBottom)
+	leftRail.Size = UDim2.new(leftW, 0, 0, math.min(math.floor(H * (if compact then 0.72 else 0.68)), railH))
+	local rightH = math.min(math.floor(H * (if compact then 0.56 else 0.55)), math.max(120, railH - 48))
+	rightRail.Position = UDim2.new(0.986, 0, 0, topBottom)
+	rightRail.Size = UDim2.new(rightW, 0, 0, rightH)
 	autoSellBtn.AnchorPoint = Vector2.new(1, 0)
-	autoSellBtn.Position = UDim2.new(0.982, 0, 0, topBottom + rightH + 8)
-	autoSellBtn.Size = UDim2.new(0.175, 0, 0, math.clamp(math.floor(H * 0.068), 36, 46))
-	autoSellPanel.Position = UDim2.new(0.80, 0, 0, topBottom + rightH + 46)
+	autoSellBtn.Position = UDim2.new(0.986, 0, 0, topBottom + rightH + 6)
+	autoSellBtn.Size = UDim2.new(rightW, 0, 0, math.clamp(math.floor(H * 0.068), 34, 46))
+	autoSellPanel.Position = UDim2.new(1 - rightW - 0.025, 0, 0, topBottom + rightH + 44)
+	local dock = bannerHud:FindFirstChild("BottomDock")
+	if dock and dock:IsA("GuiObject") then
+		dock.Size = UDim2.fromScale(if compact then 0.56 else 0.54, if compact then 0.22 else 0.185)
+	end
 end
 bannerHud:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutBannerRails)
 topBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutBannerRails)
@@ -1186,13 +1228,14 @@ local pityValue = UI.text(pityBar, "", {
 
 local actionsRow = UI.frame(bottomDock, { Name = "ActionsRow", Size = UDim2.fromScale(0.93, 0.51), Position = UDim2.fromScale(0.035, 0.37), ZIndex = 27 })
 
-local function summonButton(name, x, w, colorKey, shine)
+local function summonButton(name, x, w, colorKey, shine, bonusTag)
 	local b, face = UI.button(actionsRow, {
 		Name = name,
-		Color = colorKey or "green",
+		Color = colorKey or "blue",
+		AnimatedBg = true,
 		Size = UDim2.fromScale(w, 1),
 		Position = UDim2.fromScale(x, 0),
-		Corner = 0.24,
+		Corner = 0.36,
 		Sound = false,
 		ZIndex = 28,
 	})
@@ -1255,12 +1298,29 @@ local function summonButton(name, x, w, colorKey, shine)
 	if shine then
 		UI.shine(b)
 	end
+	-- Etiqueta inclinada "+1 bonus" no canto superior direito do botao INVOCAR 10 (fiel a arte INVOCACAO!)
+	if bonusTag then
+		local tag, tface = UI.panel(b, {
+			Name = "BonusTag",
+			Color = "ribbonPink",
+			Corner = 0.38,
+			Shadow = false,
+			Size = UDim2.fromScale(0.36, 0.42),
+			Position = UDim2.fromScale(0.98, -0.18),
+			AnchorPoint = Vector2.new(0.82, 0.2),
+			StrokeColor = T.GoldTrim,
+			StrokeMult = 0.72,
+			ZIndex = 33,
+		})
+		tag.Rotation = 10
+		UI.text(tface, bonusTag, { Name = "Text", Size = UDim2.fromScale(0.92, 0.84), Position = UDim2.fromScale(0.04, 0.08), Role = "Small", Color = "goldSoft", ZIndex = 34 })
+	end
 	return b
 end
-local one = summonButton("Summon1", 0, 0.485, "green", false)
-local three = summonButton("Summon3", 0.345, 0.31, "purple", false)
+local one = summonButton("Summon1", 0, 0.485, "blue", false, nil)
+local three = summonButton("Summon3", 0.345, 0.31, "purple", false, nil)
 three.Visible = false
-local ten = summonButton("Summon10", 0.515, 0.485, "lendario", true)
+local ten = summonButton("Summon10", 0.515, 0.485, "lendario", true, "10x B\u{d4}NUS")
 
 local lockedDock, lockedDockFace = UI.panel(actionsRow, {
 	Name = "LockedBannerDock",
@@ -1381,7 +1441,7 @@ refreshMain = function()
 	-- Botoes de invocacao (ou aviso de banner trancado pelo Ginasio)
 	local cost1, cost10 = Summon.CostsFor(PORTAL, selectedBannerId)
 	local lockReason = lockedBannerReason(selectedBannerId)
-	local quick = Benefits.Has(profile, "InvocacaoRapida")
+	local quick = Benefits.Has(profile, "InvocacaoRapida") and CS.Current.FastSummon3x ~= false
 	if lockReason then
 		one.Visible = false
 		three.Visible = false
@@ -2053,7 +2113,8 @@ local function doSummon(count)
 	win.Close(true)
 	local topHero = pickShowcaseHero(res)
 	local highRarity = topHero ~= nil and (topHero.Rarity == "Lendario" or topHero.Rarity == "Secreto")
-	if not Benefits.Has(profile, "InvocacaoRapida") or highRarity then
+	local skipAnim = Benefits.Has(profile, "InvocacaoRapida") and CS.Current.SkipSummonAnim ~= false
+	if not skipAnim or highRarity then
 		playShowcase(res)
 	end
 	showCards(res)
@@ -2700,6 +2761,12 @@ UI.onOpen("Album", function()
 		return
 	end
 	openPortal("Comum", "Album")
+end)
+
+CS.Changed:Connect(function()
+	if win.IsOpen() and currentTab == "Portal" then
+		refreshMain()
+	end
 end)
 
 UI.onBattle(function(inBattle)

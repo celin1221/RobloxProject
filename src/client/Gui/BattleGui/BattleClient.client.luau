@@ -99,14 +99,17 @@ end
 --------------------------------------------------------------------
 local canvas = UI.screen(gui)
 
--- HUD minimalista da Torre Infinita Rogue-like (posicionado ABAIXO do Log de batalha + linha de Modificadores)
+-- HUD minimalista da Torre Infinita Rogue-like (centralizado logo abaixo do Log de batalha + linha de Modificadores)
 local runHudBar = UI.panel(canvas, {
 	Name = "TowerRunHud",
-	Size = UDim2.fromScale(0.46, 0.105),
-	Position = UDim2.fromScale(0.015, 0.175),
-	MaxSize = Vector2.new(540, 62),
+	Size = UDim2.fromScale(0.42, 0.10),
+	Position = UDim2.fromScale(0.5, 0.148),
+	AnchorPoint = Vector2.new(0.5, 0),
+	MaxSize = Vector2.new(500, 62),
 	Color = "panel",
 	Corner = 0.24,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.72,
 	Visible = false,
 	ZIndex = 12,
 })
@@ -175,15 +178,16 @@ do
 	hl.SortOrder = Enum.SortOrder.LayoutOrder
 	hl.Parent = runHudChips
 end
--- Linha leve de modificadores/buffs gerais do time (sem card, logo abaixo do HUD de itens/reliquias)
+-- Linha leve de modificadores/buffs gerais do time (logo abaixo do HUD de itens/reliquias)
 local runModifiersLabel = UI.text(canvas, "", {
 	Name = "TowerRunModifiers",
-	Size = UDim2.fromScale(0.50, 0.055),
-	Position = UDim2.fromScale(0.015, 0.285),
-	MaxSize = Vector2.new(580, 38),
+	Size = UDim2.fromScale(0.46, 0.052),
+	Position = UDim2.fromScale(0.5, 0.254),
+	AnchorPoint = Vector2.new(0.5, 0),
+	MaxSize = Vector2.new(540, 36),
 	Role = "Small",
 	Color = "inkSoft",
-	AlignX = Enum.TextXAlignment.Left,
+	AlignX = Enum.TextXAlignment.Center,
 	Wrap = true,
 	Rich = true,
 	StrokeMult = 0.65,
@@ -193,10 +197,12 @@ local runModifiersLabel = UI.text(canvas, "", {
 local runTooltip, runTooltipFace = UI.panel(canvas, {
 	Name = "TowerRunTooltip",
 	Size = UDim2.fromScale(0.32, 0.14),
-	Position = UDim2.fromScale(0.015, 0.29),
+	Position = UDim2.fromScale(0.5, 0.29),
 	MaxSize = Vector2.new(380, 96),
 	Color = "slot",
 	Corner = 0.20,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.72,
 	Visible = false,
 	ZIndex = 24,
 })
@@ -326,7 +332,7 @@ local function updateTowerRunHud(hudData)
 	for itemId, qty in pairs(hudData.RunItems or {}) do
 		if qty > 0 then
 			local it = Items.Get(itemId)
-			addChip("potion", "x" .. tostring(qty), "teal", string.format("<b>%s</b> (Item da Run)", it and it.Name or itemId), it and it.Description or "Consumível da run.")
+			addChip("potion", "x" .. tostring(qty), "teal", string.format("<b>%s</b> (Item da Run)", it and it.Name or itemId), it and it.Description or "Consum\u{ed}vel da run.")
 		end
 	end
 	if order == 0 then
@@ -352,41 +358,117 @@ end
 gui.DisplayOrder = 10
 local root = UI.frame(canvas, { Name = "Root", Visible = false })
 
--- Cartao de vida (suporta 1 ou 2 cartoes por lado) + faixa de alteracoes de atributo (buff/debuff)
-local function makeCard(name, anchor, position, stagesBelow: boolean?)
+-- Cartao de vida estilo arte conceitual BATALHA (badge NV lateral + barra HP glossy + orbe animado de classe)
+local function makeCard(name, anchor, position, isEnemy: boolean?)
 	local holder, face = UI.panel(root, {
-		Name = name, Size = UDim2.fromScale(0.29, 0.2), Position = position, AnchorPoint = anchor,
-		Color = "panel", Corner = T.Corner.Card, Aspect = 2.7, MaxSize = Vector2.new(380, 141),
+		Name = name, Size = UDim2.fromScale(0.30, 0.145), Position = position, AnchorPoint = anchor,
+		Color = "panel", Corner = 0.22, Aspect = 3.1, MaxSize = Vector2.new(390, 126),
+		StrokeColor = T.GoldTrim, StrokeMult = 0.85,
 	})
 	local scale = Instance.new("UIScale")
 	scale.Parent = holder
 	local borderStroke = face:FindFirstChildOfClass("UIStroke")
-	local defaultStrokeColor = if borderStroke then borderStroke.Color else T.Outline
+	local defaultStrokeColor = if borderStroke then borderStroke.Color else T.GoldTrim
 	local defaultStrokeThick = if borderStroke then borderStroke.Thickness else 2
 
-	local title = UI.text(face, "", { Name = "Title", Size = UDim2.fromScale(0.45, 0.3), Position = UDim2.fromScale(0.04, 0.07), Role = "Heading", AlignX = Enum.TextXAlignment.Left })
-	title.TextWrapped = false
-	local level = UI.text(face, "", { Name = "Level", Size = UDim2.fromScale(0.19, 0.24), Position = UDim2.fromScale(0.50, 0.09), Role = "Small", Color = "gold", AlignX = Enum.TextXAlignment.Center })
+	-- Badge de Nivel proeminente na borda externa (azul para jogador, dourado/laranja para inimigo)
+	local lvBadge, lvFace = UI.panel(holder, {
+		Name = "LevelBadge",
+		Color = if isEnemy then "orange" else "blue",
+		Corner = 0.34,
+		Shadow = false,
+		StrokeColor = T.Outline,
+		StrokeMult = 0.9,
+		Size = UDim2.fromScale(0.18, 0.68),
+		Position = UDim2.fromScale(if isEnemy then 0.96 else 0.04, 0.56),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Aspect = 1,
+		AspectAxis = Enum.DominantAxis.Height,
+		ZIndex = face.ZIndex + 4,
+	})
+	local _ = lvBadge
+	UI.text(lvFace, "NV.", {
+		Name = "LvTag",
+		Size = UDim2.fromScale(0.9, 0.32),
+		Position = UDim2.fromScale(0.5, 0.08),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Role = "Small",
+		Color = "goldSoft",
+		StrokeMult = 0.5,
+		ZIndex = lvFace.ZIndex + 1,
+	})
+	local level = UI.text(lvFace, "1", {
+		Name = "Level",
+		Size = UDim2.fromScale(0.92, 0.58),
+		Position = UDim2.fromScale(0.5, 0.38),
+		AnchorPoint = Vector2.new(0.5, 0),
+		Role = "Heading",
+		Color = "onDark",
+		ZIndex = lvFace.ZIndex + 1,
+	})
 	level.TextWrapped = false
-	local typeChip = UI.chip(face, "", "grey", { Name = "Type", Size = UDim2.fromScale(0.26, 0.26), Position = UDim2.fromScale(0.70, 0.08) })
-	typeChip.Face.Label.TextWrapped = false
-	local status = UI.chip(face, "", "grey", { Name = "Status", Size = UDim2.fromScale(0.22, 0.22), Position = UDim2.fromScale(0.05, 0.70), Visible = false })
-	local bar = UI.bar(face, { Name = "Hp", Size = UDim2.fromScale(0.9, 0.17), Position = UDim2.fromScale(0.05, 0.45), FillColor = "hpHigh" })
-	local hpText = UI.text(face, "", { Name = "HpText", Size = UDim2.fromScale(0.45, 0.24), Position = UDim2.fromScale(0.50, 0.69), Role = "Small", AlignX = Enum.TextXAlignment.Right })
 
-	-- Faixa externa de alteracoes de atributo (ATQ/DEF/VEL/PRE): acima nos cartoes do jogador, abaixo nos inimigos
+	-- Nome do personagem no topo do cartao
+	local title = UI.text(face, "", {
+		Name = "Title",
+		Size = UDim2.fromScale(0.66, 0.34),
+		Position = UDim2.fromScale(if isEnemy then 0.16 else 0.18, 0.08),
+		Role = "Heading",
+		AlignX = Enum.TextXAlignment.Center,
+	})
+	title.TextWrapped = false
+
+	-- Orbe glossy animado da classe/elemento na borda interna (igual a arte conceitual dos orbes + BATALHA)
+	local typeOrb, _, typeOrbIcon = UI.orb(face, "classe_espadachim", "grey", {
+		Name = "TypeOrb",
+		Size = UDim2.fromScale(0.16, 0.42),
+		Position = UDim2.fromScale(if isEnemy then 0.06 else 0.94, 0.65),
+		AnchorPoint = Vector2.new(if isEnemy then 0 else 1, 0.5),
+		ZIndex = face.ZIndex + 3,
+	})
+
+	-- Barra de HP glossy centralizada com numeros sobrepostos (850 / 850)
+	local bar = UI.bar(face, {
+		Name = "Hp",
+		Size = UDim2.fromScale(0.64, 0.32),
+		Position = UDim2.fromScale(if isEnemy then 0.21 else 0.17, 0.49),
+		FillColor = if isEnemy then "hpLow" else "hpHigh",
+		ZIndex = face.ZIndex + 2,
+	})
+	local hpText = UI.text(bar, "", {
+		Name = "HpText",
+		Size = UDim2.fromScale(0.92, 0.84),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Role = "Small",
+		Color = "onDark",
+		StrokeMult = 0.65,
+		ZIndex = bar.ZIndex + 3,
+	})
+
+	-- Chip de Status (QUE/VEN/TOX/PAR/SON/CON) abaixo do cartao
+	local status = UI.chip(holder, "", "grey", {
+		Name = "Status",
+		Size = UDim2.fromScale(0.22, 0.24),
+		Position = UDim2.fromScale(if isEnemy then 0.04 else 0.96, 1.04),
+		AnchorPoint = Vector2.new(if isEnemy then 0 else 1, 0),
+		Visible = false,
+		ZIndex = face.ZIndex + 4,
+	})
+
+	-- Faixa externa de alteracoes de atributo (ATQ/DEF/VEL/PRE): sempre abaixo dos cartoes do topo
 	local stagesBar = UI.frame(holder, {
 		Name = "StagesBar",
-		Size = UDim2.fromScale(1, 0.25),
-		Position = if stagesBelow then UDim2.fromScale(0, 1.07) else UDim2.fromScale(0, -0.07),
-		AnchorPoint = if stagesBelow then Vector2.new(0, 0) else Vector2.new(0, 1),
+		Size = UDim2.fromScale(0.96, 0.26),
+		Position = UDim2.fromScale(if isEnemy then 0.04 else 0.02, 1.06),
+		AnchorPoint = Vector2.new(0, 0),
 		Visible = false,
 		ZIndex = holder.ZIndex + 2,
 	})
 	local sl = Instance.new("UIListLayout")
 	sl.FillDirection = Enum.FillDirection.Horizontal
-	sl.HorizontalAlignment = if stagesBelow then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Left
-	sl.VerticalAlignment = if stagesBelow then Enum.VerticalAlignment.Top else Enum.VerticalAlignment.Bottom
+	sl.HorizontalAlignment = if isEnemy then Enum.HorizontalAlignment.Right else Enum.HorizontalAlignment.Left
+	sl.VerticalAlignment = Enum.VerticalAlignment.Top
 	sl.Padding = UDim.new(0.02, 0)
 	sl.SortOrder = Enum.SortOrder.LayoutOrder
 	sl.Parent = stagesBar
@@ -411,19 +493,19 @@ local function makeCard(name, anchor, position, stagesBelow: boolean?)
 	end
 
 	local equipBar = nil
-	if not stagesBelow then
+	if not isEnemy then
 		equipBar = UI.frame(holder, {
 			Name = "EquipBar",
-			Size = UDim2.fromScale(1, 0.25),
-			Position = UDim2.fromScale(0, -0.07),
-			AnchorPoint = Vector2.new(0, 1),
+			Size = UDim2.fromScale(0.96, 0.26),
+			Position = UDim2.fromScale(0.02, 1.06),
+			AnchorPoint = Vector2.new(0, 0),
 			Visible = false,
 			ZIndex = holder.ZIndex + 2,
 		})
 		local el = Instance.new("UIListLayout")
 		el.FillDirection = Enum.FillDirection.Horizontal
 		el.HorizontalAlignment = Enum.HorizontalAlignment.Left
-		el.VerticalAlignment = Enum.VerticalAlignment.Bottom
+		el.VerticalAlignment = Enum.VerticalAlignment.Top
 		el.Padding = UDim.new(0.02, 0)
 		el.SortOrder = Enum.SortOrder.LayoutOrder
 		el.Parent = equipBar
@@ -432,30 +514,32 @@ local function makeCard(name, anchor, position, stagesBelow: boolean?)
 	return {
 		Frame = holder, Face = face, Scale = scale,
 		BorderStroke = borderStroke, DefaultStrokeColor = defaultStrokeColor, DefaultStrokeThick = defaultStrokeThick,
-		Title = title, Level = level, Type = typeChip, Status = status, Bar = bar, HpText = hpText,
+		Title = title, Level = level, TypeOrb = typeOrb, TypeIcon = typeOrbIcon, Status = status, Bar = bar, HpText = hpText,
 		StagesBar = stagesBar, StageChips = stageChips, HasStages = false,
 		EquipBar = equipBar, HasEquip = false,
 	}
 end
 
--- Barra vertical externa com as bolinhas do time (fora dos cartoes dos personagens)
+-- Barra vertical externa com as bolinhas do time (nas laterais superiores externas)
 local function makeTeamPipsBar(name: string, anchor: Vector2, position: UDim2)
 	local holder, face = UI.panel(root, {
 		Name = name,
-		Size = UDim2.fromScale(0.024, 0.20),
+		Size = UDim2.fromScale(0.022, 0.145),
 		Position = position,
 		AnchorPoint = anchor,
 		Color = "slot",
 		Corner = T.Corner.Pill,
 		Shadow = false,
-		MaxSize = Vector2.new(30, 141),
-		MinSize = Vector2.new(20, 88),
+		StrokeColor = T.GoldTrim,
+		StrokeMult = 0.6,
+		MaxSize = Vector2.new(26, 126),
+		MinSize = Vector2.new(18, 72),
 	})
 	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 6)
-	pad.PaddingBottom = UDim.new(0, 6)
-	pad.PaddingLeft = UDim.new(0, 4)
-	pad.PaddingRight = UDim.new(0, 4)
+	pad.PaddingTop = UDim.new(0, 5)
+	pad.PaddingBottom = UDim.new(0, 5)
+	pad.PaddingLeft = UDim.new(0, 3)
+	pad.PaddingRight = UDim.new(0, 3)
 	pad.Parent = face
 	local vl = Instance.new("UIListLayout")
 	vl.FillDirection = Enum.FillDirection.Vertical
@@ -467,18 +551,19 @@ local function makeTeamPipsBar(name: string, anchor: Vector2, position: UDim2)
 	return { Frame = holder, Container = face }
 end
 
-local playerTeamPips = makeTeamPipsBar("PlayerTeamPips", Vector2.new(0, 1), UDim2.fromScale(0.010, 0.975))
-local enemyTeamPips = makeTeamPipsBar("EnemyTeamPips", Vector2.new(1, 0), UDim2.fromScale(0.990, 0.015))
+local playerTeamPips = makeTeamPipsBar("PlayerTeamPips", Vector2.new(0, 0), UDim2.fromScale(0.008, 0.018))
+local enemyTeamPips = makeTeamPipsBar("EnemyTeamPips", Vector2.new(1, 0), UDim2.fromScale(0.992, 0.018))
 
+-- Cartoes de batalha no topo (Jogador na esquerda, Inimigo na direita — fiel a arte BATALHA!)
 local enemyCards = {
-	makeCard("EnemyCard1", Vector2.new(1, 0), UDim2.fromScale(0.958, 0.015), true),
-	makeCard("EnemyCard2", Vector2.new(1, 0), UDim2.fromScale(0.942, 0.015), true),
+	makeCard("EnemyCard1", Vector2.new(1, 0), UDim2.fromScale(0.958, 0.018), true),
+	makeCard("EnemyCard2", Vector2.new(1, 0), UDim2.fromScale(0.958, 0.018), true),
 }
 enemyCards[2].Frame.Visible = false
 
 local playerCards = {
-	makeCard("PlayerCard1", Vector2.new(0, 1), UDim2.fromScale(0.042, 0.975), false),
-	makeCard("PlayerCard2", Vector2.new(0, 1), UDim2.fromScale(0.302, 0.975), false),
+	makeCard("PlayerCard1", Vector2.new(0, 0), UDim2.fromScale(0.042, 0.018), false),
+	makeCard("PlayerCard2", Vector2.new(0, 0), UDim2.fromScale(0.042, 0.175), false),
 }
 playerCards[2].Frame.Visible = false
 
@@ -486,7 +571,7 @@ playerCards[2].Frame.Visible = false
 local function makeFieldBar(name: string, anchor: Vector2, position: UDim2, vertical: boolean)
 	local bar = UI.frame(root, {
 		Name = name,
-		Size = if vertical then UDim2.fromScale(0.115, 0.19) else UDim2.fromScale(0.46, 0.036),
+		Size = if vertical then UDim2.fromScale(0.13, 0.19) else UDim2.fromScale(0.28, 0.038),
 		Position = position,
 		AnchorPoint = anchor,
 		Visible = false,
@@ -502,18 +587,30 @@ local function makeFieldBar(name: string, anchor: Vector2, position: UDim2, vert
 	return { Frame = bar, Vertical = vertical }
 end
 
-local playerFieldBar = makeFieldBar("PlayerFieldBar", Vector2.new(0, 1), UDim2.fromScale(0.042, 0.72), false)
-local enemyFieldBar = makeFieldBar("EnemyFieldBar", Vector2.new(1, 0), UDim2.fromScale(0.658, 0.015), true)
+local playerFieldBar = makeFieldBar("PlayerFieldBar", Vector2.new(0, 0), UDim2.fromScale(0.042, 0.21), false)
+local enemyFieldBar = makeFieldBar("EnemyFieldBar", Vector2.new(1, 0), UDim2.fromScale(0.958, 0.21), true)
 
--- Mensagem do turno (topo a esquerda, no ceu)
-local logHolder, logFace = UI.panel(root, { Name = "Log", Size = UDim2.fromScale(0.55, 0.15), Position = UDim2.fromScale(0.015, 0.015), Color = "slot", Corner = 0.3, Transparency = 0.1, Shadow = false, MaxSize = Vector2.new(720, 90) })
-local logLabel = UI.text(logFace, "", { Name = "Text", Size = UDim2.fromScale(0.94, 0.8), Position = UDim2.fromScale(0.03, 0.1), Role = "Small", AlignX = Enum.TextXAlignment.Left, Rich = true, StrokeMult = 0.5 })
+-- Mensagem do turno (topo central entre os cartoes do jogador e do inimigo)
+local logHolder, logFace = UI.panel(root, {
+	Name = "Log",
+	Size = UDim2.fromScale(0.32, 0.12),
+	Position = UDim2.fromScale(0.5, 0.018),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Color = "slot",
+	Corner = 0.24,
+	Transparency = 0.10,
+	Shadow = false,
+	StrokeColor = Color3.fromRGB(84, 98, 174),
+	StrokeMult = 0.72,
+	MaxSize = Vector2.new(440, 82),
+})
+local logLabel = UI.text(logFace, "", { Name = "Text", Size = UDim2.fromScale(0.94, 0.84), Position = UDim2.fromScale(0.03, 0.08), Role = "Small", AlignX = Enum.TextXAlignment.Center, Rich = true, StrokeMult = 0.5 })
 
 -- Banner rapido estilo Pokemon quando uma Passiva dispara em batalha
 local passiveBanner, passiveBannerFace = UI.panel(root, {
 	Name = "PassiveCallout",
 	Size = UDim2.fromScale(0.28, 0.075),
-	Position = UDim2.fromScale(0.015, 0.185),
+	Position = UDim2.fromScale(0.015, 0.22),
 	Color = "panelAlt",
 	Corner = 0.32,
 	Shadow = false,
@@ -548,7 +645,7 @@ local function showPassiveBanner(side: string?, actorName: string?, passiveName:
 	UI.setIcon(passiveBannerIcon, if tier == "Secret" or tier == "Unique" then "star" else "sparkle")
 	passiveBannerTitle.Text = string.format("<font color='%s'><b>%s</b></font>  \u{b7}  %s", tierHex, passiveName or "Passiva", actorName or "")
 	passiveBanner.AnchorPoint = Vector2.new(if isEnemy then 1 else 0, 0)
-	local bannerY = if (not isEnemy and runHudBar.Visible) then 0.345 else 0.185
+	local bannerY = if (not isEnemy and runHudBar.Visible) then 0.345 else 0.22
 	local startPos = UDim2.fromScale(if isEnemy then 1.04 else -0.04, bannerY)
 	local endPos = UDim2.fromScale(if isEnemy then 0.985 else 0.015, bannerY)
 	passiveBanner.Position = startPos
@@ -632,59 +729,211 @@ local function showStatusAlert(title: string, sub: string)
 	end)
 end
 
--- Area dos comandos (embaixo a direita)
-local menuArea = UI.frame(root, { Name = "MenuArea", Size = UDim2.fromScale(0.32, 0.44), Position = UDim2.fromScale(0.985, 0.93), AnchorPoint = Vector2.new(1, 1), Aspect = 1.75, MaxSize = Vector2.new(480, 275) })
-local waitingHolder, waitingFace = UI.panel(menuArea, { Name = "Waiting", Size = UDim2.fromScale(0.7, 0.24), Position = UDim2.fromScale(1, 1), AnchorPoint = Vector2.new(1, 1), Color = "slot", Corner = T.Corner.Pill, Shadow = false })
-local waitingLabel = UI.text(waitingFace, "...", { Name = "Text", Size = UDim2.fromScale(0.9, 0.7), Position = UDim2.fromScale(0.05, 0.15), Role = "Body" })
-
-local function page(name)
-	return UI.frame(menuArea, { Name = name, Visible = false })
+--------------------------------------------------------------------
+-- Deck Inferior Unificado (estilo arte conceitual BATALHA: moldura dourada + nuvens/sakura +
+-- 4 golpes 2x2 em 1 toque + 3 botoes circulares MOCHILA / TIME / FUGIR + Timer circular no canto!)
+--------------------------------------------------------------------
+local deckWrap = UI.frame(root, {
+	Name = "CommandDeckWrap",
+	Size = UDim2.fromScale(0.84, 0.275),
+	Position = UDim2.fromScale(0.5, 0.978),
+	AnchorPoint = Vector2.new(0.5, 1),
+	MaxSize = Vector2.new(960, 210),
+	ZIndex = 3,
+})
+local deckHolder, deckFace = UI.panel(deckWrap, {
+	Name = "CommandDeck",
+	Size = UDim2.fromScale(1, 1),
+	Color = "panel",
+	Corner = 0.14,
+	Shadow = true,
+	StrokeColor = T.Outline,
+	StrokeMult = 1.0,
+	ZIndex = 4,
+})
+-- Moldura dourada externa do deck de batalha
+local deckGold = Instance.new("Frame")
+deckGold.Name = "GoldFrame"
+deckGold.Size = UDim2.new(1, 8, 1, 8)
+deckGold.Position = UDim2.fromScale(0.5, 0.5)
+deckGold.AnchorPoint = Vector2.new(0.5, 0.5)
+deckGold.BackgroundColor3 = Color3.new(1, 1, 1)
+deckGold.BorderSizePixel = 0
+deckGold.ZIndex = 3
+UI.corner(deckGold, 0.14)
+do
+	local dg = Instance.new("UIGradient")
+	dg.Rotation = 90
+	dg.Color = ColorSequence.new(Color3.fromRGB(255, 232, 134), T.GoldTrimDark)
+	dg.Parent = deckGold
 end
+UI.stroke(deckGold, T.Outline, 1.1)
+deckGold.Parent = deckHolder
+UI.addSakuraCorners(deckHolder, 10)
 
-local mainPage = page("Main")
-local mainActorChip = UI.chip(mainPage, "", "orange", { Name = "ActorChip", Size = UDim2.fromScale(0.68, 0.22), Position = UDim2.fromScale(0, -0.06), AnchorPoint = Vector2.new(0, 1), Visible = false })
-local mainStepBack = UI.button(mainPage, { Name = "StepBack", Text = "VOLTAR", Color = "grey", Size = UDim2.fromScale(0.3, 0.22), Position = UDim2.fromScale(1, -0.06), AnchorPoint = Vector2.new(1, 1), Corner = 0.3, Role = "Small", Visible = false })
+local waitingHolder, waitingFace = UI.panel(root, {
+	Name = "Waiting",
+	Size = UDim2.fromScale(0.32, 0.08),
+	Position = UDim2.fromScale(0.5, 0.96),
+	AnchorPoint = Vector2.new(0.5, 1),
+	Color = "slot",
+	Corner = T.Corner.Pill,
+	Shadow = false,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.72,
+	MaxSize = Vector2.new(340, 52),
+	ZIndex = 4,
+})
+local waitingLabel = UI.text(waitingFace, "...", { Name = "Text", Size = UDim2.fromScale(0.9, 0.74), Position = UDim2.fromScale(0.05, 0.13), Role = "Body", ZIndex = 5 })
 
-local function cmd(name, text, icon, color, i)
-	local col, row = (i - 1) % 2, (i - 1) // 2
-	return UI.button(mainPage, {
-		Name = name, Text = text, Icon = icon, Color = color, Layout = "row", Role = "Heading",
-		Size = UDim2.fromScale(0.48, 0.46), Position = UDim2.fromScale(col * 0.52, row * 0.54), Corner = 0.24,
-	})
-end
-local fightButton = cmd("Fight", "LUTAR", "sword", "orange", 1)
-local bagButton = cmd("Bag", "MOCHILA", "bag", "green", 2)
-local teamButton = cmd("Team", "TIME", "swap", "blue", 3)
-local fleeButton = cmd("Flee", "FUGIR", "run", "grey", 4)
+-- Chip do lutador ativo no 2x2 e botao VOLTAR (acima da borda superior esquerda do deck)
+local mainActorChip = UI.chip(deckWrap, "", "orange", { Name = "ActorChip", Size = UDim2.fromScale(0.34, 0.20), Position = UDim2.fromScale(0.06, -0.06), AnchorPoint = Vector2.new(0, 1), Visible = false, ZIndex = 11 })
+local mainStepBack = UI.button(deckWrap, { Name = "StepBack", Text = "VOLTAR", Color = "silver", Size = UDim2.fromScale(0.16, 0.20), Position = UDim2.fromScale(0.42, -0.06), AnchorPoint = Vector2.new(0, 1), Corner = T.Corner.Pill, Role = "Small", Visible = false, ZIndex = 11 })
 
--- Golpes: grade 2x2 mais larga, no mesmo canto, com Voltar e chip do lutador acima
-local movesPage = UI.frame(root, { Name = "Moves", Size = UDim2.fromScale(0.4, 0.44), Position = UDim2.fromScale(0.985, 0.93), AnchorPoint = Vector2.new(1, 1), Aspect = 2.3, Visible = false, MaxSize = Vector2.new(640, 280) })
-local movesActorChip = UI.chip(movesPage, "", "orange", { Name = "ActorChip", Size = UDim2.fromScale(0.68, 0.22), Position = UDim2.fromScale(0, -0.06), AnchorPoint = Vector2.new(0, 1), Visible = false })
+-- Conteudo principal dentro do deck (Golpes 2x2 a esquerda + Divisoria + 3 orbes circulares a direita)
+local mainPage = UI.frame(deckFace, { Name = "Main", Size = UDim2.fromScale(0.96, 0.86), Position = UDim2.fromScale(0.02, 0.07), Visible = true, ZIndex = 5 })
+local movesGrid = UI.frame(mainPage, { Name = "MovesGrid", Size = UDim2.fromScale(0.71, 1), Position = UDim2.fromScale(0, 0), ZIndex = 5 })
+
 local moveButtons = {}
 for i = 1, 4 do
 	local col, row = (i - 1) % 2, (i - 1) // 2
-	local b, face = UI.button(movesPage, { Name = "Move" .. i, Color = "grey", Size = UDim2.fromScale(0.485, 0.46), Position = UDim2.fromScale(col * 0.515, row * 0.54), Corner = 0.22 })
-	UI.text(face, "", { Name = "MoveName", Size = UDim2.fromScale(0.74, 0.42), Position = UDim2.fromScale(0.05, 0.06), Role = "Body", AlignX = Enum.TextXAlignment.Left })
-	UI.chip(face, "\u{c1}REA", "gold", { Name = "ScopeChip", Size = UDim2.fromScale(0.24, 0.28), Position = UDim2.fromScale(0.95, 0.11), AnchorPoint = Vector2.new(1, 0), Visible = false })
-	UI.chip(face, "", "slot", { Name = "TypeChip", Size = UDim2.fromScale(0.42, 0.32), Position = UDim2.fromScale(0.05, 0.58) })
-	UI.text(face, "", { Name = "Pp", Size = UDim2.fromScale(0.46, 0.3), Position = UDim2.fromScale(0.5, 0.59), Role = "Small", AlignX = Enum.TextXAlignment.Right })
+	local b, face = UI.button(movesGrid, {
+		Name = "Move" .. i,
+		Color = "grey",
+		Size = UDim2.fromScale(0.486, 0.465),
+		Position = UDim2.fromScale(col * 0.514, row * 0.535),
+		Corner = 0.44,
+		ZIndex = 6,
+	})
+	-- Orbe glossy animado do tipo do golpe a esquerda (igual a arte BATALHA!)
+	local mOrb, _, mOrbIcon = UI.orb(face, "sword", "slot", {
+		Name = "MoveOrb",
+		Size = UDim2.fromScale(0.18, 0.76),
+		Position = UDim2.fromScale(0.035, 0.5),
+		AnchorPoint = Vector2.new(0, 0.5),
+		ZIndex = face.ZIndex + 2,
+	})
+	local _ = mOrb
+	local _2 = mOrbIcon
+	UI.text(face, "", {
+		Name = "MoveName",
+		Size = UDim2.fromScale(0.56, 0.54),
+		Position = UDim2.fromScale(0.22, 0.08),
+		Role = "Body",
+		AlignX = Enum.TextXAlignment.Left,
+		ZIndex = face.ZIndex + 2,
+	})
+	UI.chip(face, "\u{c1}REA", "gold", {
+		Name = "ScopeChip",
+		Size = UDim2.fromScale(0.22, 0.34),
+		Position = UDim2.fromScale(0.96, 0.09),
+		AnchorPoint = Vector2.new(1, 0),
+		Visible = false,
+		ZIndex = face.ZIndex + 3,
+	})
+	-- Pilula discreta de PP no canto inferior direito (igual a "PP 15/20" da arte BATALHA)
+	local ppPill, ppFace = UI.panel(face, {
+		Name = "PpPill",
+		Color = "slot",
+		Transparency = 0.25,
+		Corner = T.Corner.Pill,
+		Shadow = false,
+		Sheen = false,
+		Stroke = false,
+		Size = UDim2.fromScale(0.32, 0.34),
+		Position = UDim2.fromScale(0.96, 0.90),
+		AnchorPoint = Vector2.new(1, 1),
+		ZIndex = face.ZIndex + 2,
+	})
+	local _3 = ppPill
+	UI.text(ppFace, "", {
+		Name = "Pp",
+		Size = UDim2.fromScale(0.90, 0.88),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Role = "Small",
+		Color = "onDark",
+		StrokeMult = 0.5,
+		ZIndex = ppFace.ZIndex + 1,
+	})
+	-- Chip secundario de tipo discreto embaixo do nome
+	UI.text(face, "", {
+		Name = "TypeText",
+		Size = UDim2.fromScale(0.42, 0.30),
+		Position = UDim2.fromScale(0.22, 0.62),
+		Role = "Small",
+		Color = "goldSoft",
+		AlignX = Enum.TextXAlignment.Left,
+		StrokeMult = 0.45,
+		ZIndex = face.ZIndex + 2,
+	})
 	moveButtons[i] = b
 end
-local movesBack = UI.button(movesPage, { Name = "Back", Text = "VOLTAR", Color = "grey", Size = UDim2.fromScale(0.26, 0.22), Position = UDim2.fromScale(1, -0.06), AnchorPoint = Vector2.new(1, 1), Corner = 0.3, Role = "Body" })
 
--- Seletor de Alvo (2x2): escolhe inimigo da esquerda (Slot 2), direita (Slot 1) ou aliado
-local targetPage = UI.frame(root, { Name = "Targets", Size = UDim2.fromScale(0.4, 0.44), Position = UDim2.fromScale(0.985, 0.93), AnchorPoint = Vector2.new(1, 1), Aspect = 2.3, Visible = false, MaxSize = Vector2.new(640, 280) })
-local targetHeaderChip = UI.chip(targetPage, "ESCOLHA O ALVO", "orange", { Name = "HeaderChip", Size = UDim2.fromScale(0.7, 0.22), Position = UDim2.fromScale(0, -0.06), AnchorPoint = Vector2.new(0, 1) })
-local targetBack = UI.button(targetPage, { Name = "Back", Text = "VOLTAR", Color = "grey", Size = UDim2.fromScale(0.26, 0.22), Position = UDim2.fromScale(1, -0.06), AnchorPoint = Vector2.new(1, 1), Corner = 0.3, Role = "Body" })
+-- Divisoria vertical sutil entre golpes e acoes circulares
+local deckDiv = Instance.new("Frame")
+deckDiv.Name = "Divider"
+deckDiv.Size = UDim2.new(0, 2, 0.86, 0)
+deckDiv.Position = UDim2.fromScale(0.728, 0.5)
+deckDiv.AnchorPoint = Vector2.new(0.5, 0.5)
+deckDiv.BackgroundColor3 = Color3.fromRGB(92, 108, 186)
+deckDiv.BackgroundTransparency = 0.35
+deckDiv.BorderSizePixel = 0
+deckDiv.ZIndex = 6
+deckDiv.Parent = mainPage
+
+-- 3 Botoes Circulares Glossy a direita (MOCHILA marrom, TIME roxo, FUGIR prata — exatamente como a arte BATALHA!)
+local actionsBox = UI.frame(mainPage, { Name = "ActionsBox", Size = UDim2.fromScale(0.255, 1), Position = UDim2.fromScale(0.745, 0), ZIndex = 5 })
+local function makeCircleAction(name: string, text: string, icon: string, color: string, pos: UDim2, szScale: number)
+	local b, face = UI.button(actionsBox, {
+		Name = name,
+		Icon = icon,
+		Color = color,
+		Circular = true,
+		AnimatedBg = true,
+		Layout = "icon",
+		Size = UDim2.fromScale(szScale, szScale),
+		Position = pos,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Aspect = 1,
+		AspectAxis = Enum.DominantAxis.Height,
+		ZIndex = 6,
+	})
+	local iconObj = face:FindFirstChild("Icon")
+	if iconObj and iconObj:IsA("GuiObject") then
+		iconObj.Size = UDim2.fromScale(0.58, 0.58)
+		iconObj.Position = UDim2.fromScale(0.5, 0.42)
+	end
+	UI.text(face, text, {
+		Name = "Label",
+		Size = UDim2.fromScale(0.96, 0.30),
+		Position = UDim2.fromScale(0.5, 0.88),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Role = "Small",
+		Color = "onDark",
+		StrokeMult = 0.65,
+		ZIndex = face.ZIndex + 3,
+	})
+	return b
+end
+
+local bagButton = makeCircleAction("Bag", "MOCHILA", "bag", "brown", UDim2.fromScale(0.28, 0.27), 0.50)
+local fleeButton = makeCircleAction("Flee", "FUGIR", "run", "silver", UDim2.fromScale(0.28, 0.75), 0.50)
+local teamButton = makeCircleAction("Team", "TIME", "team", "purple", UDim2.fromScale(0.75, 0.52), 0.58)
+
+-- Seletor de Alvo (2x2): sobrepoe o interior do CommandDeck quando escolhe alvo unico no 2x2
+local targetPage = UI.frame(deckFace, { Name = "Targets", Size = UDim2.fromScale(0.96, 0.86), Position = UDim2.fromScale(0.02, 0.07), Visible = false, ZIndex = 8 })
+local targetHeaderChip = UI.chip(deckWrap, "ESCOLHA O ALVO", "orange", { Name = "TargetHeaderChip", Size = UDim2.fromScale(0.38, 0.20), Position = UDim2.fromScale(0.06, -0.06), AnchorPoint = Vector2.new(0, 1), Visible = false, ZIndex = 11 })
+local targetBack = UI.button(deckWrap, { Name = "TargetBack", Text = "VOLTAR", Color = "silver", Size = UDim2.fromScale(0.18, 0.20), Position = UDim2.fromScale(0.92, -0.06), AnchorPoint = Vector2.new(1, 1), Corner = T.Corner.Pill, Role = "Small", Visible = false, ZIndex = 11 })
 
 local function makeTargetEnemyBtn(name: string, xScale: number)
-	local b, face = UI.button(targetPage, { Name = name, Color = "panelAlt", Size = UDim2.fromScale(0.485, 0.62), Position = UDim2.fromScale(xScale, 0), Corner = 0.18 })
-	UI.text(face, "", { Name = "TargetName", Size = UDim2.fromScale(0.55, 0.32), Position = UDim2.fromScale(0.05, 0.07), Role = "Body", AlignX = Enum.TextXAlignment.Left })
-	local tc = UI.chip(face, "", "grey", { Name = "TypeChip", Size = UDim2.fromScale(0.34, 0.26), Position = UDim2.fromScale(0.95, 0.09), AnchorPoint = Vector2.new(1, 0) })
+	local b, face = UI.button(targetPage, { Name = name, Color = "panelAlt", Size = UDim2.fromScale(0.485, 0.64), Position = UDim2.fromScale(xScale, 0), Corner = 0.20, ZIndex = 9 })
+	UI.text(face, "", { Name = "TargetName", Size = UDim2.fromScale(0.55, 0.34), Position = UDim2.fromScale(0.05, 0.06), Role = "Body", AlignX = Enum.TextXAlignment.Left })
+	local tc = UI.chip(face, "", "grey", { Name = "TypeChip", Size = UDim2.fromScale(0.34, 0.28), Position = UDim2.fromScale(0.95, 0.08), AnchorPoint = Vector2.new(1, 0) })
 	tc.Face.Label.TextWrapped = false
-	UI.bar(face, { Name = "Hp", Size = UDim2.fromScale(0.88, 0.16), Position = UDim2.fromScale(0.06, 0.46), FillColor = "hpHigh" })
-	UI.chip(face, "", "slot", { Name = "EffChip", Size = UDim2.fromScale(0.56, 0.24), Position = UDim2.fromScale(0.06, 0.7) })
-	UI.text(face, "", { Name = "HpText", Size = UDim2.fromScale(0.32, 0.24), Position = UDim2.fromScale(0.94, 0.7), AnchorPoint = Vector2.new(1, 0), Role = "Small", AlignX = Enum.TextXAlignment.Right })
+	UI.bar(face, { Name = "Hp", Size = UDim2.fromScale(0.88, 0.17), Position = UDim2.fromScale(0.06, 0.46), FillColor = "hpHigh" })
+	UI.chip(face, "", "slot", { Name = "EffChip", Size = UDim2.fromScale(0.56, 0.25), Position = UDim2.fromScale(0.06, 0.70) })
+	UI.text(face, "", { Name = "HpText", Size = UDim2.fromScale(0.32, 0.25), Position = UDim2.fromScale(0.94, 0.70), AnchorPoint = Vector2.new(1, 0), Role = "Small", AlignX = Enum.TextXAlignment.Right })
 	return b
 end
 
@@ -694,18 +943,18 @@ local targetEnemyBtns = {
 	[1] = makeTargetEnemyBtn("TargetEnemyRight", 0.515),
 }
 local targetAllyBtn, targetAllyFace = UI.button(targetPage, {
-	Name = "TargetAlly", Color = "slot", Size = UDim2.fromScale(1, 0.3), Position = UDim2.fromScale(0, 0.7), Corner = 0.26, Visible = false,
+	Name = "TargetAlly", Color = "slot", Size = UDim2.fromScale(1, 0.30), Position = UDim2.fromScale(0, 0.70), Corner = 0.26, Visible = false, ZIndex = 9,
 })
 local targetAllyLabel = UI.text(targetAllyFace, "", { Name = "Label", Size = UDim2.fromScale(0.92, 0.76), Position = UDim2.fromScale(0.04, 0.12), Role = "Small", Color = "inkSoft" })
 
--- Painel central (Time e Mochila), como a tela de time do Pokemon
-local sheet, sheetFace = UI.panel(root, { Name = "Sheet", Size = UDim2.fromScale(0.74, 0.8), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Color = "panel", Corner = 0.06, Visible = false, ZIndex = 5, Aspect = 1.75, MaxSize = Vector2.new(980, 560) })
+-- Painel central (Time e Mochila), com moldura dourada igual as janelas
+local sheet, sheetFace = UI.panel(root, { Name = "Sheet", Size = UDim2.fromScale(0.76, 0.80), Position = UDim2.fromScale(0.5, 0.5), AnchorPoint = Vector2.new(0.5, 0.5), Color = "panel", Corner = 0.06, Visible = false, ZIndex = 15, Aspect = 1.75, MaxSize = Vector2.new(980, 560), StrokeColor = T.GoldTrim, StrokeMult = 1.1 })
 local sheetScale = Instance.new("UIScale")
 sheetScale.Parent = sheet
-local sheetTitle = UI.text(sheetFace, "", { Name = "Title", Size = UDim2.fromScale(0.7, 0.12), Position = UDim2.fromScale(0.04, 0.03), Role = "Heading", AlignX = Enum.TextXAlignment.Left })
-local sheetBack = UI.button(sheetFace, { Name = "Back", Text = "VOLTAR", Color = "grey", Size = UDim2.fromScale(0.2, 0.12), Position = UDim2.fromScale(0.96, 0.03), AnchorPoint = Vector2.new(1, 0), Corner = 0.3, Role = "Body" })
-local teamPage = UI.frame(sheetFace, { Name = "Team", Size = UDim2.fromScale(0.92, 0.76), Position = UDim2.fromScale(0.04, 0.2), Visible = false })
-local bagPage = UI.scroll(sheetFace, { Name = "Bag", Size = UDim2.fromScale(0.94, 0.76), Position = UDim2.fromScale(0.03, 0.2), Columns = 3, CellAspect = 2.4, Visible = false })
+local sheetTitle = UI.text(sheetFace, "", { Name = "Title", Size = UDim2.fromScale(0.7, 0.12), Position = UDim2.fromScale(0.04, 0.03), Role = "Heading", Color = "goldSoft", AlignX = Enum.TextXAlignment.Left, ZIndex = 16 })
+local sheetBack = UI.button(sheetFace, { Name = "Back", Text = "VOLTAR", Color = "red", Size = UDim2.fromScale(0.2, 0.12), Position = UDim2.fromScale(0.96, 0.03), AnchorPoint = Vector2.new(1, 0), Corner = T.Corner.Pill, Role = "Body", ZIndex = 16 })
+local teamPage = UI.frame(sheetFace, { Name = "Team", Size = UDim2.fromScale(0.92, 0.76), Position = UDim2.fromScale(0.04, 0.2), Visible = false, ZIndex = 16 })
+local bagPage = UI.scroll(sheetFace, { Name = "Bag", Size = UDim2.fromScale(0.94, 0.76), Position = UDim2.fromScale(0.03, 0.2), Columns = 3, CellAspect = 2.4, Visible = false, ZIndex = 16 })
 
 -- Time: 6 cartoes 3x2 com modelo 3D de corpo inteiro e destaque vermelho DERROTADO
 local memberButtons = {}
@@ -866,9 +1115,32 @@ RunService.RenderStepped:Connect(function()
 end)
 local bagItemButtons = {}
 
--- PvP: tempo do turno (30 s)
-local timerHolder, timerFace = UI.panel(root, { Name = "Timer", Size = UDim2.fromScale(0.12, 0.12), Position = UDim2.fromScale(0.5, 0.015), AnchorPoint = Vector2.new(0.5, 0), Color = "slot", Corner = T.Corner.Pill, Visible = false, Aspect = 1.9, MaxSize = Vector2.new(150, 79) })
-local timerLabel = UI.text(timerFace, "", { Name = "Text", Size = UDim2.fromScale(0.8, 0.76), Position = UDim2.fromScale(0.1, 0.12), Role = "Heading" })
+-- PvP: relogio circular do turno sobreposto no canto superior direito do deck (fiel a arte BATALHA!)
+local timerHolder, timerFace = UI.panel(deckWrap, {
+	Name = "Timer",
+	Size = UDim2.fromOffset(58, 58),
+	Position = UDim2.new(1, 8, 0, -24),
+	AnchorPoint = Vector2.new(0.8, 0.2),
+	Color = "slot",
+	Corner = 0.5,
+	Aspect = 1,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 1.15,
+	Visible = false,
+	ZIndex = 14,
+})
+local timerLabel = UI.text(timerFace, "30s", { Name = "Text", Size = UDim2.fromScale(0.84, 0.72), Position = UDim2.fromScale(0.08, 0.14), Role = "Body", Color = "gold", ZIndex = 15 })
+
+-- Responsividade mobile do deck de comandos (mais largo e confortavel no celular)
+local function adaptDeckMobile()
+	if UI.isCompact(canvas) then
+		deckWrap.Size = UDim2.fromScale(0.95, 0.305)
+	else
+		deckWrap.Size = UDim2.fromScale(0.84, 0.275)
+	end
+end
+canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(adaptDeckMobile)
+task.defer(adaptDeckMobile)
 
 -- Resultado (vitoria/derrota)
 local resultLabel = UI.text(root, "", { Name = "Result", Size = UDim2.fromScale(0.6, 0.22), Position = UDim2.fromScale(0.5, 0.36), AnchorPoint = Vector2.new(0.5, 0.5), Role = "Title", Visible = false, StrokeMult = 1.2, ZIndex = 8 })
@@ -1011,7 +1283,7 @@ local function updateEnemyCardsStack(instant: boolean?)
 	if not isDouble() then
 		return
 	end
-	local y = if enemyCards[2].Frame.Visible and enemyCards[2].HasStages then 0.238 else 0.184
+	local y = if enemyCards[2].Frame.Visible and enemyCards[2].HasStages then 0.225 else 0.175
 	local targetPos = UDim2.fromScale(0.958, y)
 	if instant then
 		enemyCards[1].Frame.Position = targetPos
@@ -1020,69 +1292,68 @@ local function updateEnemyCardsStack(instant: boolean?)
 	end
 end
 
--- Ajusta tamanho/posicao dos cartoes, barras de bolinhas e log para 1x1 vs 2x2 (sem sobreposicao em nenhuma tela)
+-- Ajusta tamanho/posicao dos cartoes, barras de bolinhas e log para 1x1 vs 2x2 (topo esquerdo/direito + deck inferior unificado)
 local function applyFormatLayout(double: boolean)
 	local logMax = logHolder:FindFirstChildOfClass("UISizeConstraint")
 	if double then
-		-- Log mais compacto para nao encostar no Timer (0.44..0.56)
-		logHolder.Size = UDim2.fromScale(0.415, 0.15)
+		logHolder.Size = UDim2.fromScale(0.32, 0.11)
 		if logMax then
-			logMax.MaxSize = Vector2.new(540, 90)
+			logMax.MaxSize = Vector2.new(420, 78)
 		end
-		-- Barras verticais de bolinhas nas laterais externas (mesma altura dos cartoes 2x2)
-		playerTeamPips.Frame.Size = UDim2.fromScale(0.024, 0.16)
-		enemyTeamPips.Frame.Size = UDim2.fromScale(0.024, 0.15)
+		playerTeamPips.Frame.Size = UDim2.fromScale(0.022, 0.13)
+		enemyTeamPips.Frame.Size = UDim2.fromScale(0.022, 0.13)
 		for _, bar in ipairs({ playerTeamPips, enemyTeamPips }) do
 			local sc = bar.Frame:FindFirstChildOfClass("UISizeConstraint")
 			if sc then
-				sc.MaxSize = Vector2.new(28, 118)
+				sc.MaxSize = Vector2.new(26, 108)
 			end
 		end
-		-- Inimigos escalonados no topo a direita (a esquerda da barra de bolinhas inimiga)
-		enemyCards[2].Frame.Size = UDim2.fromScale(0.25, 0.15)
-		enemyCards[2].Frame.Position = UDim2.fromScale(0.942, 0.015)
-		enemyCards[1].Frame.Size = UDim2.fromScale(0.25, 0.15)
-		enemyCards[1].Frame.Position = UDim2.fromScale(0.958, if enemyCards[2].HasStages then 0.238 else 0.184)
-		-- Jogador lado a lado embaixo a esquerda (a direita da barra de bolinhas do jogador)
-		playerCards[1].Frame.Size = UDim2.fromScale(0.25, 0.16)
-		playerCards[1].Frame.Position = UDim2.fromScale(0.042, 0.975)
-		playerCards[2].Frame.Size = UDim2.fromScale(0.25, 0.16)
-		playerCards[2].Frame.Position = UDim2.fromScale(0.302, 0.975)
-		playerFieldBar.Frame.Position = UDim2.fromScale(0.042, 0.755)
-		enemyFieldBar.Frame.Position = UDim2.fromScale(0.682, 0.015)
+		-- Inimigos empilhados no topo direito; Jogador empilhado no topo esquerdo (deixa centro e deck 100% livres!)
+		enemyCards[2].Frame.Size = UDim2.fromScale(0.27, 0.125)
+		enemyCards[2].Frame.Position = UDim2.fromScale(0.958, 0.018)
+		enemyCards[1].Frame.Size = UDim2.fromScale(0.27, 0.125)
+		enemyCards[1].Frame.Position = UDim2.fromScale(0.958, if enemyCards[2].HasStages then 0.225 else 0.175)
+
+		playerCards[1].Frame.Size = UDim2.fromScale(0.27, 0.125)
+		playerCards[1].Frame.Position = UDim2.fromScale(0.042, 0.018)
+		playerCards[2].Frame.Size = UDim2.fromScale(0.27, 0.125)
+		playerCards[2].Frame.Position = UDim2.fromScale(0.042, 0.175)
+
+		playerFieldBar.Frame.Position = UDim2.fromScale(0.042, 0.345)
+		enemyFieldBar.Frame.Position = UDim2.fromScale(0.958, 0.345)
 		for _, list in ipairs({ enemyCards, playerCards }) do
 			for _, card in ipairs(list) do
 				local sc = card.Frame:FindFirstChildOfClass("UISizeConstraint")
 				if sc then
-					sc.MaxSize = Vector2.new(320, 118)
+					sc.MaxSize = Vector2.new(330, 102)
 				end
 			end
 		end
 	else
-		logHolder.Size = UDim2.fromScale(0.55, 0.15)
+		logHolder.Size = UDim2.fromScale(0.32, 0.12)
 		if logMax then
-			logMax.MaxSize = Vector2.new(720, 90)
+			logMax.MaxSize = Vector2.new(440, 82)
 		end
-		playerTeamPips.Frame.Size = UDim2.fromScale(0.024, 0.20)
-		enemyTeamPips.Frame.Size = UDim2.fromScale(0.024, 0.20)
+		playerTeamPips.Frame.Size = UDim2.fromScale(0.022, 0.145)
+		enemyTeamPips.Frame.Size = UDim2.fromScale(0.022, 0.145)
 		for _, bar in ipairs({ playerTeamPips, enemyTeamPips }) do
 			local sc = bar.Frame:FindFirstChildOfClass("UISizeConstraint")
 			if sc then
-				sc.MaxSize = Vector2.new(30, 141)
+				sc.MaxSize = Vector2.new(26, 126)
 			end
 		end
-		enemyCards[1].Frame.Size = UDim2.fromScale(0.29, 0.2)
-		enemyCards[1].Frame.Position = UDim2.fromScale(0.958, 0.015)
+		enemyCards[1].Frame.Size = UDim2.fromScale(0.30, 0.145)
+		enemyCards[1].Frame.Position = UDim2.fromScale(0.958, 0.018)
 		enemyCards[2].Frame.Visible = false
-		playerCards[1].Frame.Size = UDim2.fromScale(0.29, 0.2)
-		playerCards[1].Frame.Position = UDim2.fromScale(0.042, 0.975)
+		playerCards[1].Frame.Size = UDim2.fromScale(0.30, 0.145)
+		playerCards[1].Frame.Position = UDim2.fromScale(0.042, 0.018)
 		playerCards[2].Frame.Visible = false
-		playerFieldBar.Frame.Position = UDim2.fromScale(0.042, 0.72)
-		enemyFieldBar.Frame.Position = UDim2.fromScale(0.658, 0.015)
+		playerFieldBar.Frame.Position = UDim2.fromScale(0.042, 0.21)
+		enemyFieldBar.Frame.Position = UDim2.fromScale(0.958, 0.21)
 		for _, card in ipairs({ enemyCards[1], playerCards[1] }) do
 			local sc = card.Frame:FindFirstChildOfClass("UISizeConstraint")
 			if sc then
-				sc.MaxSize = Vector2.new(380, 141)
+				sc.MaxSize = Vector2.new(390, 126)
 			end
 		end
 	end
@@ -1121,10 +1392,17 @@ local function openSheet(name)
 end
 
 local function showPage(name: string?)
-	mainPage.Visible = name == "Main"
-	movesPage.Visible = name == "Moves"
-	targetPage.Visible = name == "Targets"
-	menuArea.Visible = name ~= "Moves" and name ~= "Targets"
+	local showMain = (name == "Main" or name == "Moves")
+	local showTargets = (name == "Targets")
+	deckWrap.Visible = showMain or showTargets
+	mainPage.Visible = showMain
+	targetPage.Visible = showTargets
+	targetHeaderChip.Visible = showTargets
+	targetBack.Visible = showTargets
+	if showTargets then
+		mainActorChip.Visible = false
+		mainStepBack.Visible = false
+	end
 	if name == "Team" or name == "Bag" then
 		openSheet(name)
 	else
@@ -1166,9 +1444,9 @@ local function layoutCardTopBars(card)
 		return
 	end
 	if card.HasStages and card.HasEquip then
-		card.EquipBar.Position = UDim2.fromScale(0, -0.35)
+		card.EquipBar.Position = UDim2.fromScale(0.02, 1.35)
 	else
-		card.EquipBar.Position = UDim2.fromScale(0, -0.07)
+		card.EquipBar.Position = UDim2.fromScale(0.02, 1.06)
 	end
 end
 
@@ -1356,10 +1634,12 @@ local function refreshSide(side: string, instant: boolean?)
 		local m = if fs <= count then memberAt(sideState, fs) else nil
 		card.Frame.Visible = m ~= nil
 		if m then
-			card.Title.Text = m.Name
-			card.Level.Text = "Nv. " .. m.Level
-			card.Type.Face.Label.Text = UI.upper(TypeChart.DisplayName[m.Type] or m.Type or "")
-			UI.paint(card.Type, typeColor(m.Type))
+			card.Title.Text = UI.upper(m.Name)
+			card.Level.Text = tostring(m.Level)
+			UI.paint(card.TypeOrb, typeColor(m.Type))
+			if card.TypeIcon then
+				UI.setIcon(card.TypeIcon, UI.TypeIcon[m.Type] or "sword")
+			end
 			setHp(card, m.Hp, m.MaxHp, instant)
 			setStatus(card, m.Status)
 			setStages(card, m.Stages, nil, instant)
@@ -1398,19 +1678,16 @@ function refreshActorPrompt()
 		return
 	end
 	local double = isDouble() and turnPlan ~= nil
-	mainActorChip.Visible = double
-	movesActorChip.Visible = double
-	mainStepBack.Visible = double and turnPlan.Step > 1
+	mainActorChip.Visible = double and not targetPage.Visible
+	mainStepBack.Visible = double and turnPlan.Step > 1 and not targetPage.Visible
 	if double then
 		local fs = currentChoosingSlot()
 		local m = memberAt(current.State.Player, fs)
 		local name = if m then UI.upper(m.Name) else ("SLOT " .. fs)
 		local txt = string.format("%s (%d/%d)", name, turnPlan.Step, #turnPlan.SlotOrder)
 		mainActorChip.Face.Label.Text = txt
-		movesActorChip.Face.Label.Text = txt
 		local col = if fs == 1 then "orange" else "blue"
 		UI.paint(mainActorChip, col)
-		UI.paint(movesActorChip, col)
 	end
 	updateCardHighlights()
 end
@@ -1489,14 +1766,46 @@ local function isReservedBench(teamIdx: number): boolean
 end
 
 function refreshMoves()
-	local active = activeOf(current.State.Player, currentChoosingSlot())
+	local fs = currentChoosingSlot()
+	local active = activeOf(current.State.Player, fs)
 	if not active then
 		return
 	end
 	local double = isDouble()
-	local singleDomainOnly = active.Moves ~= nil and #active.Moves == 1 and active.Moves[1].DomainExclusive == true
+	local mustStruggle = if current.State.MustStruggleSlots
+		then current.State.MustStruggleSlots[fs] == true
+		else current.State.MustStruggle == true
+	local singleDomainOnly = (not mustStruggle) and active.Moves ~= nil and #active.Moves == 1 and active.Moves[1].DomainExclusive == true
 	for i, button in ipairs(moveButtons) do
 		local move = active.Moves and active.Moves[i]
+		if mustStruggle then
+			button.Visible = (i == 1)
+			if i == 1 then
+				button.Size = UDim2.fromScale(1.0, 0.58)
+				button.Position = UDim2.fromScale(0, 0.21)
+				UI.paint(button, "red")
+				button:SetAttribute("Disabled", nil)
+				local face = button.Face
+				face.MoveName.Text = "ESFOR\u{c7}O (SEM PP)"
+				face.MoveName.Size = UDim2.fromScale(0.72, 0.54)
+				face.TypeText.Text = "ATAQUE DE EMERG\u{ca}NCIA"
+				face.PpPill.Face.Pp.Text = "PP --"
+				local mOrb = face:FindFirstChild("MoveOrb")
+				if mOrb then
+					UI.paint(mOrb, "red")
+					local ic = mOrb:FindFirstChild("Face") and mOrb.Face:FindFirstChild("Icon")
+					if ic then
+						UI.setIcon(ic, "sword")
+					end
+				end
+				local scope = face:FindFirstChild("ScopeChip")
+				if scope then
+					scope.Visible = false
+				end
+			end
+			continue
+		end
+
 		button.Visible = move ~= nil
 		if move then
 			if singleDomainOnly and i == 1 then
@@ -1504,17 +1813,25 @@ function refreshMoves()
 				button.Position = UDim2.fromScale(0, 0.21)
 			else
 				local col, row = (i - 1) % 2, (i - 1) // 2
-				button.Size = UDim2.fromScale(0.485, 0.46)
-				button.Position = UDim2.fromScale(col * 0.515, row * 0.54)
+				button.Size = UDim2.fromScale(0.486, 0.465)
+				button.Position = UDim2.fromScale(col * 0.514, row * 0.535)
 			end
 			local usable = move.Pp > 0
 			local btnCol = if not usable then "grey" elseif move.DomainExclusive then "orange" else typeColor(move.Type)
 			UI.paint(button, btnCol)
 			button:SetAttribute("Disabled", (not usable) or nil)
 			local face = button.Face
-			face.MoveName.Text = move.Name
-			face.TypeChip.Face.Label.Text = UI.upper(move.TypeName or TypeChart.DisplayName[move.Type] or move.Type or "")
-			face.Pp.Text = string.format("PP %d/%d", move.Pp, move.MaxPp)
+			face.MoveName.Text = UI.upper(move.Name)
+			face.TypeText.Text = UI.upper(move.TypeName or TypeChart.DisplayName[move.Type] or move.Type or "")
+			face.PpPill.Face.Pp.Text = string.format("PP %d/%d", move.Pp, move.MaxPp)
+			local mOrb = face:FindFirstChild("MoveOrb")
+			if mOrb then
+				UI.paint(mOrb, btnCol)
+				local ic = mOrb:FindFirstChild("Face") and mOrb.Face:FindFirstChild("Icon")
+				if ic then
+					UI.setIcon(ic, UI.TypeIcon[move.Type] or "sword")
+				end
+			end
 			local scope = face:FindFirstChild("ScopeChip")
 			if scope then
 				local chipText, chipColor = nil, nil
@@ -1541,7 +1858,7 @@ function refreshMoves()
 				end
 				local showScope = chipText ~= nil
 				scope.Visible = showScope
-				face.MoveName.Size = UDim2.fromScale(if showScope then 0.65 else 0.9, 0.42)
+				face.MoveName.Size = UDim2.fromScale(if showScope then 0.50 else 0.72, 0.54)
 				if showScope then
 					scope.Face.Label.Text = chipText
 					UI.paint(scope, chipColor)
@@ -1730,7 +2047,7 @@ local function refreshAll(instant: boolean?)
 	UI.setText(fleeButton, if current.State.CanFlee then "FUGIR" else "DESISTIR")
 	UI.setIcon(fleeButton.Face.Icon, if current.State.CanFlee then "run" else "flag")
 	local noItems = current.State.Mode == "PvP" or current.State.Mode == "Practice" or current.State.NoItems == true
-	UI.setDisabled(bagButton, noItems, "green")
+	UI.setDisabled(bagButton, noItems, "brown")
 end
 
 -- Numero flutuante sobre o personagem (dano, cura, erro)
@@ -2060,7 +2377,7 @@ local function closeBattle()
 end
 
 --------------------------------------------------------------------
--- Botoes
+-- Botoes (Deck Unificado em 1 toque + Acoes circulares)
 --------------------------------------------------------------------
 pauseBattleBtn.Activated:Connect(function()
 	if not currentRunHudData or pauseBusy then
@@ -2082,23 +2399,6 @@ pauseBattleBtn.Activated:Connect(function()
 	if not callOk or not actOk then
 		log(tostring((if not callOk then actOk else actRes) or "N\u{e3}o foi poss\u{ed}vel pausar agora."))
 		UI.play("error")
-	end
-end)
-
-fightButton.Activated:Connect(function()
-	if not current or not current.Awaiting then
-		return
-	end
-	local fs = currentChoosingSlot()
-	local mustStruggle = if current.State.MustStruggleSlots
-		then current.State.MustStruggleSlots[fs] == true
-		else current.State.MustStruggle == true
-	if mustStruggle then
-		commitSlotAction({ Kind = "Move", Index = 0 })
-	else
-		refreshMoves()
-		refreshActorPrompt()
-		showPage("Moves")
 	end
 end)
 
@@ -2167,7 +2467,15 @@ for i, button in ipairs(moveButtons) do
 		if not current or not current.Awaiting then
 			return
 		end
-		local active = activeOf(current.State.Player, currentChoosingSlot())
+		local fs = currentChoosingSlot()
+		local mustStruggle = if current.State.MustStruggleSlots
+			then current.State.MustStruggleSlots[fs] == true
+			else current.State.MustStruggle == true
+		if mustStruggle then
+			commitSlotAction({ Kind = "Move", Index = 0 })
+			return
+		end
+		local active = activeOf(current.State.Player, fs)
 		local move = active and active.Moves and active.Moves[i]
 		if not move then
 			return
@@ -2221,7 +2529,8 @@ end)
 targetBack.Activated:Connect(function()
 	if current and current.Awaiting then
 		pendingMoveIndex = nil
-		showPage("Moves")
+		showPage("Main")
+		refreshActorPrompt()
 	end
 end)
 
@@ -2279,12 +2588,6 @@ for i, button in ipairs(memberButtons) do
 	end)
 end
 
-movesBack.Activated:Connect(function()
-	if current and current.Awaiting then
-		showPage("Main")
-	end
-end)
-
 sheetBack.Activated:Connect(function()
 	if not current or not current.Awaiting then
 		return
@@ -2299,6 +2602,7 @@ sheetBack.Activated:Connect(function()
 	end
 	teamMode = "Switch"
 	showPage("Main")
+	refreshActorPrompt()
 end)
 
 --------------------------------------------------------------------

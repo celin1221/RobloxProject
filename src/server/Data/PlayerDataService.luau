@@ -128,8 +128,19 @@ local function defaultProfile()
 		ShinyTokens = 0,
 		-- Configuracao salva de Auto-Sell no Summon (somente Comum/Raro/Epico; protege Brilhantes e ineditos)
 		AutoSell = Summon.DefaultAutoSell(),
-		-- configuracoes do jogador (volumes de 0 a 100)
-		Settings = { MusicOn = true, MusicVolume = 50, SfxOn = true, SfxVolume = 80, MapFx = true, CharacterAuras = true },
+		-- configuracoes do jogador (volumes de 0 a 100 + opcoes de GamePasses ativas)
+		Settings = {
+			MusicOn = true,
+			MusicVolume = 50,
+			SfxOn = true,
+			SfxVolume = 80,
+			MapFx = true,
+			CharacterAuras = true,
+			FastSummon3x = true,
+			SkipSummonAnim = true,
+			FastPassiveRoll = true,
+			AutoHealOn = true,
+		},
 		-- Refugio (secao 14): nivel da Forja, contadores, Bau ({ {Id, Qty} }), selvagens pendentes e ultimo surgimento
 		Refuge = { Forja = 1, WildDefeated = 0, Captures = 0, Bau = {}, Pending = {}, LastSpawn = 0, NextId = 1 },
 		-- Raid Global 4x1: janelas horarias UTC ja resgatadas e total de vitorias
