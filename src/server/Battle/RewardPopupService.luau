@@ -127,6 +127,20 @@ function RewardPopupService.Show(player: Player, payload)
 	ShowRewardPopupRE:FireClient(player, payload)
 end
 
+-- Notificacao rapida, sucinta e discreta (nao bloqueia cliques nem pausa o avanco — usada nos andares da Torre Infinita)
+function RewardPopupService.ShowToast(player: Player, payload)
+	if not player or not player.Parent or typeof(payload) ~= "table" then
+		return
+	end
+	if typeof(payload.Items) ~= "table" or #payload.Items == 0 then
+		return
+	end
+	local copy = table.clone(payload)
+	copy.Mode = "Toast"
+	copy.WaitClick = false
+	ShowRewardPopupRE:FireClient(player, copy)
+end
+
 function RewardPopupService.ShowAndWait(player: Player, payload, timeoutSec: number?): string
 	if not player or not player.Parent or typeof(payload) ~= "table" then
 		return "Continue"

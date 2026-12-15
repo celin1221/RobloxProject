@@ -1372,10 +1372,10 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 		local tokGain = Tower.FloorTokens(floor) + (ctx.BonusTokensPerFloor or 0) + (if wasElite then (TowerRelics.EliteChallenge.BonusTokens or 3) else 0)
 		savedRun.Tokens = (savedRun.Tokens or 0) + tokGain
 		table.insert(lines, string.format("Andar %d vencido! +%d Gold na Bolsa · +%d Fichas da Torre.", floor, gold, tokGain))
-		table.insert(floorPopItems, { Icon = "tower_token", Label = "+" .. tokGain .. " Fichas (" .. savedRun.Tokens .. ")", Tone = "purple", Tag = "TORRE" })
-		table.insert(floorPopItems, { Icon = "coin", Label = "+" .. gold .. " Gold", Tone = "gold", Tag = "BOLSA" })
+		table.insert(floorPopItems, { Icon = "tower_token", Label = "+" .. tokGain .. " Fichas (" .. savedRun.Tokens .. ")", ShortLabel = "+" .. tokGain, Tone = "purple", Tag = "TORRE" })
+		table.insert(floorPopItems, { Icon = "coin", Label = "+" .. gold .. " Gold", ShortLabel = "+" .. gold, Tone = "gold", Tag = "BOLSA" })
 		if xpRecipients > 0 then
-			table.insert(floorPopItems, { Icon = "sparkle", Label = "+" .. xpPerMember .. " XP (Time)", Tone = "teal" })
+			table.insert(floorPopItems, { Icon = "sparkle", Label = "+" .. xpPerMember .. " XP (Time)", ShortLabel = "+" .. xpPerMember .. " XP", Tone = "teal" })
 		end
 		if wasElite then
 			local eqMapE = {}
@@ -1390,12 +1390,13 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 					local ed = TowerRelics.Get(epicId)
 					local eqTxt = if holderName then (" (equipado em " .. holderName .. ")") else ""
 					table.insert(lines, "Desafio Elite vencido! Rel\u{ed}quia \u{c9}pica ganha: " .. (ed and ed.Name or epicId) .. eqTxt .. "!")
-					table.insert(floorPopItems, { Icon = (ed and ed.Icon) or "star", Label = (ed and ed.Name or epicId), Tone = "epico", Tag = "ELITE" })
+					table.insert(floorPopItems, { Icon = (ed and ed.Icon) or "star", Label = (ed and ed.Name or epicId), ShortLabel = (ed and ed.Name or epicId), Tone = "epico", Tag = "ELITE" })
 				end
 			end
 		end
 
 		local candyMult = 1 + (ctx.CandyMult or 0)
+		local SHORT_CANDY = { DoceComum = "Doce", DoceRaro = "Doce R.", DoceEpico = "Doce \u{c9}." }
 		local function addBagLootItem(itemId: string, qty: number)
 			local finalQty = math.max(1, math.floor(qty * candyMult + 0.5))
 			loot.Items[itemId] = (loot.Items[itemId] or 0) + finalQty
@@ -1404,6 +1405,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			table.insert(floorPopItems, {
 				Icon = RewardPopupService.IconForItem(itemId),
 				Label = "+" .. finalQty .. " " .. (it and it.Name or itemId),
+				ShortLabel = "+" .. finalQty .. " " .. (SHORT_CANDY[itemId] or (it and it.Name or itemId)),
 				Tone = RewardPopupService.ToneForItem(itemId),
 				Tag = "BOLSA",
 			})
@@ -1421,7 +1423,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			if rng:NextNumber() < tokChance then
 				loot.PassiveTokens = (loot.PassiveTokens or 0) + 1
 				table.insert(lines, "Bolsa da Run: +1 Token de Passiva!")
-				table.insert(floorPopItems, { Icon = "star", Label = "+1 Token Passiva", Tone = "epico", Tag = "BOLSA" })
+				table.insert(floorPopItems, { Icon = "star", Label = "+1 Token Passiva", ShortLabel = "+1 Passiva", Tone = "epico", Tag = "BOLSA" })
 			end
 		end
 		if isBoss then
@@ -1430,7 +1432,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			local pTokBoss = if floor >= 30 then 2 else 1
 			loot.PassiveTokens = (loot.PassiveTokens or 0) + pTokBoss
 			table.insert(lines, "Ba\u{fa} de Marco: +" .. pTokBoss .. " Token(s) de Passiva!")
-			table.insert(floorPopItems, { Icon = "star", Label = "+" .. pTokBoss .. " Token Passiva", Tone = "epico", Tag = "CHEFE" })
+			table.insert(floorPopItems, { Icon = "star", Label = "+" .. pTokBoss .. " Token Passiva", ShortLabel = "+" .. pTokBoss .. " Passiva", Tone = "epico", Tag = "CHEFE" })
 			if biome.Fragment then
 				local fragMat = Awakening.GetMaterial(biome.Fragment)
 				if fragMat then
@@ -1438,6 +1440,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 					table.insert(floorPopItems, {
 						Icon = RewardPopupService.IconForMaterial(biome.Fragment),
 						Label = "+1 " .. fragMat.Name,
+						ShortLabel = "+1 " .. fragMat.Name,
 						Tone = RewardPopupService.ToneForMaterial(biome.Fragment),
 						Tag = "BOLSA",
 					})
@@ -1449,32 +1452,29 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			table.insert(floorPopItems, {
 				Icon = RewardPopupService.IconForMaterial(essId),
 				Label = "+1 " .. (eMat and eMat.Name or essId),
+				ShortLabel = "+1 " .. (eMat and eMat.Name or essId),
 				Tone = RewardPopupService.ToneForMaterial(essId),
 				Tag = "BOLSA",
 			})
 			if floor >= 20 and (floor % 30 == 0 or rng:NextNumber() < 0.10) then
 				loot.ShinyTokens = (loot.ShinyTokens or 0) + 1
 				table.insert(lines, "Ba\u{fa} de Marco: +1 Token Shiny!")
-				table.insert(floorPopItems, { Icon = "sparkle", Label = "+1 Token Shiny", Tone = "lendario", Tag = "CHEFE" })
+				table.insert(floorPopItems, { Icon = "sparkle", Label = "+1 Token Shiny", ShortLabel = "+1 Shiny", Tone = "lendario", Tag = "CHEFE" })
 			end
 		end
 		if isNewRecord then
-			table.insert(floorPopItems, { Icon = "trophy", Label = "Novo Recorde: Andar " .. floor, Tone = "gold", Tag = "RECORDE" })
+			table.insert(floorPopItems, { Icon = "trophy", Label = "Novo Recorde: Andar " .. floor, ShortLabel = "Recorde #" .. floor, Tone = "gold", Tag = "RECORDE" })
 		end
 
 		local infXp = AccountLevel.XpSources.TowerInfiniteBase + floor * AccountLevel.XpSources.TowerInfinitePerFloor + (if isBoss then AccountLevel.XpSources.TowerInfiniteBossBonus else 0)
 		AccountLevelService.AddXp(player, infXp, "Infinito Andar " .. floor, true)
-		table.insert(floorPopItems, { Icon = "star", Label = "+" .. infXp .. " XP Conta", Tone = "blue" })
+		table.insert(floorPopItems, { Icon = "star", Label = "+" .. infXp .. " XP Conta", ShortLabel = "+" .. infXp .. " Conta", Tone = "blue" })
 
-		local nextHint = if Tower.IsChoiceFloor(floor)
-			then "Clique em qualquer lugar para abrir a Escolha da Run"
-			else "Clique em qualquer lugar para o Andar " .. (floor + 1)
 		run.FloorPopup = {
-			Title = if isBoss then ("CHEFE DO ANDAR " .. floor .. " VENCIDO!") else ("ANDAR " .. floor .. " VENCIDO!"),
-			Subtitle = string.format("%s · %s", biome.Name, run.Format),
+			ToastBadge = if isBoss then ("CHEFE " .. floor) else ("ANDAR " .. floor),
+			Title = if isBoss then ("CHEFE " .. floor) else ("ANDAR " .. floor),
 			Accent = if isBoss then "lendario" else "purple",
-			Hint = nextHint,
-			ShowPause = true,
+			Duration = if isBoss then 3.5 else 2.5,
 			Items = floorPopItems,
 		}
 
@@ -1612,7 +1612,7 @@ startNext = function(player: Player, run)
 		end,
 		EndWait = function(result)
 			if run.Kind == "Tower" and run.Mode == "Infinito" and result == "Win" and not run.Over then
-				return 0.65 -- abre rapidamente o HUD de drops do andar (1 clique avanca)
+				return 0.45 -- abre Escolha/Evento rapidamente sem espera longa
 			end
 			return nil
 		end,
@@ -1635,7 +1635,19 @@ startNext = function(player: Player, run)
 			end
 			local mode = Tower.Modes[run.Mode]
 			if run.Mode == "Infinito" then
-				return nil -- cada andar do Infinito mostra o HUD rapido de drops (1 clique avanca)
+				local sr = infiniteSlot(data, run.Format)
+				if not sr or sr.PendingChoice or sr.PendingEvent then
+					return nil -- abre Escolha/Evento sem cortina por cima
+				end
+				local nextFl = sr.Floor or (run.Floor + 1)
+				local nextBiome = TowerRelics.BiomeForFloor(nextFl)
+				local nextKind = Tower.FloorKind(nextFl)
+				local nextTag = if nextKind == "Boss" then " · CHEFE" elseif nextKind == "Trainer" then " · TREINADOR" else ""
+				return {
+					Badge = string.format("TORRE INFINITA · %s", run.Format),
+					Title = string.format("Andar %d%s", nextFl, nextTag),
+					Subtitle = string.format("%s · Nv. %d", nextBiome.Name, Tower.FloorLevel(nextFl, sr.AvgStartLevel)),
+				}
 			end
 			local nextNum = run.Index + 1
 			return {
@@ -1654,17 +1666,10 @@ startNext = function(player: Player, run)
 					if run.FloorPopup then
 						local fp = run.FloorPopup
 						run.FloorPopup = nil
-						if sr.PendingEvent then
-							fp.Hint = "Clique em qualquer lugar para abrir o Evento do Andar"
+						if sr.PendingChoice or sr.PendingEvent then
+							fp.TopToast = true
 						end
-						local ack = RewardPopupService.ShowAndWait(player, fp, 15)
-						if runs[player] ~= run or not player.Parent then
-							return
-						end
-						if ack == "Pause" then
-							endRun(player, run, true)
-							return
-						end
+						RewardPopupService.ShowToast(player, fp)
 					end
 					if sr.PendingChoice then
 						Remotes.TowerRunChoice:FireClient(player, buildChoicePayload(data, sr))
@@ -1672,6 +1677,10 @@ startNext = function(player: Player, run)
 					end
 					if sr.PendingEvent then
 						Remotes.TowerRunChoice:FireClient(player, buildEventPayload(data, sr))
+						return
+					end
+					task.wait(0.22 * (Config.TimeScale or 1))
+					if runs[player] ~= run or not player.Parent then
 						return
 					end
 					startNext(player, run)
@@ -1819,13 +1828,18 @@ local function runActionInner(player: Player, req): (boolean, any)
 		return TowerService.AbandonInfiniteRun(player, fmt)
 	end
 	if act == "Pause" or act == "PauseBattle" then
+		local cancelledBattle = false
 		if act == "PauseBattle" then
-			BattleService.CancelForPause(player)
+			cancelledBattle = BattleService.CancelForPause(player)
 		end
 		local active = runs[player]
 		if active and active.Kind == "Tower" and active.Mode == "Infinito" and active.Format == fmt then
-			endRun(player, active, act ~= "PauseBattle")
+			endRun(player, active, not cancelledBattle)
 		else
+			if not cancelledBattle then
+				BattleService.ReturnToPlaza(player)
+				BattleService.RequireLeaveTrigger(player)
+			end
 			PlayerDataService.MarkChanged(player)
 			task.spawn(PlayerDataService.SaveNow, player)
 		end
@@ -1906,22 +1920,21 @@ local function runActionInner(player: Player, req): (boolean, any)
 					local g = 450 + (savedRun.Floor or 1) * 20
 					loot.Gold = (loot.Gold or 0) + g
 					resultMsg = "Ba\u{fa} Misterioso: +" .. g .. " Gold na Bolsa!"
-					table.insert(chestItems, { Icon = "coin", Label = "+" .. g .. " Gold", Tone = "gold", Tag = "BOLSA" })
+					table.insert(chestItems, { Icon = "coin", Label = "+" .. g .. " Gold", ShortLabel = "+" .. g .. " Gold", Tone = "gold", Tag = "BOLSA" })
 				elseif roll == 2 then
 					loot.Items.DoceRaro = (loot.Items.DoceRaro or 0) + 2
 					resultMsg = "Ba\u{fa} Misterioso: +2 Doces Raros na Bolsa!"
-					table.insert(chestItems, { Icon = "doce_raro", Label = "+2 Doces Raros", Tone = "raro", Tag = "BOLSA" })
+					table.insert(chestItems, { Icon = "doce_raro", Label = "+2 Doces Raros", ShortLabel = "+2 Doces R.", Tone = "raro", Tag = "BOLSA" })
 				else
 					savedRun.Tokens = (savedRun.Tokens or 0) + 5
 					resultMsg = "Ba\u{fa} Misterioso: +5 Fichas da Torre!"
-					table.insert(chestItems, { Icon = "tower_token", Label = "+5 Fichas (" .. savedRun.Tokens .. ")", Tone = "purple", Tag = "TORRE" })
+					table.insert(chestItems, { Icon = "tower_token", Label = "+5 Fichas (" .. savedRun.Tokens .. ")", ShortLabel = "+5 Fichas", Tone = "purple", Tag = "TORRE" })
 				end
 				savedRun._ChestPopup = {
-					Title = "BA\u{da} MISTERIOSO ABERTO!",
-					Subtitle = "Andar " .. tostring(savedRun.Floor or 1) .. " · " .. fmt,
+					ToastBadge = "BA\u{da}",
+					Title = "BA\u{da} MISTERIOSO",
 					Accent = "gold",
-					Hint = "Clique em qualquer lugar para continuar",
-					ShowPause = true,
+					Duration = 2.6,
 					Items = chestItems,
 				}
 			end
@@ -1938,14 +1951,7 @@ local function runActionInner(player: Player, req): (boolean, any)
 		end
 		task.spawn(function()
 			if chestPopup then
-				local ack = RewardPopupService.ShowAndWait(player, chestPopup, 15)
-				if runs[player] ~= run or not player.Parent then
-					return
-				end
-				if ack == "Pause" then
-					endRun(player, run, true)
-					return
-				end
+				RewardPopupService.ShowToast(player, chestPopup)
 			end
 			startNext(player, run)
 		end)

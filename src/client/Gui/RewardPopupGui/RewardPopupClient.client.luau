@@ -5,10 +5,12 @@
 	Refugio/Selvagem, Raid Global e PvP) e fecha com 1 clique em qualquer lugar.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local player = Players.LocalPlayer
 local gui = script.Parent
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local ShowRewardPopup = Remotes:WaitForChild("ShowRewardPopup")
@@ -271,8 +273,209 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	end
 end)
 
+--------------------------------------------------------------------
+-- Notificacao rapida, sucinta e discreta (exclusiva da Torre Infinita)
+-- Nao bloqueia cliques, nao escurece a tela e some sozinha sem precisar clicar.
+--------------------------------------------------------------------
+local toastPanel, toastFace = UI.panel(canvas, {
+	Name = "TowerDropToast",
+	Size = UDim2.fromOffset(340, 40),
+	Position = UDim2.fromScale(0.5, 0.014),
+	AnchorPoint = Vector2.new(0.5, 0),
+	Color = "panel",
+	Transparency = 0.08,
+	Corner = 0.28,
+	Shadow = false,
+	StrokeColor = T.GoldTrim or T.Palette.gold,
+	StrokeMult = 0.85,
+	Visible = false,
+	ZIndex = 40,
+})
+toastPanel.Active = false
+toastFace.Active = false
+local toastScale = Instance.new("UIScale")
+toastScale.Scale = 1
+toastScale.Parent = toastPanel
+
+local toastContent = Instance.new("Frame")
+toastContent.Name = "Content"
+toastContent.BackgroundTransparency = 1
+toastContent.BorderSizePixel = 0
+toastContent.Size = UDim2.new(1, -18, 1, -10)
+toastContent.Position = UDim2.fromOffset(9, 5)
+toastContent.Active = false
+toastContent.ZIndex = 41
+toastContent.Parent = toastFace
+
+local toastLayout = Instance.new("UIListLayout")
+toastLayout.FillDirection = Enum.FillDirection.Horizontal
+toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+toastLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+toastLayout.Wraps = true
+toastLayout.Padding = UDim.new(0, 10)
+toastLayout.SortOrder = Enum.SortOrder.LayoutOrder
+toastLayout.Parent = toastContent
+
+local TOAST_TEXT_COLOR = {
+	gold = Color3.fromRGB(255, 224, 96),
+	purple = Color3.fromRGB(214, 154, 255),
+	epico = Color3.fromRGB(224, 148, 255),
+	lendario = Color3.fromRGB(255, 212, 72),
+	raro = Color3.fromRGB(116, 206, 255),
+	teal = Color3.fromRGB(110, 236, 216),
+	blue = Color3.fromRGB(132, 196, 255),
+	green = Color3.fromRGB(122, 238, 156),
+}
+
+local toastToken = 0
+local toastMaxW = 580
+local buildingToast = false
+
+local function fitToastSize()
+	if buildingToast or not toastPanel.Visible then
+		return
+	end
+	local cs = toastLayout.AbsoluteContentSize
+	if cs.X > 1 and cs.Y > 1 then
+		local finalW = math.clamp(math.ceil(cs.X) + 26, 180, toastMaxW)
+		local finalH = math.clamp(math.ceil(cs.Y) + 14, 36, 82)
+		toastPanel.Size = UDim2.fromOffset(finalW, finalH)
+	end
+end
+
+local function showQuickToast(payload)
+	if typeof(payload) ~= "table" or typeof(payload.Items) ~= "table" or #payload.Items == 0 then
+		return
+	end
+	toastToken += 1
+	local myTok = toastToken
+	buildingToast = true
+
+	local pg = player and player:FindFirstChildOfClass("PlayerGui")
+	local inBattle = pg and pg:GetAttribute("InBattle") == true
+	local targetY = if inBattle and payload.TopToast ~= true then 0.312 else 0.014
+	local canvasW = math.max(320, canvas.AbsoluteSize.X)
+	toastMaxW = math.min(620, canvasW - 24)
+
+	local wrapRows = #payload.Items >= 6
+	toastLayout.Wraps = wrapRows
+	toastPanel.Size = UDim2.fromOffset(toastMaxW, if wrapRows then 76 else 38)
+
+	for _, ch in ipairs(toastContent:GetChildren()) do
+		if ch:IsA("GuiObject") then
+			ch:Destroy()
+		end
+	end
+
+	local accent = payload.Accent or "purple"
+	local badgeTxt = tostring(payload.ToastBadge or payload.Title or "TORRE")
+	local badgeChip = UI.chip(toastContent, badgeTxt, accent, {
+		Name = "ToastBadge",
+		Size = UDim2.fromOffset(math.clamp(22 + #badgeTxt * 7, 68, 132), 24),
+		LayoutOrder = 0,
+		ZIndex = 42,
+	})
+	badgeChip.Active = false
+	local bLbl = badgeChip.Face and badgeChip.Face:FindFirstChild("Label")
+	if bLbl and bLbl:IsA("TextLabel") then
+		bLbl.TextWrapped = false
+	end
+
+	for idx, item in ipairs(payload.Items) do
+		local entry = Instance.new("Frame")
+		entry.Name = "ToastItem_" .. idx
+		entry.BackgroundTransparency = 1
+		entry.BorderSizePixel = 0
+		entry.AutomaticSize = Enum.AutomaticSize.X
+		entry.Size = UDim2.fromOffset(0, 24)
+		entry.LayoutOrder = idx
+		entry.Active = false
+		entry.ZIndex = 42
+		entry.Parent = toastContent
+
+		local el = Instance.new("UIListLayout")
+		el.FillDirection = Enum.FillDirection.Horizontal
+		el.VerticalAlignment = Enum.VerticalAlignment.Center
+		el.Padding = UDim.new(0, 4)
+		el.SortOrder = Enum.SortOrder.LayoutOrder
+		el.Parent = entry
+
+		local ic = UI.icon(entry, item.Icon or "sparkle", {
+			Name = "Icon",
+			Size = UDim2.fromOffset(20, 20),
+			LayoutOrder = 1,
+			ZIndex = 43,
+		})
+		ic.Active = false
+
+		local txt = tostring(item.ShortLabel or item.Label or "")
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "Label"
+		lbl.BackgroundTransparency = 1
+		lbl.BorderSizePixel = 0
+		lbl.AutomaticSize = Enum.AutomaticSize.X
+		lbl.Size = UDim2.fromOffset(0, 22)
+		lbl.FontFace = T.Font
+		lbl.TextSize = 14
+		lbl.Text = txt
+		lbl.TextColor3 = TOAST_TEXT_COLOR[item.Tone] or Color3.fromRGB(242, 245, 255)
+		lbl.TextXAlignment = Enum.TextXAlignment.Left
+		lbl.TextYAlignment = Enum.TextYAlignment.Center
+		lbl.LayoutOrder = 2
+		lbl.Active = false
+		lbl.ZIndex = 43
+		lbl.Parent = entry
+
+		local st = Instance.new("UIStroke")
+		st.Color = T.Outline
+		st.Thickness = 1.6
+		st.Parent = lbl
+	end
+
+	-- Mede o conteudo real apos o Roblox resolver AutomaticSize dos labels (1 linha enxuta ~38px; 2 linhas so em Chefe 6+ itens)
+	toastPanel.Position = UDim2.new(0.5, 0, targetY, -14)
+	toastScale.Scale = 0.94
+	toastPanel.Visible = true
+	buildingToast = false
+	task.delay(0.06, function()
+		if toastToken == myTok then
+			fitToastSize()
+		end
+	end)
+
+	TweenService:Create(toastPanel, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0.5, 0, targetY, 0),
+	}):Play()
+	TweenService:Create(toastScale, TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Scale = 1,
+	}):Play()
+
+	local holdSec = math.clamp(tonumber(payload.Duration) or 2.6, 1.2, 6)
+	task.delay(holdSec, function()
+		if toastToken ~= myTok then
+			return
+		end
+		local twOut = TweenService:Create(toastPanel, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.new(0.5, 0, targetY, -16),
+		})
+		TweenService:Create(toastScale, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Scale = 0.90,
+		}):Play()
+		twOut.Completed:Connect(function()
+			if toastToken == myTok then
+				toastPanel.Visible = false
+			end
+		end)
+		twOut:Play()
+	end)
+end
+
 ShowRewardPopup.OnClientEvent:Connect(function(payload)
 	if typeof(payload) ~= "table" then
+		return
+	end
+	if payload.Mode == "Toast" then
+		showQuickToast(payload)
 		return
 	end
 	table.insert(queue, payload)

@@ -2399,6 +2399,8 @@ pauseBattleBtn.Activated:Connect(function()
 	if not callOk or not actOk then
 		log(tostring((if not callOk then actOk else actRes) or "N\u{e3}o foi poss\u{ed}vel pausar agora."))
 		UI.play("error")
+	elseif current then
+		closeBattle()
 	end
 end)
 

@@ -475,12 +475,18 @@ end
 function ArenaManager.ReturnToPlaza(player: Player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root then
+	if root and root:IsA("BasePart") then
 		local map = workspace:FindFirstChild("Map")
 		local spawn = map and map:FindFirstChild("SpawnLocation")
 		local target = if spawn then spawn.CFrame + Vector3.new(0, 4, 0) else CFrame.new(40, 6, 0)
 		character:PivotTo(target)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
 		root.Anchored = false
+		local hum = character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum.PlatformStand = false
+		end
 	end
 end
 

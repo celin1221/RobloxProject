@@ -109,7 +109,8 @@ def build():
         ("Múltiplos 3, 5 e 10", "Andar 10, 20, 40, 50 (5 e 10)", "Chefe do Bioma (4 inimigos com Passiva); Baú de Marco e Escolha da Run com 1 Relíquia Épica garantida (sem cura automática)."),
         ("Múltiplos 3, 5 e 10", "Andar 30, 60, 90 (3, 5 e 10)", "Chefe do Bioma prevalece sobre Treinador; inclui Token Shiny 100% garantido + 2 Tokens de Passiva (sem cura automática)."),
         ("Cura e Loja", "Entre andares / Uso imediato", "Sem cura automática entre lutas (inclusive após Chefes) e botão MOCHILA desativado em batalha na Infinita. Itens comprados na Loja de Fichas (Poção Vital 50%, Cura-Status, Éter PP, Reviver 50%, Elixir do Time +30% e Elixir Supremo 100%) são aplicados imediatamente na compra via tela de equipe de batalha."),
-        ("Pausar Run", "Sair sem perder progresso", "Botão PAUSAR RUN disponível dentro da batalha, no HUD de drops após vencer cada andar, nos Eventos e na Escolha — salva HP, PP, status e relíquias para continuar depois."),
+        ("Pausar Run", "Sair sem perder progresso", "Botão PAUSAR RUN disponível dentro da batalha (2 cliques), nos Eventos e na Escolha — devolve à praça e salva HP, PP, status e relíquias para continuar depois."),
+        ("Drops por Andar", "Notificação rápida e discreta", "Na Torre Infinita, os drops de cada andar e do Baú Misterioso aparecem como uma notificação flutuante sucinta (sem precisar clicar) enquanto a transição avança sozinha."),
         ("Tranca do Time", "Fora da Torre Infinita", "Membros em run ativa podem lutar fora, mas NÃO ganham XP nem recebem Doces, Estrelas, Passiva, Despertar, Shiny, Treino, venda ou fusão."),
         ("Salvamento", "DataStore por andar", "Salva andar, ordem, HP, Status, PP, Relíquias, Equipáveis, Fichas, Itens da Run, Escolha pendente e Bolsa da Run."),
         ("Bolsa da Run", "Entrega de recompensas", "100% entregue ao perder ou clicar Encerrar Run. XP dos personagens entra na hora por vitória."),
@@ -175,7 +176,7 @@ def build():
         ("Evento (~1 a cada 7)", "Fonte Sagrada", "Andar 4+, fora de Chefe/Escolha", "Cura +40% HP de todos os aliados vivos e remove todos os status negativos."),
         ("Evento (~1 a cada 7)", "Mercador Ambulante", "8 Fichas da Torre", "Vende 1 Relíquia Rara especial fora da Escolha."),
         ("Evento (~1 a cada 7)", "Altar Misterioso", "Sacrifica 1 Relíquia + Maldição 3 andares", "Troca 1 Relíquia sua por outra de raridade acima; inimigos +10% atributos por 3 andares."),
-        ("Evento (~1 a cada 7)", "Baú Misterioso", "Grátis (abre HUD de drops)", "Entrega Gold extra, +2 Doces Raros ou +5 Fichas da Torre com opção de pausar."),
+        ("Evento (~1 a cada 7)", "Baú Misterioso", "Grátis (notificação rápida)", "Entrega Gold extra, +2 Doces Raros ou +5 Fichas da Torre em notificação discreta e avança automaticamente."),
         ("Em revisão futura", "Desafio Elite / Pactos de Risco", "Desativados temporariamente", "Removidos da barra lateral da Escolha; serão repensados futuramente em outro formato."),
     ]
     for i, er in enumerate(etapa2_rows, start=2):

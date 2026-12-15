@@ -25,7 +25,8 @@ flowchart LR
 | Nível dos inimigos | **Fixo**: começa no **Nv. 25** (menor nível da Torre Difícil) e sobe `+1` nível a cada `2` andares até o teto `50`; `+2%` de atributos por andar a partir do `10` |
 | Chefe | A cada **10** andares: time de **4** personagens com passiva, líder temático do bioma |
 | Cura e Loja | HP, PP e status continuam entre andares (**sem cura automática entre lutas, inclusive após Chefes** e botão `MOCHILA` desativado na batalha da Infinita). Itens comprados na Loja de Fichas são **usados imediatamente no ato da compra** escolhendo o alvo na **tela de equipe de batalha** (3x2 com modelos 3D, HP e status reais) |
-| Pausar Run | Botão **`PAUSAR RUN`** dentro da batalha, **`PAUSAR E SAIR`** no HUD de drops após vencer cada andar, e **`PAUSAR`** nas telas de Evento e Escolha — sai sem perder a run e salva HP, PP, status e relíquias para retomar depois |
+| Pausar Run | Botão **`PAUSAR RUN`** dentro da batalha (confirmação em 2 cliques) e **`PAUSAR`** nas telas de Evento e Escolha — sai sem perder a run, devolve o jogador à praça e salva HP, PP, status e relíquias para retomar depois |
+| Drops da Torre | Notificação flutuante rápida, sucinta e discreta (`TowerDropToast`) exclusiva dos andares e Baú Misterioso da Torre Infinita — **sem exigir cliques** e sem bloquear o avanço automático entre andares |
 | Time | Travado no início (só a ordem muda nas Escolhas). Enquanto a run estiver ativa, os membros da run ficam **100% trancados fora dela**: podem batalhar em Raid/PvP/Ginásio/Base, **mas NÃO ganham XP fora da run**, nem podem receber Doces, evoluir Estrelas, roletar/trocar Passiva, Despertar, transferir Shiny, treinar na Cápsula, trocar golpes ativos, vender ou fundir — com selo visual explícito **`EM RUN (TORRE)`** e botão **Encerrar Run** na Torre para liberá-los na hora recebendo 100% da Bolsa |
 | Salvamento | Estado completo salvo no perfil (`DataStore`) a cada andar e na tela de Escolha: andar, formato, ordem do time, **HP atual, Status (Queimadura/Veneno/Paralisia/Sono/Congelamento + turnos), PP de cada golpe, Relíquias, Equipáveis por membro, contadores/buffs de Relíquia (ex.: Ki Saiyajin), Fichas da Torre, itens consumíveis da run, ofertas da Escolha pendente e Bolsa da Run**. Aparece **CONTINUAR RUN** ao voltar. Uma run ativa por formato + **Encerrar Run** |
 | Biomas | A cada 10 andares: Folha > Mares > Almas > Maldições > Esfera, e repete |
@@ -36,7 +37,7 @@ Quando um andar cai em mais de um ciclo ao mesmo tempo, vale a precedência abai
 
 | Andares | Combinação | Luta do Andar | O que acontece ao vencer |
 | --- | --- | --- | --- |
-| **5, 25, 35, 55...** | Múltiplo só de **5** | Andar normal (1 inimigo / 2 no 2x2) | Doce Raro/chance de Token + HUD de drops do andar + abre **Escolha da Run** |
+| **5, 25, 35, 55...** | Múltiplo só de **5** | Andar normal (1 inimigo / 2 no 2x2) | Doce Raro/chance de Token + notificação rápida de drops no topo + abre **Escolha da Run** |
 | **15, 45, 75...** | Múltiplo de **3 e 5** | **Treinador** (2–3 inimigos / 4 no 2x2) — prevalece sobre normal | Recompensa de Treinador (Doce Comum) + Doce Raro/Token da Escolha + abre **Escolha da Run** |
 | **10, 20, 40, 50...** | Múltiplo de **5 e 10** | **Chefe do Bioma** (time de **4** com passiva) — todo múltiplo de 10 é também de 5 | **Baú de Marco** + **Escolha da Run** (com **1 Épica garantida**) + troca para o próximo Bioma (HP/PP/Status persistem sem cura automática) |
 | **30, 60, 90...** | Múltiplo de **3, 5 e 10** | **Chefe do Bioma** (4 inimigos) prevalece sobre Treinador (nunca há 2 lutas no mesmo andar) | **Baú de Marco** (inclui **Token Shiny 100% garantido** + 2 Tokens de Passiva) + **Escolha da Run** (1 Épica garantida) + próximo Bioma |

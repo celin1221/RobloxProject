@@ -2034,17 +2034,17 @@ end
 assert(TowerRelics.Get("LaminaAfiada").ShortBuff == "+15% CRIT", "LaminaAfiada ShortBuff mismatch")
 
 local rpsSrc37 = sss.Battle.RewardPopupService.Source
-assert(rpsSrc37:find("Awakening.GetMaterial", 1, true) and rpsSrc37:find("ToneForMaterial", 1, true),
-    "RewardPopupService must resolve real material icons via Awakening.GetMaterial")
+assert(rpsSrc37:find("Awakening.GetMaterial", 1, true) and rpsSrc37:find("ToneForMaterial", 1, true) and rpsSrc37:find("function RewardPopupService.ShowToast", 1, true),
+    "RewardPopupService must resolve real material icons via Awakening.GetMaterial and export ShowToast")
 local tsSrc37 = sss.Tower.TowerService.Source
 assert(tsSrc37:find('shopDef.Kind == "HealPct"', 1, true) and tsSrc37:find('shopDef.Kind == "HealTeamPct"', 1, true) and tsSrc37:find('shopDef.Kind == "FullRestore"', 1, true),
     "TowerService BuyShop must apply instant-use HealPct, HealTeamPct and FullRestore")
-assert(tsSrc37:find("RewardPopupService.ShowAndWait", 1, true) and tsSrc37:find("RewardPopupService.Show(", 1, true) and tsSrc37:find("NoItems = noItems == true", 1, true),
-    "TowerService must wire RewardPopupService (floor-by-floor in Infinite + completion in Classic/Gym) and NoItems")
-assert(tsSrc37:find('act == "PauseBattle"', 1, true) and tsSrc37:find("BattleService.CancelForPause", 1, true) and tsSrc37:find("SummaryItems", 1, true) and tsSrc37:find("_ChestPopup", 1, true),
-    "TowerService must support PauseBattle, CancelForPause, SummaryItems and BauMisterioso _ChestPopup")
-assert(tsSrc37:find("EquippedByUid", 1, true) and tsSrc37:find("ShowPause = true", 1, true),
-    "TowerService must send EquippedByUid in HUD and ShowPause=true in floor/chest popups")
+assert(tsSrc37:find("RewardPopupService.ShowToast", 1, true) and not tsSrc37:find("RewardPopupService.ShowAndWait", 1, true) and tsSrc37:find("RewardPopupService.Show(", 1, true) and tsSrc37:find("NoItems = noItems == true", 1, true),
+    "TowerService must use non-blocking ShowToast for Infinite Tower floors/chests, Show for Classic/Gym completion, and NoItems")
+assert(tsSrc37:find('act == "PauseBattle"', 1, true) and tsSrc37:find("BattleService.CancelForPause", 1, true) and tsSrc37:find("not cancelledBattle", 1, true) and tsSrc37:find("SummaryItems", 1, true) and tsSrc37:find("_ChestPopup", 1, true),
+    "TowerService must support PauseBattle, CancelForPause, safe ReturnToPlaza fallback, SummaryItems and BauMisterioso _ChestPopup")
+assert(tsSrc37:find("EquippedByUid", 1, true) and tsSrc37:find("TopToast = true", 1, true),
+    "TowerService must send EquippedByUid in HUD and TopToast=true when opening Choice/Event")
 assert(not tsSrc37:find("Time totalmente curado", 1, true),
     "TowerService must NOT auto-heal team after Boss (Floor 10)")
 assert(tsSrc37:find('sacDef.Category == "Equip"', 1, true), "AltarMisterioso must reject Equip relics server-side")
@@ -2077,15 +2077,19 @@ assert(uiMod37.Icons.insignia_dragonball == 96132453111119 and uiMod37.Icons.ban
 assert(sg:FindFirstChild("RewardPopupGui") and sg.RewardPopupGui:IsA("ScreenGui") and sg.RewardPopupGui:FindFirstChild("RewardPopupClient"),
     "StarterGui.RewardPopupGui must exist as ScreenGui with RewardPopupClient")
 local rpcSrc37 = sg.RewardPopupGui.RewardPopupClient.Source
-assert(rpcSrc37:find("PausePopupBtn", 1, true) and rpcSrc37:find("ShowPause", 1, true) and rpcSrc37:find('"Pause"', 1, true),
-    "RewardPopupClient must support PausePopupBtn when ShowPause=true")
+assert(rpcSrc37:find("PausePopupBtn", 1, true) and rpcSrc37:find("TowerDropToast", 1, true) and rpcSrc37:find('payload.Mode == "Toast"', 1, true),
+    "RewardPopupClient must support discreet non-blocking TowerDropToast (Mode=Toast) and modal PausePopupBtn")
 assert(sss.Battle:FindFirstChild("RewardPopupService"), "Missing ServerScriptService.Battle.RewardPopupService")
 local bCfg37 = require(sss.Battle.BattleConfig:Clone())
 assert((bCfg37.EventDelay.Faint or 9) <= 0.9 and (bCfg37.EventDelay.Summary or 9) <= 0.1 and (bCfg37.EventDelay.SummaryMaxTotal or 9) <= 0.5,
     "BattleConfig must keep post-KO Faint + SummaryMaxTotal fast (<= 0.9s + 0.5s)")
 local bsSrc37 = sss.Battle.BattleService.Source
-assert(bsSrc37:find("ev.Delay", 1, true) and bsSrc37:find("SummaryMaxTotal", 1, true) and bsSrc37:find("CloseDelay = waitSecs", 1, true) and bsSrc37:find("function BattleService.CancelForPause", 1, true),
-    "BattleService must apply capped summary delays, custom EndWait, CloseDelay and CancelForPause")
+local destroyPos37 = bsSrc37:find("local function destroyAllModels", 1, true)
+local pausePos37 = bsSrc37:find("function BattleService.CancelForPause", 1, true)
+assert(destroyPos37 and pausePos37 and pausePos37 > destroyPos37,
+    "BattleService.CancelForPause must be declared AFTER local function destroyAllModels to avoid nil call freeze!")
+assert(bsSrc37:find("ev.Delay", 1, true) and bsSrc37:find("SummaryMaxTotal", 1, true) and bsSrc37:find("CloseDelay = waitSecs", 1, true),
+    "BattleService must apply capped summary delays, custom EndWait and CloseDelay")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
 end)
