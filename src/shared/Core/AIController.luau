@@ -34,20 +34,53 @@ local function isProtectMove(move): boolean
 	return move ~= nil and move.Effect ~= nil and (move.Effect.Kind == "Protect" or move.Effect.Kind == "WideProtect")
 end
 
--- Evita spam consecutivo de Protect/WideProtect se houver outro golpe com PP
-local function pickSmartRandom(battler, usable, rng: Random): number
-	if (battler.ProtectStreak or 0) > 0 and #usable > 1 then
+local function isPureEnemyStatusMove(move): boolean
+	return move ~= nil
+		and move.Category == "Status"
+		and move.Effect ~= nil
+		and move.Effect.Kind == "Status"
+		and move.Effect.Target ~= "Self"
+end
+
+local function canApplyStatusToFoe(move, foe, curTurn: number?): boolean
+	if not foe or foe.Status ~= nil then
+		return false
+	end
+	if move and move.Effect and move.Effect.Status == "Sleep" then
+		if curTurn ~= nil and (foe.SleepImmuneUntilTurn or 0) >= curTurn then
+			return false
+		end
+	end
+	return true
+end
+
+-- Evita spam consecutivo de Protect/WideProtect e evita desperdicar golpe de Status puro em alvo ja afetado (ou recem-acordado)
+local function pickSmartRandom(battler, usable, rng: Random, foe, curTurn: number?): number
+	local pool = usable
+	if (battler.ProtectStreak or 0) > 0 and #pool > 1 then
 		local nonProtect = {}
-		for _, i in ipairs(usable) do
+		for _, i in ipairs(pool) do
 			if not isProtectMove(Moves.Get(battler.Moves[i].Id)) then
 				table.insert(nonProtect, i)
 			end
 		end
 		if #nonProtect > 0 then
-			return nonProtect[rng:NextInteger(1, #nonProtect)]
+			pool = nonProtect
 		end
 	end
-	return usable[rng:NextInteger(1, #usable)]
+	if foe and #pool > 1 then
+		local filtered = {}
+		for _, i in ipairs(pool) do
+			local mv = Moves.Get(battler.Moves[i].Id)
+			if not isPureEnemyStatusMove(mv) or canApplyStatusToFoe(mv, foe, curTurn) then
+				table.insert(filtered, i)
+			end
+		end
+		if #filtered > 0 then
+			pool = filtered
+		end
+	end
+	return pool[rng:NextInteger(1, #pool)]
 end
 
 -- Procura um golpe de cura, purificacao ou Expansao de Dominio util para a IA
@@ -140,8 +173,8 @@ function AIController.ChooseReplacement(level: string, team, active, foe, rng: R
 	return best
 end
 
--- team e active sao opcionais (usados so pela IA Dificil para trocar)
-function AIController.ChooseAction(level: string, self, foe, rng: Random, team, active: number?)
+-- team, active e curTurn sao opcionais (usados pela IA Dificil e guarda contra re-sleep)
+function AIController.ChooseAction(level: string, self, foe, rng: Random, team, active: number?, curTurn: number?)
 	-- Dificil: em desvantagem de tipo, troca para alguem melhor
 	if level == "Dificil" and team and active and TypeChart.Multiplier(foe.Type, self.Type) > 1 then
 		local best, bestScore = nil, matchup(self, foe)
@@ -164,7 +197,7 @@ function AIController.ChooseAction(level: string, self, foe, rng: Random, team, 
 	end
 
 	local function randomPick()
-		return pickSmartRandom(self, usable, rng)
+		return pickSmartRandom(self, usable, rng, foe, curTurn)
 	end
 
 	local index
@@ -182,7 +215,7 @@ function AIController.ChooseAction(level: string, self, foe, rng: Random, team, 
 		if not foe.Status then
 			for _, i in ipairs(usable) do
 				local move = Moves.Get(self.Moves[i].Id)
-				if move.Effect and move.Effect.Kind == "Status" and move.Effect.Target ~= "Self" and move.Category == "Status" then
+				if isPureEnemyStatusMove(move) and canApplyStatusToFoe(move, foe, curTurn) then
 					return { Kind = "Move", Index = i }
 				end
 			end
@@ -203,7 +236,7 @@ function AIController.ChooseAction(level: string, self, foe, rng: Random, team, 
 end
 
 -- Escolha para batalha 2x2: devolve { Kind = "Double", Actions = { { FieldSlot = fs, ... }, ... } }
-function AIController.ChooseActionsDouble(level: string, ownSide, foeSide, rng: Random)
+function AIController.ChooseActionsDouble(level: string, ownSide, foeSide, rng: Random, curTurn: number?)
 	local foes = {}
 	local foeSlots = foeSide.ActiveSlots or { foeSide.Active }
 	for fs = 1, 2 do
@@ -297,7 +330,8 @@ function AIController.ChooseActionsDouble(level: string, ownSide, foeSide, rng: 
 					return bestMoveIdx, bestSlot
 				end
 
-				local moveIdx, targetSlot = pickSmartRandom(battler, usable, rng), defaultTargetSlot
+				local defaultFoe = if #foes > 0 then foes[1].Battler else nil
+				local moveIdx, targetSlot = pickSmartRandom(battler, usable, rng, defaultFoe, curTurn), defaultTargetSlot
 				local domIdx = pickDomainMove(battler, usable)
 				if domIdx and (level == "Dificil" or (level == "Medio" and rng:NextNumber() < 0.75)) then
 					moveIdx, targetSlot = domIdx, defaultTargetSlot
@@ -311,7 +345,7 @@ function AIController.ChooseActionsDouble(level: string, ownSide, foeSide, rng: 
 							if not f.Battler.Status then
 								for _, mIdx in ipairs(usable) do
 									local move = Moves.Get(battler.Moves[mIdx].Id)
-									if move.Effect and move.Effect.Kind == "Status" and move.Effect.Target ~= "Self" and move.Category == "Status" then
+									if isPureEnemyStatusMove(move) and canApplyStatusToFoe(move, f.Battler, curTurn) then
 										moveIdx, targetSlot = mIdx, f.FieldSlot
 										pickedStatus = true
 										break

@@ -18,11 +18,14 @@ def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def export_fbx(obj, filename: str):
+def export_fbx(obj, filename: str, flat_shaded: bool = False):
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.shade_smooth()
+    if flat_shaded:
+        bpy.ops.object.shade_flat()
+    else:
+        bpy.ops.object.shade_smooth()
     out_path = str(OUT_DIR / filename)
     bpy.ops.export_scene.fbx(
         filepath=out_path,
@@ -30,7 +33,7 @@ def export_fbx(obj, filename: str):
         apply_scale_options="FBX_SCALE_ALL",
         axis_forward="-Z",
         axis_up="Y",
-        mesh_smooth_type="FACE",
+        mesh_smooth_type="OFF" if flat_shaded else "FACE",
     )
     tris = sum(len(p.vertices) - 2 for p in obj.data.polygons)
     print(f"Exported {filename} ({tris} tris)")
@@ -254,6 +257,42 @@ def build_aura_shell():
     export_fbx(obj, "vfx_aura_shell_v1.fbx")
 
 
+def build_rock_chunk():
+    """Stylized angular low-poly anime rock chunk (flat-shaded crisp facets, zero blocky edges)."""
+    reset_scene()
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
+    # Sculpt crisp asymmetric anime debris silhouette via deterministic plane-clipping + angular ridges
+    clip_planes = [
+        (Vector((0.82, 0.45, 0.35)).normalized(), 0.72),
+        (Vector((-0.75, 0.55, -0.35)).normalized(), 0.68),
+        (Vector((0.15, -0.92, 0.36)).normalized(), 0.58),
+        (Vector((-0.30, -0.40, 0.86)).normalized(), 0.74),
+        (Vector((0.45, 0.25, -0.85)).normalized(), 0.70),
+        (Vector((-0.88, -0.22, 0.42)).normalized(), 0.76),
+    ]
+    for v in bm.verts:
+        p = v.co.copy()
+        # Non-uniform rocky elongation (natural fractured slab proportions)
+        p.x *= 1.18
+        p.y *= 0.78
+        p.z *= 0.96
+        # Subtle crystalline ridge displacement
+        ang_noise = 0.08 * math.sin(p.x * 4.7 + p.z * 3.1) + 0.06 * math.cos(p.y * 5.3 - p.x * 2.9)
+        p *= (1.0 + ang_noise)
+        # Flatten vertices against fracture planes to produce sharp stylized anime facets
+        for n, d in clip_planes:
+            proj = p.dot(n)
+            if proj > d:
+                p -= n * (proj - d) * 0.88
+        v.co = p
+
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.06)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    obj = make_obj("vfx_rock_chunk_v1", bm)
+    export_fbx(obj, "vfx_rock_chunk_v1.fbx", flat_shaded=True)
+
+
 if __name__ == "__main__":
     build_slash_crescent()
     build_shock_dome()
@@ -262,4 +301,5 @@ if __name__ == "__main__":
     build_rock_spike()
     build_beam_spiral()
     build_aura_shell()
-    print(f"All 7 stylized VFX meshes exported to {OUT_DIR}")
+    build_rock_chunk()
+    print(f"All 8 stylized VFX meshes exported to {OUT_DIR}")

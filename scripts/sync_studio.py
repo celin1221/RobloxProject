@@ -2151,7 +2151,78 @@ for _, ch in ipairs(lighting38:GetChildren()) do
         "ImpactJuice.Cleanup leaked Lighting child: " .. ch.Name)
 end
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
+-- Test 39: PlaytestPolishBatch (No Status Stacking / Sleep Stun-Lock Guard, Tower Active Persistence, 180-deg Safe Cameras, Extended Haki, Stylized Blender RockChunk, HUD Zero-Overlap & Bloom/Plaza Transition)
+-- 39a) Status stacking block + Sleep wakeup 1-turn immunity
+local b39s = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Sarutobi", Level = 50, Moves = { "SocoDireto" }, Uid = "u1" }, { CharacterId = "BarbaBranca", Level = 50, Moves = { "SocoDireto" }, Uid = "u2" }, { CharacterId = "Byakuya", Level = 50, Moves = { "SocoDireto" }, Uid = "u3" } }, StartActiveSlots = { 3 } },
+    Enemy = { Team = { { CharacterId = "Piccolo", Level = 50, Moves = { "NevoaDoSono", "SocoDireto" } } }, AI = "Dificil" },
+    Format = "1x1", Seed = 3901,
+})
+assert(b39s.Sides.Player.Active == 3 and b39s.Sides.Player.ActiveSlots[1] == 3 and b39s:Active("Player").Uid == "u3",
+    "BattleEngine.New must respect StartActiveSlots in 1x1 (expected slot 3 / u3)")
+local b39d = BattleEngine.New({
+    Player = { Team = { { CharacterId = "Sarutobi", Level = 50, Uid = "d1" }, { CharacterId = "BarbaBranca", Level = 50, Uid = "d2" }, { CharacterId = "Byakuya", Level = 50, Uid = "d3" }, { CharacterId = "San", Level = 50, Uid = "d4" } }, StartActiveSlots = { 4, 2 } },
+    Enemy = { Team = { { CharacterId = "Piccolo", Level = 50 }, { CharacterId = "Kaen", Level = 50 } } },
+    Format = "2x2", Seed = 3902,
+})
+assert(b39d.Sides.Player.ActiveSlots[1] == 4 and b39d.Sides.Player.ActiveSlots[2] == 2,
+    "BattleEngine.New must respect StartActiveSlots in 2x2 (expected {4, 2})")
+local evSleep1 = b39s:ApplyStatus("Player", "Sleep", 1)
+assert(#evSleep1 == 1 and evSleep1[1].Kind == "Status" and b39s:Active("Player").Status == "Sleep", "Initial Sleep must apply")
+local beforeTurns39 = b39s:Active("Player").StatusTurns
+local evSleepDup = b39s:ApplyStatus("Player", "Sleep", 1)
+assert(b39s:Active("Player").Status == "Sleep" and b39s:Active("Player").StatusTurns == beforeTurns39,
+    "Re-applying Sleep over Sleep must NEVER reset StatusTurns!")
+assert(#evSleepDup == 1 and evSleepDup[1].Kind == "Message" and evSleepDup[1].Text:find("afetado", 1, true) ~= nil,
+    "Duplicate status attempt must emit explicit already-affected message")
+local evBurnOver = b39s:ApplyStatus("Player", "Burn", 1)
+assert(b39s:Active("Player").Status == "Sleep", "Burn over existing Sleep must be blocked")
+-- AI must NOT pick NevoaDoSono when foe already has status
+local AIController39 = require(sandbox.Core.AIController)
+local aiActStatused = AIController39.ChooseAction("Dificil", b39s:Active("Enemy"), b39s:Active("Player"), Random.new(1), b39s.Sides.Enemy.Team, 1, b39s.Turn)
+assert(aiActStatused.Kind == "Move" and b39s:Active("Enemy").Moves[aiActStatused.Index].Id ~= "NevoaDoSono",
+    "AI Dificil must not pick NevoaDoSono on already-sleeping foe")
+-- Force 1-turn Sleep wakeup and verify Turn N+1 Sleep immunity (zero instant sleep stun-lock!)
+b39s:Active("Player").StatusTurns = 1
+b39s:ResolveTurn({ Kind = "Move", Index = 1 }, { Kind = "Move", Index = 2 })
+assert(b39s:Active("Player").Status == nil and (b39s:Active("Player").SleepImmuneUntilTurn or 0) >= b39s.Turn,
+    "Waking from Sleep must grant SleepImmuneUntilTurn >= next Turn")
+local evReSleep = b39s:ApplyStatus("Player", "Sleep", 1)
+assert(b39s:Active("Player").Status == nil and #evReSleep == 1 and evReSleep[1].Kind == "Message",
+    "Sleep must be blocked on the turn immediately after waking up!")
+local aiActWoke = AIController39.ChooseAction("Dificil", b39s:Active("Enemy"), b39s:Active("Player"), Random.new(2), b39s.Sides.Enemy.Team, 1, b39s.Turn)
+assert(aiActWoke.Kind == "Move" and b39s:Active("Enemy").Moves[aiActWoke.Index].Id ~= "NevoaDoSono",
+    "AI Dificil must skip NevoaDoSono on the turn a fighter just woke up")
+-- 39b) Stylized RockChunk Blender MeshPart + MeshVfx + Haki extended timing + 180-deg safe cameras
+local rcMp39 = VfxAssets38.GetMeshTemplate("RockChunk")
+assert(rcMp39 and rcMp39:IsA("MeshPart") and rcMp39.MeshId ~= "" and rcMp39.DoubleSided == true,
+    "Missing or invalid VfxMeshes MeshPart for RockChunk (vfx_rock_chunk_v1)")
+local mvSrc39 = vkFolder38.MeshVfx.Source
+assert(mvSrc39:find("createStylizedRock", 1, true) and mvSrc39:find('"RockChunk"', 1, true) and mvSrc39:find("Enum.Material.SmoothPlastic", 1, true),
+    "MeshVfx must spawn stylized SmoothPlastic RockChunk/RockSpike meshes instead of raw blocky Parts")
+local hakiMv39 = Moves.Get("HakiDoConquistador")
+assert(hakiMv39 and hakiMv39.Timing and (hakiMv39.Timing.Length or 0) >= 2.20 and hakiMv39.SpecialCamera and (hakiMv39.SpecialCamera.Duration or 0) >= 2.20,
+    "HakiDoConquistador must have extended Length/Duration >= 2.20s")
+local bcdSrc39 = rs.BattleCameraDirector.Source
+assert(bcdSrc39:find("camToAxis:Dot(rawRight)", 1, true) and bcdSrc39:find("math.clamp(aSize.Y / 5.8, 0.95, 1.28)", 1, true),
+    "BattleCameraDirector must align right to baseCF hemisphere (180-deg rule) and clamp scale <= 1.28")
+-- 39c) TowerService ActiveUids, HUD zero-overlap/sizing, LoadingScreen & Plaza Return Bloom/Streaming
+local tsSrc39 = sss.Tower.TowerService.Source
+assert(tsSrc39:find("extractActiveUids", 1, true) and tsSrc39:find("PlayerStartActiveSlots", 1, true) and tsSrc39:find("WillReturnToPlaza", 1, true),
+    "TowerService must persist/forward ActiveUids -> PlayerStartActiveSlots and WillReturnToPlaza")
+local amSrc39 = sss.Battle.ArenaManager.Source
+assert(amSrc39:find("RequestStreamAroundAsync(target.Position", 1, true),
+    "ArenaManager.ReturnToPlaza must stream Plaza lights/geometry via RequestStreamAroundAsync before releasing player")
+assert(bcSrc37:find("PLAZA_LIGHTING_FALLBACK", 1, true) and bcSrc37:find("RETORNANDO", 1, true) and bcSrc37:find("FitWithinMaxSize", 1, true) and bcSrc37:find("0.968, 0.10", 1, true),
+    "BattleClient must include PLAZA_LIGHTING_FALLBACK, Plaza exit curtain, FitWithinMaxSize circle actions, and inset PauseBattleBtn")
+assert(tcSrc37:find('Role = "Heading"', 1, true) and tcSrc37:find("RowMax = 52", 1, true),
+    "TowerClient must use enlarged Heading token pills and RowMax=52 Body Shop item buttons")
+local rf = game:GetService("ReplicatedFirst")
+local lsScr39 = rf:FindFirstChild("LoadingScreen")
+assert(lsScr39 and lsScr39.Source:find("RequestStreamAroundAsync", 1, true) and lsScr39.Source:find("BloomEffect", 1, true),
+    "LoadingScreen must preload Lighting/BloomEffect and stream Plaza/Base via RequestStreamAroundAsync before closing")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + PlaytestPolishBatch (Test 39) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

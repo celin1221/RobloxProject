@@ -471,7 +471,7 @@ function ArenaManager.MirroredCamera(arena: Model, cam: CFrame?): CFrame?
 	return pivot * CFrame.Angles(0, math.pi, 0) * pivot:ToObjectSpace(cam)
 end
 
--- Devolve o jogador a praca e solta o personagem
+-- Devolve o jogador a praca com streaming garantido das luzes/construcoes antes de soltar o personagem
 function ArenaManager.ReturnToPlaza(player: Player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -479,6 +479,12 @@ function ArenaManager.ReturnToPlaza(player: Player)
 		local map = workspace:FindFirstChild("Map")
 		local spawn = map and map:FindFirstChild("SpawnLocation")
 		local target = if spawn then spawn.CFrame + Vector3.new(0, 4, 0) else CFrame.new(40, 6, 0)
+		pcall(function()
+			player:RequestStreamAroundAsync(target.Position, 2.5)
+		end)
+		if not character.Parent or not root.Parent then
+			return
+		end
 		character:PivotTo(target)
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.AssemblyAngularVelocity = Vector3.zero

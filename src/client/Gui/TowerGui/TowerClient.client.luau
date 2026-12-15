@@ -1078,16 +1078,17 @@ local choiceWin = UI.window(canvas, {
 choiceWin.CloseButton.Visible = false
 
 local cBody = choiceWin.Body
-local cTop = UI.text(cBody, "", { Name = "Top", Size = UDim2.fromScale(0.76, 0.08), Position = UDim2.fromScale(0, 0), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local cTop = UI.text(cBody, "", { Name = "Top", Size = UDim2.fromScale(0.68, 0.095), Position = UDim2.fromScale(0, 0), Role = "Body", Color = "gold", AlignX = Enum.TextXAlignment.Left })
 local cTokPill, cTokLbl = UI.pill(cBody, "tower_token", "gold", {
 	Name = "ChoiceTokenPill",
-	Size = UDim2.fromScale(0.22, 0.08),
+	Size = UDim2.fromScale(0.29, 0.095),
 	Position = UDim2.fromScale(1, 0),
 	AnchorPoint = Vector2.new(1, 0),
-	Role = "Small",
+	Aspect = 4.2,
+	Role = "Heading",
 })
-local cCardsBox = UI.frame(cBody, { Name = "Cards", Size = UDim2.fromScale(0.62, 0.62), Position = UDim2.fromScale(0, 0.10) })
-local cSidePanel = UI.panel(cBody, { Name = "Side", Size = UDim2.fromScale(0.36, 0.74), Position = UDim2.fromScale(0.64, 0.10), Color = "slot", Corner = 0.08, Shadow = false })
+local cCardsBox = UI.frame(cBody, { Name = "Cards", Size = UDim2.fromScale(0.61, 0.61), Position = UDim2.fromScale(0, 0.115) })
+local cSidePanel = UI.panel(cBody, { Name = "Side", Size = UDim2.fromScale(0.37, 0.725), Position = UDim2.fromScale(0.63, 0.115), Color = "slot", Corner = 0.08, Shadow = false })
 local cSideScroll = UI.scroll(cSidePanel:FindFirstChild("Face"), { Name = "Scroll", Size = UDim2.fromScale(0.94, 0.94), Position = UDim2.fromScale(0.03, 0.03), Gap = 0.025, Flat = true })
 local cMsg = UI.text(cBody, "", { Name = "Msg", Size = UDim2.fromScale(0.62, 0.07), Position = UDim2.fromScale(0, 0.74), Role = "Small", Color = "hpLow", AlignX = Enum.TextXAlignment.Left })
 
@@ -1477,23 +1478,23 @@ renderChoiceState = function(payload)
 	local ord = 0
 	local function addHdr(txt, col)
 		ord += 1
-		UI.text(cSideScroll, txt, { Name = "H_" .. ord, Size = UDim2.fromScale(1, 0), Aspect = 11, RowMax = 24, Role = "Small", Color = col or "gold", AlignX = Enum.TextXAlignment.Left, LayoutOrder = ord })
+		UI.text(cSideScroll, txt, { Name = "H_" .. ord, Size = UDim2.fromScale(1, 0), Aspect = 8.4, RowMax = 34, Role = "Body", Color = col or "gold", AlignX = Enum.TextXAlignment.Left, LayoutOrder = ord })
 	end
 
-	addHdr("LOJA DE USO IMEDIATO (" .. tostring(run.Tokens or 0) .. " FICHAS)", "gold")
+	addHdr("LOJA · " .. tostring(run.Tokens or 0) .. " FICHAS", "gold")
 	for _, sItem in ipairs(payload.Shop or {}) do
 		ord += 1
 		local canBuy = (run.Tokens or 0) >= sItem.Cost
 		UI.button(cSideScroll, {
 			Name = "Shop_" .. sItem.Id,
-			Text = string.format("%s (%d)", sItem.Name, sItem.Cost),
+			Text = string.format("%s · %d Fichas", sItem.Name, sItem.Cost),
 			Icon = "tower_token",
 			Layout = "row",
 			Color = if canBuy then (if sItem.Target == "Team" then "green" elseif sItem.Kind == "FullRestore" then "purple" else "teal") else "grey",
 			Size = UDim2.fromScale(1, 0),
-			Aspect = 8.2,
-			RowMax = 38,
-			Role = "Small",
+			Aspect = 5.4,
+			RowMax = 52,
+			Role = "Body",
 			LayoutOrder = ord,
 			OnClick = function()
 				if not canBuy then
@@ -1615,13 +1616,14 @@ local eventWin = UI.window(canvas, {
 })
 eventWin.CloseButton.Visible = false
 local evBody = eventWin.Body
-local evHeader = UI.text(evBody, "", { Name = "Hdr", Size = UDim2.fromScale(0.74, 0.10), Position = UDim2.fromScale(0, 0), Role = "Heading", Color = "gold", AlignX = Enum.TextXAlignment.Left })
+local evHeader = UI.text(evBody, "", { Name = "Hdr", Size = UDim2.fromScale(0.68, 0.11), Position = UDim2.fromScale(0, 0), Role = "Heading", Color = "gold", AlignX = Enum.TextXAlignment.Left })
 local evTokPill, evTokLbl = UI.pill(evBody, "tower_token", "gold", {
 	Name = "EventTokenPill",
-	Size = UDim2.fromScale(0.24, 0.10),
+	Size = UDim2.fromScale(0.29, 0.11),
 	Position = UDim2.fromScale(1, 0),
 	AnchorPoint = Vector2.new(1, 0),
-	Role = "Small",
+	Aspect = 3.8,
+	Role = "Heading",
 })
 local evDesc = UI.text(evBody, "", { Name = "Desc", Size = UDim2.fromScale(1, 0.16), Position = UDim2.fromScale(0, 0.11), Role = "Body", Color = "onDark", AlignX = Enum.TextXAlignment.Left, Wrap = true, StrokeMult = 0.35 })
 local evExtraScroll = UI.scroll(evBody, { Name = "Extra", Size = UDim2.fromScale(1, 0.46), Position = UDim2.fromScale(0, 0.29), Gap = 0.03, Flat = true })

@@ -129,6 +129,7 @@ local function newBattler(characterId: string, level: number, moveIds: { string 
 		MaxHp = stats.HP,
 		Status = extra.Status, -- "Burn" | "Poison" | "Paralysis" | "Sleep" | "Freeze" | nil
 		StatusTurns = if extra.Status == "Sleep" then (extra.StatusTurns or 1) else 0,
+		SleepImmuneUntilTurn = 0,
 		Stages = freshStages(),
 		Protected = false,
 		ProtectStreak = 0,
@@ -150,21 +151,39 @@ local function newBattler(characterId: string, level: number, moveIds: { string 
 	}
 end
 
-local function newSide(teamDef, slotsPerSide: number)
+local function newSide(teamDef, slotsPerSide: number, startActiveSlots: { number }?)
 	assert(typeof(teamDef) == "table" and #teamDef >= 1, "Time vazio")
 	assert(#teamDef <= MAX_TEAM, "Time com mais de " .. MAX_TEAM .. " personagens")
 	local team = {}
 	for i, entry in ipairs(teamDef) do
 		team[i] = newBattler(entry.CharacterId, entry.Level or 10, entry.Moves, entry.Uid, entry)
 	end
-	-- entram em campo os primeiros de pe (ate slotsPerSide)
+	-- entram em campo primeiro os slots iniciais preferidos (ex.: lutador ativo do andar anterior da Torre),
+	-- completando ate slotsPerSide com os primeiros de pe da ordem do time
 	local activeSlots = {}
-	for i, b in ipairs(team) do
-		if b.Hp > 0 then
-			table.insert(activeSlots, i)
-			b.Participated = true
-			if #activeSlots >= slotsPerSide then
-				break
+	local used = {}
+	if typeof(startActiveSlots) == "table" then
+		for _, rawIdx in ipairs(startActiveSlots) do
+			local idx = if typeof(rawIdx) == "number" then math.floor(rawIdx) else nil
+			if idx and idx >= 1 and idx <= #team and not used[idx] and team[idx].Hp > 0 then
+				used[idx] = true
+				table.insert(activeSlots, idx)
+				team[idx].Participated = true
+				if #activeSlots >= slotsPerSide then
+					break
+				end
+			end
+		end
+	end
+	if #activeSlots < slotsPerSide then
+		for i, b in ipairs(team) do
+			if not used[i] and b.Hp > 0 then
+				used[i] = true
+				table.insert(activeSlots, i)
+				b.Participated = true
+				if #activeSlots >= slotsPerSide then
+					break
+				end
 			end
 		end
 	end
@@ -227,8 +246,8 @@ function BattleEngine.New(opts)
 	self.Format = if opts.Format == "2x2" then "2x2" else "1x1"
 	self.SlotsPerSide = if self.Format == "2x2" then 2 else 1
 	self.Sides = {
-		Player = newSide(teamFrom(opts.Player), self.SlotsPerSide),
-		Enemy = newSide(teamFrom(opts.Enemy), self.SlotsPerSide),
+		Player = newSide(teamFrom(opts.Player), self.SlotsPerSide, opts.Player.StartActiveSlots),
+		Enemy = newSide(teamFrom(opts.Enemy), self.SlotsPerSide, opts.Enemy.StartActiveSlots),
 	}
 	self.EnemyAI = opts.Enemy.AI or "Medio"
 	self.Mode = opts.Mode or "Tower"
@@ -883,10 +902,10 @@ function BattleEngine:ResolveTurn(playerAction, enemyAction, prefix)
 	local enemy = self.Sides.Enemy
 	if not enemyAction then
 		if self:IsDouble() then
-			enemyAction = AIController.ChooseActionsDouble(self.EnemyAI, enemy, self.Sides.Player, self.Rng)
+			enemyAction = AIController.ChooseActionsDouble(self.EnemyAI, enemy, self.Sides.Player, self.Rng, self.Turn)
 		else
 			enemyAction = AIController.ChooseAction(
-				self.EnemyAI, self:Active("Enemy"), self:Active("Player"), self.Rng, enemy.Team, enemy.Active
+				self.EnemyAI, self:Active("Enemy"), self:Active("Player"), self.Rng, enemy.Team, enemy.Active, self.Turn
 			)
 		end
 	end
@@ -1613,9 +1632,21 @@ function BattleEngine:_SetStatus(side: string, fieldSlot: number, status: string
 		self:_PushPassive(side, fieldSlot, target, push, srcName .. " protegeu " .. target.Name .. " contra " .. (STATUS_DISPLAY[status] or status) .. "!")
 		return false
 	end
-	if target.Status then
+	if target.Status ~= nil then
 		if isPrimary then
-			push({ Kind = "Message", Text = "Mas n\u{e3}o teve efeito." })
+			push({
+				Kind = "Message",
+				Text = target.Name .. " j\u{e1} est\u{e1} afetado por " .. (STATUS_DISPLAY[target.Status] or target.Status) .. "!",
+			})
+		end
+		return false
+	end
+	if status == "Sleep" and (target.SleepImmuneUntilTurn or 0) >= (self.Turn or 1) then
+		if isPrimary then
+			push({
+				Kind = "Message",
+				Text = target.Name .. " acabou de acordar e resistiu ao Sono!",
+			})
 		end
 		return false
 	end
@@ -1973,7 +2004,7 @@ function BattleEngine:_ApplyEffect(actorSide: string, actorSlot: number, hitSide
 	end
 
 	if kind == "Status" then
-		self:_SetStatus(targetSide, targetSlot, effect.Status, push, isPrimary and not multiTarget)
+		self:_SetStatus(targetSide, targetSlot, effect.Status, push, isPrimary)
 	elseif kind == "StatStage" then
 		self:_ApplyStatStage(targetSide, targetSlot, target, effect.Stat, effect.Stages, true, push, actorSide)
 	elseif kind == "MultiStat" then
@@ -2081,6 +2112,7 @@ function BattleEngine:_DoSwitch(side: string, fieldSlot: number, index: number, 
 		outgoing.Protected = false
 		outgoing.ProtectStreak = 0
 		outgoing.ChoiceLockedMoveId = nil
+		outgoing.SleepImmuneUntilTurn = 0
 		-- Veneno Grave reinicia o contador ao sair de campo (volta para 1/16 na proxima entrada)
 		if outgoing.Status == "Toxic" then
 			outgoing.StatusTurns = 0
@@ -2090,6 +2122,7 @@ function BattleEngine:_DoSwitch(side: string, fieldSlot: number, index: number, 
 	incoming.ProtectStreak = 0
 	incoming.SturdyUsed = false
 	incoming.ChoiceLockedMoveId = nil
+	incoming.SleepImmuneUntilTurn = 0
 	if incoming.Status == "Toxic" then
 		incoming.StatusTurns = 0
 	end
@@ -2243,6 +2276,7 @@ function BattleEngine:_Faint(side: string, fieldSlot: number, push): boolean
 	end
 	battler.Status = nil
 	battler.StatusTurns = 0
+	battler.SleepImmuneUntilTurn = 0
 	push({ Kind = "Faint", Side = side, FieldSlot = fieldSlot, Text = battler.Name .. " desmaiou!" })
 	self:_SyncFallenAllyBonus(side)
 	if aliveCount(self.Sides[side]) == 0 then
@@ -2302,6 +2336,8 @@ function BattleEngine:_EndOfTurn(push)
 					if b.StatusTurns <= 0 then
 						b.Status = nil
 						b.StatusTurns = 0
+						-- Garante pelo menos 1 turno de imunidade ao Sono apos acordar (impede sleep stun-lock instantaneo)
+						b.SleepImmuneUntilTurn = (self.Turn or 1) + 1
 						push({ Kind = "StatusCured", Side = side, FieldSlot = fs, Status = "Sleep", Text = b.Name .. " acordou!" })
 					end
 				end

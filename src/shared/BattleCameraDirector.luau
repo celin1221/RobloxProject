@@ -95,15 +95,28 @@ local function modelBounds(m: Model?): (Vector3?, Vector3?, number?)
 	if not m or not m.Parent then
 		return nil, nil, nil
 	end
+	local hrp = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+	local head = m:FindFirstChild("Head")
 	local ok, cf, size = pcall(function()
 		return m:GetBoundingBox()
 	end)
-	if ok and cf and size then
-		return cf.Position, size, cf.Position.Y - size.Y * 0.5
-	end
-	local hrp = m:FindFirstChild("HumanoidRootPart") or m.PrimaryPart
+	-- Ancora estavel no HumanoidRootPart + altura real do corpo (ignora capas/lancas/particulas gigantes como Bisento do Barba Branca!)
 	if hrp and hrp:IsA("BasePart") then
-		return hrp.Position, Vector3.new(4, 6, 4), hrp.Position.Y - 3
+		local botY = if ok and cf and size then (cf.Position.Y - size.Y * 0.5) else (hrp.Position.Y - 3.0)
+		local bodyH = 5.8
+		if head and head:IsA("BasePart") then
+			bodyH = math.clamp((head.Position.Y + head.Size.Y * 0.55) - botY, 4.6, 8.2)
+		elseif ok and size then
+			bodyH = math.clamp(size.Y, 4.6, 8.2)
+		end
+		local center = Vector3.new(hrp.Position.X, botY + bodyH * 0.5, hrp.Position.Z)
+		local bodyW = if ok and size then math.clamp(math.min(size.X, size.Z), 3.0, 6.5) else 4.0
+		return center, Vector3.new(bodyW, bodyH, bodyW), botY
+	end
+	if ok and cf and size then
+		local clampedH = math.clamp(size.Y, 4.6, 8.2)
+		local botY = cf.Position.Y - size.Y * 0.5
+		return Vector3.new(cf.Position.X, botY + clampedH * 0.5, cf.Position.Z), Vector3.new(math.min(size.X, 6.5), clampedH, math.min(size.Z, 6.5)), botY
 	end
 	return nil, nil, nil
 end
@@ -345,48 +358,48 @@ end
 
 local PRESETS: { [string]: (t: number, ctx: any) -> (CFrame, number, number) } = {}
 
--- Preset 1: "DomainExpansion" — Close-up no rosto/gesto -> Crane Shot epico revelando o dominio e o alvo -> retorno suave
+-- Preset 1: "DomainExpansion" — Plano medio 3/4 limpo (rosto livre da HUD da Torre) -> Crane Shot epico -> retorno suave
 PRESETS.DomainExpansion = function(t: number, ctx: any)
 	local aPos: Vector3 = ctx.aCenter
 	local aSize: Vector3 = ctx.aSize
-	local aBot: number = ctx.aBot
 	local tPos: Vector3 = ctx.tCenter
 	local fwd: Vector3 = ctx.fwd
 	local right: Vector3 = ctx.right
-	local scale: number = math.max(1.0, aSize.Y / 5.8)
+	local scale: number = math.clamp(aSize.Y / 5.8, 0.95, 1.28)
 
 	local relT: number = ctx.relT
 	local impT: number = ctx.impT
 	local lenT: number = ctx.lenT
-	local closeFov: number = ctx.spec.CloseFov or 46
-	local wideFov: number = ctx.spec.WideFov or 64
-	local dutch: number = ctx.spec.DutchDeg or -2.2
+	local closeFov: number = ctx.spec.CloseFov or 50
+	local wideFov: number = ctx.spec.WideFov or 62
+	local dutch: number = ctx.spec.DutchDeg or -1.8
 
-	local headPos = Vector3.new(aPos.X, aBot + aSize.Y * 0.80, aPos.Z)
-	local closePos = headPos + fwd * (4.4 * scale) + right * (1.8 * scale) + Vector3.new(0, 0.25 * scale, 0)
-	local closeCF = CFrame.lookAt(closePos, headPos - Vector3.new(0, 0.15 * scale, 0))
+	-- Mira ligeiramente acima do peito/rosto para manter o personagem centrado abaixo da HUD superior da Torre
+	local aimClose = aPos + Vector3.new(0, 1.45 * scale, 0)
+	local closePos = aPos + fwd * (8.4 * scale) + right * (5.2 * scale) + Vector3.new(0, 2.0 * scale, 0)
+	local closeCF = CFrame.lookAt(closePos, aimClose)
 
-	local midPos = aPos:Lerp(tPos, 0.45) + Vector3.new(0, 2.2 * scale, 0)
-	local craneStart = aPos + fwd * (9.5 * scale) + right * (6.0 * scale) + Vector3.new(0, 2.8 * scale, 0)
-	local craneHigh = aPos + fwd * (18.5 * scale) + right * (12.5 * scale) + Vector3.new(0, 10.5 * scale, 0)
-	local craneStartCF = CFrame.lookAt(craneStart, aPos + Vector3.new(0, 1.5 * scale, 0))
+	local midPos = aPos:Lerp(tPos, 0.52) + Vector3.new(0, 1.6 * scale, 0)
+	local craneStart = aPos + fwd * (7.0 * scale) + right * (9.5 * scale) + Vector3.new(0, 3.2 * scale, 0)
+	local craneHigh = aPos:Lerp(tPos, 0.42) - fwd * (8.5 * scale) + right * (15.0 * scale) + Vector3.new(0, 8.6 * scale, 0)
+	local craneStartCF = CFrame.lookAt(craneStart, aPos:Lerp(tPos, 0.25) + Vector3.new(0, 1.4 * scale, 0))
 	local craneHighCF = CFrame.lookAt(craneHigh, midPos)
 
 	if t < relT then
-		local a = easeOutCubic(t / math.max(0.12, relT * 0.55))
+		local a = easeOutCubic(t / math.max(0.14, relT * 0.58))
 		return ctx.baseCF:Lerp(closeCF, a), ctx.baseFov + (closeFov - ctx.baseFov) * a, dutch * a
 	elseif t < impT then
 		local a = easeOutCubic((t - relT) / math.max(0.15, impT - relT))
 		return craneStartCF:Lerp(craneHighCF, a), closeFov + (wideFov - closeFov) * a, dutch * (1 - a * 0.5)
-	elseif t < lenT - 0.45 then
+	elseif t < lenT - 0.42 then
 		return craneHighCF, wideFov, dutch * 0.5
 	else
-		local a = smoothstep((t - (lenT - 0.45)) / 0.45)
+		local a = smoothstep((t - (lenT - 0.42)) / 0.42)
 		return craneHighCF:Lerp(ctx.baseCF, a), wideFov + (ctx.baseFov - wideFov) * a, dutch * 0.5 * (1 - a)
 	end
 end
 
--- Preset 2: "DramaticFrontReveal" — Frontal 3/4 heroico no atacante -> chicote acompanhando o golpe ate o impacto
+-- Preset 2: "DramaticFrontReveal" — Plano medio heroico 3/4 (rosto/tronco 100% visiveis mesmo na Torre Infinita) -> panoramica do impacto
 PRESETS.DramaticFrontReveal = function(t: number, ctx: any)
 	local aPos: Vector3 = ctx.aCenter
 	local aSize: Vector3 = ctx.aSize
@@ -394,36 +407,37 @@ PRESETS.DramaticFrontReveal = function(t: number, ctx: any)
 	local tSize: Vector3 = ctx.tSize
 	local fwd: Vector3 = ctx.fwd
 	local right: Vector3 = ctx.right
-	local scale: number = math.max(1.0, aSize.Y / 5.8)
-	local tScale: number = math.max(1.0, tSize.Y / 6.0)
+	local scale: number = math.clamp(aSize.Y / 5.8, 0.95, 1.28)
+	local tScale: number = math.clamp(tSize.Y / 6.0, 0.95, 1.28)
 
 	local relT: number = ctx.relT
 	local impT: number = ctx.impT
 	local lenT: number = ctx.lenT
-	local closeFov: number = ctx.spec.CloseFov or 44
+	local closeFov: number = ctx.spec.CloseFov or 50
 	local wideFov: number = ctx.spec.WideFov or 58
 
-	local heroPos = aPos + fwd * (6.2 * scale) + right * (4.2 * scale) + Vector3.new(0, 0.8 * scale, 0)
-	local heroCF = CFrame.lookAt(heroPos, aPos + Vector3.new(0, 0.4 * scale, 0))
+	local heroPos = aPos + fwd * (9.6 * scale) + right * (6.6 * scale) + Vector3.new(0, 1.8 * scale, 0)
+	local heroCF = CFrame.lookAt(heroPos, aPos + Vector3.new(0, 1.40 * scale, 0))
 
-	local impPos = tPos - fwd * (11.0 * tScale) + right * (8.5 * tScale) + Vector3.new(0, 2.8 * tScale, 0)
-	local impCF = CFrame.lookAt(impPos, tPos)
+	local impAim = aPos:Lerp(tPos, 0.78) + Vector3.new(0, 1.15 * tScale, 0)
+	local impPos = aPos:Lerp(tPos, 0.42) - fwd * (10.5 * tScale) + right * (12.0 * tScale) + Vector3.new(0, 4.0 * tScale, 0)
+	local impCF = CFrame.lookAt(impPos, impAim)
 
 	if t < relT then
-		local a = easeOutCubic(t / math.max(0.15, relT))
-		return ctx.baseCF:Lerp(heroCF, a), ctx.baseFov + (closeFov - ctx.baseFov) * a, -2.5 * a
+		local a = easeOutCubic(t / math.max(0.16, relT))
+		return ctx.baseCF:Lerp(heroCF, a), ctx.baseFov + (closeFov - ctx.baseFov) * a, -1.8 * a
 	elseif t < impT then
-		local a = easeOutCubic((t - relT) / math.max(0.12, impT - relT))
-		return heroCF:Lerp(impCF, a), closeFov + (wideFov - closeFov) * a, -2.5 - 2.0 * a
-	elseif t < impT + 0.38 then
-		return impCF, wideFov, -4.5
+		local a = easeOutCubic((t - relT) / math.max(0.14, impT - relT))
+		return heroCF:Lerp(impCF, a), closeFov + (wideFov - closeFov) * a, -1.8 - 1.4 * a
+	elseif t < impT + 0.36 then
+		return impCF, wideFov, -3.2
 	else
-		local a = smoothstep((t - (impT + 0.38)) / math.max(0.20, lenT - (impT + 0.38)))
-		return impCF:Lerp(ctx.baseCF, a), wideFov + (ctx.baseFov - wideFov) * a, -4.5 * (1 - a)
+		local a = smoothstep((t - (impT + 0.36)) / math.max(0.22, lenT - (impT + 0.36)))
+		return impCF:Lerp(ctx.baseCF, a), wideFov + (ctx.baseFov - wideFov) * a, -3.2 * (1 - a)
 	end
 end
 
--- Preset 3: "SkyUltimate" — Contra-plongee dramatico para ataques aereos/colossais (meteoros, esferas celestes, pilares)
+-- Preset 3: "SkyUltimate" — Hero shot amplo no atacante + energia acima -> panoramica cinematografica enquadrando os dois lados na arena
 PRESETS.SkyUltimate = function(t: number, ctx: any)
 	local aPos: Vector3 = ctx.aCenter
 	local aSize: Vector3 = ctx.aSize
@@ -431,64 +445,69 @@ PRESETS.SkyUltimate = function(t: number, ctx: any)
 	local tSize: Vector3 = ctx.tSize
 	local fwd: Vector3 = ctx.fwd
 	local right: Vector3 = ctx.right
-	local scale: number = math.max(1.0, aSize.Y / 5.8)
+	local scale: number = math.clamp(aSize.Y / 5.8, 0.95, 1.28)
+	local tScale: number = math.clamp(tSize.Y / 6.0, 0.95, 1.28)
 
 	local relT: number = ctx.relT
 	local impT: number = ctx.impT
 	local lenT: number = ctx.lenT
-	local wideFov: number = ctx.spec.WideFov or 68
+	local closeFov: number = ctx.spec.CloseFov or 52
+	local wideFov: number = ctx.spec.WideFov or 62
 
-	local lowPos = aPos + fwd * (7.5 * scale) + right * (5.2 * scale) - Vector3.new(0, aSize.Y * 0.25, 0)
-	local lowCF = CFrame.lookAt(lowPos, aPos + Vector3.new(0, aSize.Y * 0.95, 0))
+	-- Enquadramento de baixo-medio mantendo o lutador inteiro + esfera/ceu acima visiveis (nunca olha pro ceu vazio!)
+	local lowPos = aPos + fwd * (8.8 * scale) + right * (8.2 * scale) + Vector3.new(0, 0.8 * scale, 0)
+	local lowCF = CFrame.lookAt(lowPos, aPos + Vector3.new(0, 2.2 * scale, 0))
 
-	local skyCamPos = tPos - fwd * (20.0 + tSize.Y * 0.8) + right * (13.0 + tSize.Y * 0.4) + Vector3.new(0, 2.5, 0)
-	local skyCF = CFrame.lookAt(skyCamPos, tPos + Vector3.new(0, tSize.Y * 0.65, 0))
+	local skyAim = aPos:Lerp(tPos, 0.62) + Vector3.new(0, 2.0 * tScale, 0)
+	local skyCamPos = aPos:Lerp(tPos, 0.42) - fwd * (12.5 * scale) + right * (15.2 * scale) + Vector3.new(0, 5.6 * scale, 0)
+	local skyCF = CFrame.lookAt(skyCamPos, skyAim)
 
 	if t < relT then
 		local a = easeOutCubic(t / math.max(0.18, relT))
-		return ctx.baseCF:Lerp(lowCF, a), ctx.baseFov + (50 - ctx.baseFov) * a, 0
-	elseif t < impT + 0.55 then
-		local a = easeOutCubic((t - relT) / math.max(0.18, (impT - relT) + 0.20))
-		return lowCF:Lerp(skyCF, a), 50 + (wideFov - 50) * a, -2.0 * a
+		return ctx.baseCF:Lerp(lowCF, a), ctx.baseFov + (closeFov - ctx.baseFov) * a, 0
+	elseif t < impT + 0.50 then
+		local a = easeOutCubic((t - relT) / math.max(0.18, (impT - relT) + 0.18))
+		return lowCF:Lerp(skyCF, a), closeFov + (wideFov - closeFov) * a, -1.8 * a
 	else
-		local a = smoothstep((t - (impT + 0.55)) / math.max(0.25, lenT - (impT + 0.55)))
-		return skyCF:Lerp(ctx.baseCF, a), wideFov + (ctx.baseFov - wideFov) * a, -2.0 * (1 - a)
+		local a = smoothstep((t - (impT + 0.50)) / math.max(0.25, lenT - (impT + 0.50)))
+		return skyCF:Lerp(ctx.baseCF, a), wideFov + (ctx.baseFov - wideFov) * a, -1.8 * (1 - a)
 	end
 end
 
--- Preset 4: "ImpactOrbit" — Orbita tensa de baixa altura no carregamento -> recuo dinamico mostrando impacto completo
+-- Preset 4: "ImpactOrbit" — Orbita lateral controlada no lado da camera (zero inversao 180°) -> recuo amplo mostrando impacto e arena inteira
 PRESETS.ImpactOrbit = function(t: number, ctx: any)
 	local aPos: Vector3 = ctx.aCenter
 	local aSize: Vector3 = ctx.aSize
 	local tPos: Vector3 = ctx.tCenter
 	local fwd: Vector3 = ctx.fwd
 	local right: Vector3 = ctx.right
-	local scale: number = math.max(1.0, aSize.Y / 5.8)
+	local scale: number = math.clamp(aSize.Y / 5.8, 0.95, 1.28)
 
 	local relT: number = ctx.relT
 	local impT: number = ctx.impT
 	local lenT: number = ctx.lenT
-	local closeFov: number = ctx.spec.CloseFov or 44
+	local closeFov: number = ctx.spec.CloseFov or 50
 	local wideFov: number = ctx.spec.WideFov or 60
 
+	-- Arco suave 100% no hemisferio da camera (+right): nunca atravessa por tras do personagem nem inverte lados!
 	local progress = math.clamp(t / math.max(0.2, relT), 0, 1)
-	local ang = -0.55 + progress * 1.10
-	local rad = 8.2 * scale
-	local orbPos = aPos + (fwd * math.cos(ang) + right * math.sin(ang)) * rad + Vector3.new(0, 0.5 * scale, 0)
-	local orbCF = CFrame.lookAt(orbPos, aPos + Vector3.new(0, 0.35 * scale, 0))
+	local ang = 0.34 + progress * 0.66 -- 19° -> 57° para o lado da camera
+	local rad = 11.4 * scale
+	local orbPos = aPos + (fwd * math.cos(ang) + right * math.sin(ang)) * rad + Vector3.new(0, 1.9 * scale, 0)
+	local orbCF = CFrame.lookAt(orbPos, aPos + Vector3.new(0, 1.45 * scale, 0))
 
-	local widePos = aPos:Lerp(tPos, 0.35) - fwd * (16.0 * scale) + right * (12.5 * scale) + Vector3.new(0, 5.2 * scale, 0)
-	local wideCF = CFrame.lookAt(widePos, aPos:Lerp(tPos, 0.65))
+	local widePos = aPos:Lerp(tPos, 0.38) - fwd * (11.2 * scale) + right * (13.4 * scale) + Vector3.new(0, 4.9 * scale, 0)
+	local wideCF = CFrame.lookAt(widePos, aPos:Lerp(tPos, 0.62) + Vector3.new(0, 1.25 * scale, 0))
 
 	if t < relT then
-		local a = easeOutCubic(t / math.max(0.15, relT * 0.45))
+		local a = easeOutCubic(t / math.max(0.16, relT * 0.50))
 		return ctx.baseCF:Lerp(orbCF, a), ctx.baseFov + (closeFov - ctx.baseFov) * a, 0
 	elseif t < impT + 0.45 then
-		local a = easeOutCubic((t - relT) / math.max(0.15, impT - relT))
-		return orbCF:Lerp(wideCF, a), closeFov + (wideFov - closeFov) * a, -3.0 * a
+		local a = easeOutCubic((t - relT) / math.max(0.16, impT - relT))
+		return orbCF:Lerp(wideCF, a), closeFov + (wideFov - closeFov) * a, -2.2 * a
 	else
-		local a = smoothstep((t - (impT + 0.45)) / math.max(0.22, lenT - (impT + 0.45)))
-		return wideCF:Lerp(ctx.baseCF, a), wideFov + (ctx.baseFov - wideFov) * a, -3.0 * (1 - a)
+		local a = smoothstep((t - (impT + 0.45)) / math.max(0.24, lenT - (impT + 0.45)))
+		return wideCF:Lerp(ctx.baseCF, a), wideFov + (ctx.baseFov - wideFov) * a, -2.2 * (1 - a)
 	end
 end
 
@@ -594,7 +613,14 @@ function BattleCameraDirector.PlaySpecialMove(
 	local aRoot = attacker:FindFirstChild("HumanoidRootPart")
 	local fallbackFwd = if aRoot and aRoot:IsA("BasePart") then aRoot.CFrame.LookVector else Vector3.new(1, 0, 0)
 	local fwd = flatUnit(tCenter - aCenter, fallbackFwd)
-	local right = Vector3.new(-fwd.Z, 0, fwd.X)
+	-- Em golpes em si mesmo (ex.: HakiDoConquistador), projeta alvo sintetico a frente na arena para panoramica limpa
+	if (tCenter - aCenter).Magnitude < 2.0 then
+		tCenter = aCenter + fwd * 18.0
+	end
+	-- Regra de 180 graus do cinema: alinha 'right' ao MESMO lado da camera base para evitar inversao de lados e cortes desorientadores!
+	local rawRight = Vector3.new(-fwd.Z, 0, fwd.X)
+	local camToAxis = startCF.Position - aCenter
+	local right = if camToAxis:Dot(rawRight) < 0 then -rawRight else rawRight
 
 	local relT = effTiming.Release or (duration * 0.42)
 	local impT = effTiming.Impact or (duration * 0.68)

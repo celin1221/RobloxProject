@@ -102,12 +102,12 @@ local canvas = UI.screen(gui)
 -- HUD minimalista da Torre Infinita Rogue-like (centralizado logo abaixo do Log de batalha + linha de Modificadores)
 local runHudBar = UI.panel(canvas, {
 	Name = "TowerRunHud",
-	Size = UDim2.fromScale(0.42, 0.10),
-	Position = UDim2.fromScale(0.5, 0.148),
+	Size = UDim2.fromScale(0.46, 0.110),
+	Position = UDim2.fromScale(0.5, 0.145),
 	AnchorPoint = Vector2.new(0.5, 0),
-	MaxSize = Vector2.new(500, 62),
+	MaxSize = Vector2.new(560, 74),
 	Color = "panel",
-	Corner = 0.24,
+	Corner = 0.18,
 	StrokeColor = T.GoldTrim,
 	StrokeMult = 0.72,
 	Visible = false,
@@ -116,8 +116,8 @@ local runHudBar = UI.panel(canvas, {
 local runHudFace = runHudBar:FindFirstChild("Face") :: Frame
 local runHudHeader = UI.text(runHudFace, "", {
 	Name = "RunHeader",
-	Size = UDim2.fromScale(0.52, 0.36),
-	Position = UDim2.fromScale(0.02, 0.04),
+	Size = UDim2.fromScale(0.47, 0.38),
+	Position = UDim2.fromScale(0.03, 0.10),
 	Role = "Small",
 	Color = "gold",
 	AlignX = Enum.TextXAlignment.Left,
@@ -126,14 +126,14 @@ local runHudHeader = UI.text(runHudFace, "", {
 })
 local runHudTokBox = UI.frame(runHudFace, {
 	Name = "TokenBox",
-	Size = UDim2.fromScale(0.18, 0.38),
-	Position = UDim2.fromScale(0.73, 0.03),
+	Size = UDim2.fromScale(0.20, 0.40),
+	Position = UDim2.fromScale(0.715, 0.09),
 	AnchorPoint = Vector2.new(1, 0),
 	ZIndex = 13,
 })
 UI.icon(runHudTokBox, "tower_token", {
 	Name = "TokenIcon",
-	Size = UDim2.fromScale(0.34, 0.92),
+	Size = UDim2.fromScale(0.36, 0.92),
 	Position = UDim2.fromScale(0.02, 0.5),
 	AnchorPoint = Vector2.new(0, 0.5),
 	AspectAxis = Enum.DominantAxis.Height,
@@ -141,10 +141,10 @@ UI.icon(runHudTokBox, "tower_token", {
 })
 local runHudTokensLbl = UI.text(runHudTokBox, "0", {
 	Name = "TokenQty",
-	Size = UDim2.fromScale(0.64, 0.94),
+	Size = UDim2.fromScale(0.62, 0.94),
 	Position = UDim2.fromScale(0.98, 0.5),
 	AnchorPoint = Vector2.new(1, 0.5),
-	Role = "Small",
+	Role = "Body",
 	Color = "gold",
 	AlignX = Enum.TextXAlignment.Right,
 	StrokeMult = 0.45,
@@ -157,17 +157,17 @@ local pauseBattleBtn = UI.button(runHudFace, {
 	Text = "PAUSAR RUN",
 	Color = "orange",
 	Role = "Small",
-	Size = UDim2.fromScale(0.24, 0.38),
-	Position = UDim2.fromScale(0.98, 0.03),
+	Size = UDim2.fromScale(0.235, 0.37),
+	Position = UDim2.fromScale(0.968, 0.10),
 	AnchorPoint = Vector2.new(1, 0),
-	Corner = 0.28,
+	Corner = 0.24,
 	Shadow = false,
 	ZIndex = 14,
 })
 local runHudChips = UI.frame(runHudFace, {
 	Name = "Chips",
-	Size = UDim2.fromScale(0.96, 0.54),
-	Position = UDim2.fromScale(0.02, 0.42),
+	Size = UDim2.fromScale(0.94, 0.42),
+	Position = UDim2.fromScale(0.03, 0.52),
 	ZIndex = 13,
 })
 do
@@ -181,10 +181,10 @@ end
 -- Linha leve de modificadores/buffs gerais do time (logo abaixo do HUD de itens/reliquias)
 local runModifiersLabel = UI.text(canvas, "", {
 	Name = "TowerRunModifiers",
-	Size = UDim2.fromScale(0.46, 0.052),
-	Position = UDim2.fromScale(0.5, 0.254),
+	Size = UDim2.fromScale(0.48, 0.050),
+	Position = UDim2.fromScale(0.5, 0.264),
 	AnchorPoint = Vector2.new(0.5, 0),
-	MaxSize = Vector2.new(540, 36),
+	MaxSize = Vector2.new(560, 36),
 	Role = "Small",
 	Color = "inkSoft",
 	AlignX = Enum.TextXAlignment.Center,
@@ -792,7 +792,7 @@ local mainStepBack = UI.button(deckWrap, { Name = "StepBack", Text = "VOLTAR", C
 
 -- Conteudo principal dentro do deck (Golpes 2x2 a esquerda + Divisoria + 3 orbes circulares a direita)
 local mainPage = UI.frame(deckFace, { Name = "Main", Size = UDim2.fromScale(0.96, 0.86), Position = UDim2.fromScale(0.02, 0.07), Visible = true, ZIndex = 5 })
-local movesGrid = UI.frame(mainPage, { Name = "MovesGrid", Size = UDim2.fromScale(0.71, 1), Position = UDim2.fromScale(0, 0), ZIndex = 5 })
+local movesGrid = UI.frame(mainPage, { Name = "MovesGrid", Size = UDim2.fromScale(0.695, 1), Position = UDim2.fromScale(0, 0), ZIndex = 5 })
 
 local moveButtons = {}
 for i = 1, 4 do
@@ -874,7 +874,7 @@ end
 local deckDiv = Instance.new("Frame")
 deckDiv.Name = "Divider"
 deckDiv.Size = UDim2.new(0, 2, 0.86, 0)
-deckDiv.Position = UDim2.fromScale(0.728, 0.5)
+deckDiv.Position = UDim2.fromScale(0.710, 0.5)
 deckDiv.AnchorPoint = Vector2.new(0.5, 0.5)
 deckDiv.BackgroundColor3 = Color3.fromRGB(92, 108, 186)
 deckDiv.BackgroundTransparency = 0.35
@@ -882,9 +882,9 @@ deckDiv.BorderSizePixel = 0
 deckDiv.ZIndex = 6
 deckDiv.Parent = mainPage
 
--- 3 Botoes Circulares Glossy a direita (MOCHILA marrom, TIME roxo, FUGIR prata — exatamente como a arte BATALHA!)
-local actionsBox = UI.frame(mainPage, { Name = "ActionsBox", Size = UDim2.fromScale(0.255, 1), Position = UDim2.fromScale(0.745, 0), ZIndex = 5 })
-local function makeCircleAction(name: string, text: string, icon: string, color: string, pos: UDim2, szScale: number)
+-- 3 Botoes Circulares Glossy a direita (MOCHILA marrom, TIME roxo, FUGIR/DESISTIR prata — espacamento matematico sem sobreposicao!)
+local actionsBox = UI.frame(mainPage, { Name = "ActionsBox", Size = UDim2.fromScale(0.275, 1), Position = UDim2.fromScale(0.725, 0), ZIndex = 5 })
+local function makeCircleAction(name: string, text: string, icon: string, color: string, pos: UDim2, sizeUDim: UDim2)
 	local b, face = UI.button(actionsBox, {
 		Name = name,
 		Icon = icon,
@@ -892,22 +892,23 @@ local function makeCircleAction(name: string, text: string, icon: string, color:
 		Circular = true,
 		AnimatedBg = true,
 		Layout = "icon",
-		Size = UDim2.fromScale(szScale, szScale),
+		Size = sizeUDim,
 		Position = pos,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Aspect = 1,
+		AspectType = Enum.AspectType.FitWithinMaxSize,
 		AspectAxis = Enum.DominantAxis.Height,
 		ZIndex = 6,
 	})
 	local iconObj = face:FindFirstChild("Icon")
 	if iconObj and iconObj:IsA("GuiObject") then
-		iconObj.Size = UDim2.fromScale(0.58, 0.58)
-		iconObj.Position = UDim2.fromScale(0.5, 0.42)
+		iconObj.Size = UDim2.fromScale(0.52, 0.52)
+		iconObj.Position = UDim2.fromScale(0.5, 0.37)
 	end
 	UI.text(face, text, {
 		Name = "Label",
-		Size = UDim2.fromScale(0.96, 0.30),
-		Position = UDim2.fromScale(0.5, 0.88),
+		Size = UDim2.fromScale(0.92, 0.25),
+		Position = UDim2.fromScale(0.5, 0.79),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Role = "Small",
 		Color = "onDark",
@@ -917,9 +918,10 @@ local function makeCircleAction(name: string, text: string, icon: string, color:
 	return b
 end
 
-local bagButton = makeCircleAction("Bag", "MOCHILA", "bag", "brown", UDim2.fromScale(0.28, 0.27), 0.50)
-local fleeButton = makeCircleAction("Flee", "FUGIR", "run", "silver", UDim2.fromScale(0.28, 0.75), 0.50)
-local teamButton = makeCircleAction("Team", "TIME", "team", "purple", UDim2.fromScale(0.75, 0.52), 0.58)
+-- Celulas disjuntas garantem folga vertical (>=12%) e horizontal (>=7%) em qualquer resolucao/proporcao
+local bagButton = makeCircleAction("Bag", "MOCHILA", "bag", "brown", UDim2.fromScale(0.24, 0.23), UDim2.fromScale(0.44, 0.42))
+local fleeButton = makeCircleAction("Flee", "FUGIR", "run", "silver", UDim2.fromScale(0.24, 0.77), UDim2.fromScale(0.44, 0.42))
+local teamButton = makeCircleAction("Team", "TIME", "team", "purple", UDim2.fromScale(0.76, 0.50), UDim2.fromScale(0.46, 0.52))
 
 -- Seletor de Alvo (2x2): sobrepoe o interior do CommandDeck quando escolhe alvo unico no 2x2
 local targetPage = UI.frame(deckFace, { Name = "Targets", Size = UDim2.fromScale(0.96, 0.86), Position = UDim2.fromScale(0.02, 0.07), Visible = false, ZIndex = 8 })
@@ -2141,6 +2143,27 @@ local function restoreCamera()
 	end
 end
 
+local PLAZA_LIGHTING_FALLBACK = {
+	Brightness = 1.32,
+	Exposure = 0.02,
+	Atmos = {
+		Color = Color3.fromRGB(58, 72, 138),
+		Decay = Color3.fromRGB(24, 28, 66),
+		Glare = 0,
+		Haze = 0.65,
+	},
+	Bloom = {
+		Enabled = true,
+		Intensity = 0.42,
+		Size = 24,
+		Threshold = 1.25,
+	},
+	SunRays = {
+		Enabled = false,
+		Intensity = 0.1,
+	},
+}
+
 local savedLighting = nil
 local function setInBattle(on: boolean)
 	root.Visible = on
@@ -2155,11 +2178,11 @@ local function setInBattle(on: boolean)
 	if on then
 		if not savedLighting then
 			savedLighting = {
-				Brightness = lighting.Brightness,
-				Exposure = lighting.ExposureCompensation,
-				Atmos = atmos and { Color = atmos.Color, Decay = atmos.Decay, Glare = atmos.Glare, Haze = atmos.Haze } or nil,
-				Bloom = bloom and { Enabled = bloom.Enabled, Intensity = bloom.Intensity, Size = bloom.Size, Threshold = bloom.Threshold } or nil,
-				SunRays = sunRays and { Enabled = sunRays.Enabled, Intensity = sunRays.Intensity } or nil,
+				Brightness = math.max(lighting.Brightness, PLAZA_LIGHTING_FALLBACK.Brightness),
+				Exposure = math.max(lighting.ExposureCompensation, PLAZA_LIGHTING_FALLBACK.Exposure),
+				Atmos = atmos and { Color = atmos.Color, Decay = atmos.Decay, Glare = atmos.Glare, Haze = atmos.Haze } or PLAZA_LIGHTING_FALLBACK.Atmos,
+				Bloom = bloom and { Enabled = true, Intensity = math.max(0.35, bloom.Intensity), Size = bloom.Size, Threshold = bloom.Threshold } or PLAZA_LIGHTING_FALLBACK.Bloom,
+				SunRays = sunRays and { Enabled = sunRays.Enabled, Intensity = sunRays.Intensity } or PLAZA_LIGHTING_FALLBACK.SunRays,
 			}
 		end
 		lighting.Brightness = math.min(savedLighting.Brightness, 0.88)
@@ -2179,24 +2202,25 @@ local function setInBattle(on: boolean)
 		if sunRays then
 			sunRays.Enabled = false
 		end
-	elseif savedLighting then
-		lighting.Brightness = savedLighting.Brightness
-		lighting.ExposureCompensation = savedLighting.Exposure
-		if atmos and savedLighting.Atmos then
-			atmos.Color = savedLighting.Atmos.Color
-			atmos.Decay = savedLighting.Atmos.Decay
-			atmos.Glare = savedLighting.Atmos.Glare
-			atmos.Haze = savedLighting.Atmos.Haze
+	else
+		local restore = savedLighting or PLAZA_LIGHTING_FALLBACK
+		lighting.Brightness = restore.Brightness
+		lighting.ExposureCompensation = restore.Exposure
+		if atmos and restore.Atmos then
+			atmos.Color = restore.Atmos.Color
+			atmos.Decay = restore.Atmos.Decay
+			atmos.Glare = restore.Atmos.Glare
+			atmos.Haze = restore.Atmos.Haze
 		end
-		if bloom and savedLighting.Bloom then
-			bloom.Enabled = savedLighting.Bloom.Enabled
-			bloom.Intensity = savedLighting.Bloom.Intensity
-			bloom.Size = savedLighting.Bloom.Size
-			bloom.Threshold = savedLighting.Bloom.Threshold
+		if bloom and restore.Bloom then
+			bloom.Enabled = true
+			bloom.Intensity = restore.Bloom.Intensity
+			bloom.Size = restore.Bloom.Size
+			bloom.Threshold = restore.Bloom.Threshold
 		end
-		if sunRays and savedLighting.SunRays then
-			sunRays.Enabled = savedLighting.SunRays.Enabled
-			sunRays.Intensity = savedLighting.SunRays.Intensity
+		if sunRays and restore.SunRays then
+			sunRays.Enabled = restore.SunRays.Enabled
+			sunRays.Intensity = restore.SunRays.Intensity
 		end
 		savedLighting = nil
 	end
@@ -2348,10 +2372,19 @@ local function fadeOutStageTransition()
 	end)
 end
 
-local function closeBattle()
-	transitionToken += 1
-	transitionActive = false
-	transitionOverlay.Visible = false
+local function closeBattle(returningToPlaza: boolean?)
+	local useCurtain = returningToPlaza == true
+	if useCurtain then
+		showStageTransition({
+			Badge = "RETORNANDO \u{c0} PRA\u{c7}A",
+			Title = "CARREGANDO ILUMINA\u{c7}\u{c3}O",
+			Subtitle = "Preparando a Pra\u{e7}a e o brilho do cen\u{e1}rio...",
+		})
+	else
+		transitionToken += 1
+		transitionActive = false
+		transitionOverlay.Visible = false
+	end
 	current = nil
 	turnPlan = nil
 	replacePlan = nil
@@ -2375,6 +2408,25 @@ local function closeBattle()
 	hideRunTooltip()
 	restoreCamera()
 	setControls(true)
+	if useCurtain then
+		local myTok = transitionToken
+		task.spawn(function()
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local pos = if hrp and hrp:IsA("BasePart") then hrp.Position else Vector3.new(40, 8, 0)
+			pcall(function()
+				player:RequestStreamAroundAsync(pos, 2.5)
+			end)
+			-- Aguarda estabilizacao das luzes/Bloom da Praca atras da cortina antes de revelar
+			local tEnd = os.clock() + 0.55
+			while transitionToken == myTok and os.clock() < tEnd do
+				RunService.RenderStepped:Wait()
+			end
+			if transitionToken == myTok then
+				fadeOutStageTransition()
+			end
+		end)
+	end
 end
 
 --------------------------------------------------------------------
@@ -2401,7 +2453,7 @@ pauseBattleBtn.Activated:Connect(function()
 		log(tostring((if not callOk then actOk else actRes) or "N\u{e3}o foi poss\u{ed}vel pausar agora."))
 		UI.play("error")
 	elseif current then
-		closeBattle()
+		closeBattle(true)
 	end
 end)
 
@@ -3001,7 +3053,7 @@ BattleEnd.OnClientEvent:Connect(function(battleId, data)
 	showPage(nil)
 	waitingHolder.Visible = false
 	if data.Result == "Cancelled" then
-		closeBattle()
+		closeBattle(data.ReturningToPlaza ~= false)
 		return
 	end
 	local text = if data.Result == "Win" then "VIT\u{d3}RIA!" elseif data.Result == "Lose" then "DERROTA..." else "FIM DA BATALHA"
@@ -3028,9 +3080,10 @@ BattleEnd.OnClientEvent:Connect(function(battleId, data)
 		end)
 	else
 		local closeDelay = math.max(0.4, tonumber(data.CloseDelay) or 3)
+		local willReturn = data.ReturningToPlaza == true
 		task.delay(closeDelay, function()
 			if current and current.Id == id then
-				closeBattle()
+				closeBattle(willReturn)
 			end
 		end)
 	end

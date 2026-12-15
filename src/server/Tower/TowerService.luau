@@ -1228,6 +1228,42 @@ local function completeGym(player: Player, run, lines)
 	}
 end
 
+local function extractActiveUids(battle): { string }?
+	if not battle or not battle.Sides or not battle.Sides.Player then
+		return nil
+	end
+	local pSide = battle.Sides.Player
+	local activeSlots = pSide.ActiveSlots or (if pSide.Active then { pSide.Active } else {})
+	local uids = {}
+	local seen = {}
+	for _, teamIdx in ipairs(activeSlots) do
+		local b = pSide.Team and pSide.Team[teamIdx]
+		if b and b.Hp > 0 and typeof(b.Uid) == "string" and not seen[b.Uid] then
+			seen[b.Uid] = true
+			table.insert(uids, b.Uid)
+		end
+	end
+	return if #uids > 0 then uids else nil
+end
+
+local function activeUidsToStartSlots(team, activeUids: { string }?): { number }?
+	if typeof(team) ~= "table" or typeof(activeUids) ~= "table" or #activeUids == 0 then
+		return nil
+	end
+	local slots = {}
+	local used = {}
+	for _, uid in ipairs(activeUids) do
+		for i, entry in ipairs(team) do
+			if not used[i] and entry.Uid == uid and (entry.Hp == nil or entry.Hp > 0) then
+				used[i] = true
+				table.insert(slots, i)
+				break
+			end
+		end
+	end
+	return if #slots > 0 then slots else nil
+end
+
 local function onBattleEnd(player: Player, run, battle, result: string)
 	local lines = {}
 	if runs[player] ~= run then
@@ -1252,6 +1288,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			completeGym(player, run, lines)
 			run.Over = true
 		else
+			run.ActiveUids = extractActiveUids(battle)
 			local nextStage = gym.Stages[run.Index + 1]
 			table.insert(lines, "Luta " .. run.Index .. " de " .. total .. " vencida! Pr\u{f3}ximo: " .. nextStage.Title .. ".")
 		end
@@ -1334,6 +1371,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 				end
 			end
 		end
+		savedRun.ActiveUids = extractActiveUids(battle)
 		savedRun.RunItems = {}
 		savedRun.StreakFloors = if anyFainted then 0 else ((savedRun.StreakFloors or 0) + 1)
 
@@ -1512,6 +1550,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 		completeMode(player, run, lines)
 		run.Over = true
 	else
+		run.ActiveUids = extractActiveUids(battle)
 		table.insert(lines, "Batalha " .. run.Index .. " de " .. mode.Battles .. " vencida.")
 	end
 	PlayerDataService.MarkChanged(player)
@@ -1594,8 +1633,12 @@ startNext = function(player: Player, run)
 		end
 	end
 
+	local preferredActiveUids = if savedRun then savedRun.ActiveUids else run.ActiveUids
+	local startActiveSlots = activeUidsToStartSlots(team, preferredActiveUids)
+
 	local ok = BattleService.StartBattle(player, {
 		PlayerTeam = team,
+		PlayerStartActiveSlots = startActiveSlots,
 		EnemyTeam = enemyTeamFor(run, savedRun),
 		EnemyAI = enemyAI,
 		Format = run.Format,
@@ -1607,6 +1650,9 @@ startNext = function(player: Player, run)
 		TowerRunHud = towerHud,
 		Intro = intro,
 		KeepPlayer = true,
+		WillReturnToPlaza = function(result)
+			return result ~= "Win" or run.Over == true
+		end,
 		OnEnd = function(battle, result)
 			return onBattleEnd(player, run, battle, result)
 		end,
@@ -2150,6 +2196,7 @@ local function runActionInner(player: Player, req): (boolean, any)
 			return false, "Posi\u{e7}\u{e3}o inv\u{e1}lida."
 		end
 		list[idxA], list[idxB] = list[idxB], list[idxA]
+		savedRun.ActiveUids = nil -- reordenacao manual no menu assume o comando do titular inicial
 		PlayerDataService.MarkChanged(player)
 		return true, buildChoicePayload(data, savedRun)
 

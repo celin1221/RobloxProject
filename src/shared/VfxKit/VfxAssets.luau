@@ -117,6 +117,7 @@ VfxAssets.MeshNames = {
 	WindVortex = "vfx_wind_vortex_v1",
 	ImpactRing = "vfx_impact_ring_v1",
 	RockSpike = "vfx_rock_spike_v1",
+	RockChunk = "vfx_rock_chunk_v1",
 	BeamSpiral = "vfx_beam_spiral_v1",
 	AuraShell = "vfx_aura_shell_v1",
 }

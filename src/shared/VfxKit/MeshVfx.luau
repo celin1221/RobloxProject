@@ -406,6 +406,10 @@ function MeshVfx.SpawnLightning(parent: Instance, p0: Vector3, p1: Vector3, cCor
 	Thickness: number?,
 	Duration: number?,
 	BranchChance: number?,
+	BranchScale: number?,
+	Subdivisions: number?,
+	Jitter: number?,
+	OuterTransparency: number?,
 }?)
 	if not parent or not parent.Parent then
 		return
@@ -422,8 +426,11 @@ function MeshVfx.SpawnLightning(parent: Instance, p0: Vector3, p1: Vector3, cCor
 				InnerColor = cCore,
 				OuterColor = cOuter,
 				Thickness = o.Thickness or 0.16,
-				Subdivisions = if lowQuality() then 2 else 3,
+				Subdivisions = o.Subdivisions or (if lowQuality() then 2 else 3),
+				Jitter = o.Jitter,
 				BranchChance = o.BranchChance or 0.35,
+				BranchScale = o.BranchScale,
+				OuterTransparency = o.OuterTransparency,
 				Duration = o.Duration or 0.20,
 			})
 		end
@@ -501,11 +508,49 @@ end
 --------------------------------------------------------------------
 -- 5. Destrocos e Crateras com Cor/Material Reais do Piso da Arena
 --------------------------------------------------------------------
+-- Cria uma rocha estilizada cel/anime (Mesh Blender facetada 'vfx_rock_chunk_v1' / 'vfx_rock_spike_v1', SmoothPlastic limpo — zero blocos!)
+local function createStylizedRock(name: string, size: Vector3, baseCol: Color3, accentCol: Color3?, useSpike: boolean?): BasePart
+	local tmpl = if useSpike then VfxAssets.GetMeshTemplate("RockSpike") else VfxAssets.GetMeshTemplate("RockChunk")
+	if not tmpl then
+		tmpl = VfxAssets.GetMeshTemplate("RockSpike")
+	end
+	local rock: BasePart
+	if tmpl then
+		rock = tmpl:Clone()
+		rock.Name = name
+	else
+		local w = Instance.new("WedgePart")
+		w.Name = name
+		rock = w
+	end
+	rock.Anchored = true
+	rock.CanCollide = false
+	rock.CanQuery = false
+	rock.CanTouch = false
+	rock.CastShadow = false
+	rock.Massless = true
+	rock.Material = Enum.Material.SmoothPlastic
+	local animeStone = baseCol:Lerp(Color3.fromRGB(44, 48, 68), 0.42)
+	if accentCol then
+		animeStone = animeStone:Lerp(accentCol, 0.22)
+	end
+	local shade = 0.84 + math.random() * 0.30
+	rock.Color = Color3.new(
+		math.clamp(animeStone.R * shade, 0, 1),
+		math.clamp(animeStone.G * shade, 0, 1),
+		math.clamp(animeStone.B * shade, 0, 1)
+	)
+	rock.Transparency = 0
+	rock.Size = size
+	return rock
+end
+
 function MeshVfx.SpawnGroundImpact(parent: Instance, center: Vector3, opts: {
 	Radius: number?,
 	RockCount: number?,
 	Duration: number?,
 	DustColor: Color3?,
+	AccentColor: Color3?,
 }?)
 	if not parent or not parent.Parent then
 		return
@@ -519,30 +564,18 @@ function MeshVfx.SpawnGroundImpact(parent: Instance, center: Vector3, opts: {
 		local sample = DebrisModule.SampleGround(center, 24)
 		local floorY = sample.Position.Y
 		local baseCol = sample.Color
-		local baseMat = sample.Material
 
-		-- Rochas saltando em parabola real + anel de pedras de cratera na cor do piso
+		-- Rochas facetadas estilizadas saltando em parabola real + lascas cristalinas de cratera
 		for i = 1, rocks do
 			local ang = ((i - 1) / rocks) * math.pi * 2 + (math.random() - 0.5) * 0.35
 			local ringR = rad * (0.35 + math.random() * 0.55)
-			local sz = Vector3.new(
-				0.55 + math.random() * 1.15,
-				0.40 + math.random() * 0.90,
-				0.55 + math.random() * 1.15
-			)
-			local chunk = Instance.new("Part")
-			chunk.Name = "ArenaDebrisChunk"
-			chunk.Anchored = true
-			chunk.CanCollide = false
-			chunk.CanQuery = false
-			chunk.CanTouch = false
-			chunk.CastShadow = false
-			chunk.Massless = true
-			chunk.Material = baseMat
-			chunk.Color = baseCol
-			chunk.Size = sz
+			local isSpike = (i % 4 == 0)
+			local sz = if isSpike
+				then Vector3.new(0.55 + math.random() * 0.65, 1.15 + math.random() * 1.15, 0.55 + math.random() * 0.65)
+				else Vector3.new(0.70 + math.random() * 1.15, 0.50 + math.random() * 0.85, 0.65 + math.random() * 1.05)
+			local chunk = createStylizedRock("StylizedRockChunk", sz, baseCol, o.AccentColor, isSpike)
 			local startPos = Vector3.new(center.X + math.cos(ang) * ringR * 0.45, floorY + 0.2, center.Z + math.sin(ang) * ringR * 0.45)
-			local landPos = Vector3.new(center.X + math.cos(ang) * ringR, floorY + sz.Y * 0.32, center.Z + math.sin(ang) * ringR)
+			local landPos = Vector3.new(center.X + math.cos(ang) * ringR, floorY + sz.Y * 0.28, center.Z + math.sin(ang) * ringR)
 			local startRot = CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
 			chunk.CFrame = CFrame.new(startPos) * startRot
 			chunk.Parent = parent
@@ -578,7 +611,7 @@ function MeshVfx.SpawnGroundImpact(parent: Instance, center: Vector3, opts: {
 			Debris:AddItem(chunk, dur + 0.15)
 		end
 
-		-- Poeira de impacto na cor do piso
+		-- Poeira estilizada de impacto
 		MeshVfx.EmitFlipbook(parent, Vector3.new(center.X, floorY + 0.6, center.Z), "Smoke4x4", {
 			Color1 = o.DustColor or baseCol:Lerp(Color3.new(1, 1, 1), 0.25),
 			Color2 = baseCol,
@@ -594,34 +627,32 @@ function MeshVfx.SpawnGroundImpact(parent: Instance, center: Vector3, opts: {
 	end
 end
 
-function MeshVfx.SpawnLevitatingRocks(parent: Instance, center: Vector3, radius: number, count: number, duration: number)
+function MeshVfx.SpawnLevitatingRocks(parent: Instance, center: Vector3, radius: number, count: number, duration: number, opts: {
+	Color: Color3?,
+	AccentColor: Color3?,
+}?)
 	if lowQuality() or not parent or not parent.Parent or not DebrisModule or not DebrisModule.SampleGround then
 		return
 	end
+	local o = opts or {}
 	local sample = DebrisModule.SampleGround(center, 24)
 	local floorY = sample.Position.Y
-	local baseCol = sample.Color
-	local baseMat = sample.Material
+	local baseCol = o.Color or sample.Color
 
 	for i = 1, count do
 		local ang = ((i - 1) / count) * math.pi * 2 + (math.random() - 0.5) * 0.4
 		local r = radius * (0.55 + math.random() * 0.55)
-		local sz = 0.35 + math.random() * 0.55
-		local rock = Instance.new("Part")
-		rock.Name = "LevitatePebble"
-		rock.Anchored = true
-		rock.CanCollide = false
-		rock.CanQuery = false
-		rock.CanTouch = false
-		rock.CastShadow = false
-		rock.Massless = true
-		rock.Material = baseMat
-		rock.Color = baseCol
-		rock.Size = Vector3.new(sz, sz * 0.72, sz * 0.9)
+		local sz = 0.48 + math.random() * 0.68
+		local isSpike = (i % 4 == 0)
+		local dim = if isSpike
+			then Vector3.new(sz * 0.65, sz * 1.45, sz * 0.65)
+			else Vector3.new(sz * 1.15, sz * 0.78, sz * 0.95)
+		local rock = createStylizedRock("StylizedLevitateRock", dim, baseCol, o.AccentColor, isSpike)
 		local basePos = Vector3.new(center.X + math.cos(ang) * r, floorY + 0.25, center.Z + math.sin(ang) * r)
-		local peakH = 1.8 + math.random() * 3.4
-		local spinSpd = 2.0 + math.random() * 3.5
-		rock.CFrame = CFrame.new(basePos)
+		local peakH = 1.8 + math.random() * 3.6
+		local spinSpd = 1.8 + math.random() * 3.2
+		local initRot = CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+		rock.CFrame = CFrame.new(basePos) * initRot
 		rock.Parent = parent
 
 		local t0 = os.clock()
@@ -638,7 +669,7 @@ function MeshVfx.SpawnLevitatingRocks(parent: Instance, center: Vector3, radius:
 			local lift = math.sin(u * math.pi * 0.75) * peakH
 			local curAng = ang + el * 0.85
 			local curPos = Vector3.new(center.X + math.cos(curAng) * r, floorY + 0.25 + lift, center.Z + math.sin(curAng) * r)
-			rock.CFrame = CFrame.new(curPos) * CFrame.Angles(el * spinSpd, el * spinSpd * 0.7, 0)
+			rock.CFrame = CFrame.new(curPos) * initRot * CFrame.Angles(el * spinSpd, el * spinSpd * 0.7, 0)
 			if u > 0.78 then
 				rock.Transparency = (u - 0.78) / 0.22
 			end

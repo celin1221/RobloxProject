@@ -130,7 +130,7 @@ function BattleService.CancelForPause(player: Player): boolean
 	end
 	cooldownUntil[player] = os.clock() + Config.TriggerCooldown
 	mustLeaveTrigger[player] = true
-	BattleEndRE:FireClient(player, session.Id, { Result = "Cancelled" })
+	BattleEndRE:FireClient(player, session.Id, { Result = "Cancelled", ReturningToPlaza = true })
 	ArenaManager.ReturnToPlaza(player)
 	return true
 end
@@ -499,11 +499,23 @@ local function finish(session)
 			waitSecs = math.min(customWait, Config.EndScreenTime)
 		end
 	end
+	local returningToPlaza = false
+	if nextTransition == nil then
+		if not (session.Opts and session.Opts.KeepPlayer) then
+			returningToPlaza = true
+		elseif session.Opts and typeof(session.Opts.WillReturnToPlaza) == "function" then
+			local okR, willRet = pcall(session.Opts.WillReturnToPlaza, result)
+			returningToPlaza = okR and willRet == true
+		elseif result ~= "Win" then
+			returningToPlaza = true
+		end
+	end
 	BattleEndRE:FireClient(session.Player, session.Id, {
 		Result = result,
 		Reason = battle.EndReason,
 		NextTransition = nextTransition,
 		CloseDelay = waitSecs,
+		ReturningToPlaza = returningToPlaza,
 	})
 	playVictoryModels(session, battle.Winner)
 	task.wait(waitSecs * (Config.TimeScale or 1))
@@ -538,7 +550,7 @@ function BattleService.StartBattle(player: Player, opts): boolean
 	end
 
 	local okNew, battle = pcall(BattleEngine.New, {
-		Player = { Team = playerTeam },
+		Player = { Team = playerTeam, StartActiveSlots = opts.PlayerStartActiveSlots },
 		Enemy = { Team = opts.EnemyTeam or Config.EnemyTeam, AI = opts.EnemyAI or Config.EnemyAI },
 		Format = opts.Format,
 		Mode = opts.Mode or Config.Mode,

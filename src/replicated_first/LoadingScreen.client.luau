@@ -12,6 +12,7 @@
 ]]
 
 local ContentProvider = game:GetService("ContentProvider")
+local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -392,9 +393,34 @@ end
 
 task.spawn(function()
 	if not game:IsLoaded() then
-		setProgress(0.10, "Carregando mapa...")
+		setProgress(0.08, "Carregando mapa...")
 		game.Loaded:Wait()
 	end
+	if skipped or closed then
+		return
+	end
+
+	-- 0) Pre-carrega Lighting (Sky, Atmosphere, Bloom, ColorCorrection) e garante Bloom da Praca ativo desde o 1o frame
+	setProgress(0.14, "Carregando ilumina\u{e7}\u{e3}o e efeitos...")
+	pcall(function()
+		local lightKids = Lighting:GetChildren()
+		if #lightKids > 0 then
+			ContentProvider:PreloadAsync(lightKids)
+		end
+		local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+		if bloom then
+			bloom.Enabled = true
+			bloom.Intensity = 0.42
+			bloom.Size = 24
+			bloom.Threshold = 1.25
+		end
+		local cc = Lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+		if cc then
+			cc.Enabled = true
+		end
+		Lighting.Brightness = 1.32
+		Lighting.ExposureCompensation = 0.02
+	end)
 	if skipped or closed then
 		return
 	end
@@ -446,30 +472,54 @@ task.spawn(function()
 		return
 	end
 
-	-- 2) Pre-carrega modelos e texturas 3D dos personagens (CharacterPreviews)
-	setProgress(0.60, "Preparando personagens 3D...")
+	-- 2) Pre-carrega modelos 3D dos personagens (CharacterPreviews) e meshes VFX (VfxMeshes)
+	setProgress(0.60, "Preparando personagens e VFX 3D...")
 	local previews = ReplicatedStorage:WaitForChild("CharacterPreviews", 4)
+	local vfxMeshes = ReplicatedStorage:FindFirstChild("VfxMeshes")
+	local modelAssets: { any } = {}
 	if previews then
-		local previewChildren = previews:GetChildren()
-		preloadBatches(previewChildren, 6, 0.62, 0.90, "Carregando texturas 3D")
+		for _, ch in ipairs(previews:GetChildren()) do
+			table.insert(modelAssets, ch)
+		end
+	end
+	if vfxMeshes then
+		for _, ch in ipairs(vfxMeshes:GetChildren()) do
+			table.insert(modelAssets, ch)
+		end
+	end
+	if #modelAssets > 0 then
+		preloadBatches(modelAssets, 6, 0.62, 0.88, "Carregando modelos 3D")
 	end
 	if skipped or closed then
 		return
 	end
 
-	-- 3) Aguarda brevemente o teleporte da Base (PlotId) para entrar ja posicionado sem pulo
-	setProgress(0.94, "Preparando sua Base...")
+	-- 3) Aguarda o teleporte da Base (PlotId), faz streaming da iluminacao/lanternas ao redor e aquece o Bloom antes de revelar o mundo
+	setProgress(0.92, "Iluminando a Pra\u{e7}a e sua Base...")
 	local waitStart = os.clock()
-	while not skipped and not closed and (os.clock() - waitStart) < 1.35 do
+	while not skipped and not closed and (os.clock() - waitStart) < 1.8 do
 		if player:GetAttribute("PlotId") ~= nil and player.Character ~= nil then
 			break
 		end
 		task.wait(0.1)
 	end
+	if not skipped and not closed then
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local streamPos = if hrp and hrp:IsA("BasePart") then hrp.Position else Vector3.new(40, 8, 0)
+		pcall(function()
+			player:RequestStreamAroundAsync(streamPos, 3.0)
+		end)
+		-- Aguarda alguns frames reais para o pipeline de Lighting/Bloom/PointLights da Praca estabilizar atras da tela de loading
+		local settleEnd = os.clock() + 0.55
+		while not skipped and not closed and os.clock() < settleEnd do
+			RunService.RenderStepped:Wait()
+		end
+	end
 
 	if not closed then
 		setProgress(1.0, "Pronto!")
-		task.wait(0.22)
+		task.wait(0.18)
 		finishLoading()
 	end
 end)

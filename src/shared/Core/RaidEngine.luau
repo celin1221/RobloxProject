@@ -160,6 +160,7 @@ local function newAllySlot(slotIndex: number, cfg)
 		Stages = freshStages(),
 		Status = nil,
 		StatusTurns = 0,
+		SleepImmuneUntilTurn = 0,
 		PassiveId = passiveId,
 		Variant = cfg.Variant,
 		Awakened = awakened,
@@ -345,11 +346,14 @@ local function applyStageChange(target, stat: string, delta: number, events, tar
 	})
 end
 
-local function tryApplyStatus(target, status: string, rng: Random, events, targetKind: string, slotIdx: number?)
+local function tryApplyStatus(target, status: string, rng: Random, events, targetKind: string, slotIdx: number?, curTurn: number?)
 	if not target or target.Hp <= 0 or target.Status ~= nil then
 		return
 	end
 	if not DamageCalc.STATUS[status] then
+		return
+	end
+	if status == "Sleep" and curTurn ~= nil and (target.SleepImmuneUntilTurn or 0) >= curTurn then
 		return
 	end
 	-- Bosses de Raid resistem a Sono e Congelamento para nao perderem a luta por stun-lock
@@ -437,6 +441,7 @@ function RaidEngine:_HandleAllyFaint(slot, events)
 	end
 	slot.Hp = 0
 	slot.Status = nil
+	slot.SleepImmuneUntilTurn = 0
 	slot.Stages = freshStages()
 	if not slot.IsNpc then
 		slot.Lives = math.max(0, slot.Lives - 1)
@@ -578,7 +583,7 @@ function RaidEngine:_ExecuteAllyMove(slot, moveIndex: number, events)
 					applyStageChange(slot, ch.Stat, ch.Stages, events, "Ally", slot.Slot)
 				end
 			elseif eff.Kind == "Status" and eff.Status then
-				tryApplyStatus(boss, eff.Status, self.Rng, events, "Boss", nil)
+				tryApplyStatus(boss, eff.Status, self.Rng, events, "Boss", nil, self.Turn)
 			elseif eff.Kind == "Cleanse" then
 				local targets = if move.Target == "AllAllies" then self:LivingAllySlots() else { slot.Slot }
 				local anyCured = false
@@ -678,7 +683,7 @@ function RaidEngine:_ExecuteAllyMove(slot, moveIndex: number, events)
 			end
 		elseif self.Rng:NextNumber(0, 100) <= chance then
 			if eff.Kind == "Status" and eff.Status and boss.Hp > 0 then
-				tryApplyStatus(boss, eff.Status, self.Rng, events, "Boss", nil)
+				tryApplyStatus(boss, eff.Status, self.Rng, events, "Boss", nil, self.Turn)
 			elseif eff.Kind == "StatStage" then
 				if eff.Target == "Self" then
 					applyStageChange(slot, eff.Stat, eff.Stages, events, "Ally", slot.Slot)
@@ -803,7 +808,7 @@ function RaidEngine:_ExecuteBossTurn(events)
 					self:_HandleAllyFaint(target, events)
 				elseif move.Effect and move.Effect.Kind == "Status" and move.Effect.Status then
 					if self.Rng:NextNumber(0, 100) <= (move.Effect.Chance or 100) then
-						tryApplyStatus(target, move.Effect.Status, self.Rng, events, "Ally", targetSlotIdx)
+						tryApplyStatus(target, move.Effect.Status, self.Rng, events, "Ally", targetSlotIdx, self.Turn)
 					end
 				end
 			end
@@ -858,7 +863,7 @@ function RaidEngine:_ExecuteBossTurn(events)
 						local bEff = passiveEffect(boss)
 						local chance = (aoeMove.Effect.Chance or 100) * (if bEff and bEff.SecondaryChanceMult then bEff.SecondaryChanceMult else 1)
 						if self.Rng:NextNumber(0, 100) <= chance then
-							tryApplyStatus(target, aoeMove.Effect.Status, self.Rng, events, "Ally", sIdx)
+							tryApplyStatus(target, aoeMove.Effect.Status, self.Rng, events, "Ally", sIdx, self.Turn)
 						end
 					end
 				end
@@ -1073,6 +1078,7 @@ function RaidEngine:ResolveTurn(actionsBySlot: { [number]: { MoveIndex: number? 
 				if s.StatusTurns <= 0 then
 					s.Status = nil
 					s.StatusTurns = 0
+					s.SleepImmuneUntilTurn = (self.Turn or 1) + 1
 					table.insert(events, {
 						Kind = "StatusCured",
 						TargetKind = "Ally",

@@ -516,9 +516,16 @@ local function playCutIn(move, attacker: Model, timing)
 		state.banner = sg
 
 		local pal = move.CutInColors or {}
+		local towerHudActive = false
+		local bGui = pg:FindFirstChild("BattleGui")
+		local rHud = bGui and bGui:FindFirstChild("TowerRunHud", true)
+		if rHud and rHud:IsA("GuiObject") and rHud.Visible then
+			towerHudActive = true
+		end
+		local bannerY = if towerHudActive and (move.CutInBannerY or 0.23) < 0.5 then 0.82 else (move.CutInBannerY or 0.23)
 		local bar = Instance.new("Frame")
-		bar.Size = UDim2.fromScale(0.38, 0.095)
-		bar.Position = UDim2.fromScale(0.5, move.CutInBannerY or 0.23)
+		bar.Size = UDim2.fromScale(0.35, 0.082)
+		bar.Position = UDim2.fromScale(0.5, bannerY)
 		bar.AnchorPoint = Vector2.new(0.5, 0.5)
 		bar.BackgroundColor3 = pal.Bg or Color3.fromRGB(36, 14, 72)
 		bar.BackgroundTransparency = 0.04
@@ -2305,87 +2312,200 @@ HANDLERS.CorteMurakumo = {
 	Duration = 1.3,
 }
 
--- Haki do Conquistador (Barba Branca, suporte +1 Ataque): relampagos rubro-negros 3D imperiais e pressao esmagadora!
+-- Haki do Conquistador (Barba Branca, suporte +1 Ataque): pressao imperial prolongada com relampagos rubro-negros cortando toda a arena ate o horizonte!
+local function findOpposingActors(attacker: Model, fwd: Vector3): { Model }
+	local out = {}
+	local aRoot = rootOf(attacker)
+	local folder = attacker and attacker.Parent
+	if not aRoot or not folder then
+		return out
+	end
+	for _, ch in ipairs(folder:GetChildren()) do
+		if ch:IsA("Model") and ch ~= attacker then
+			local r = rootOf(ch)
+			if r then
+				local delta = r.Position - aRoot.Position
+				if delta.Magnitude > 3 and delta:Dot(fwd) > 2 then
+					table.insert(out, ch)
+				end
+			end
+		end
+	end
+	return out
+end
+
 HANDLERS.HakiDoConquistador = {
 	Charge = function(ctx)
 		local fx = ctx.fx
 		local worldVfx = container()
+		local cBlack = Color3.fromRGB(8, 2, 4)
+		local cCrim = Color3.fromRGB(255, 16, 42)
 		playSfx(fx.Origin, "ChargeSfx")
-		VfxAssets.PlayElementalSfx(fx.Origin, "Dark", "Charge", 1.15)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Dark", "Charge", 1.25)
 		local aRoot = rootOf(ctx.attacker)
 		local floorPos = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.08, aRoot.Position.Z)
-		ImpactJuice.PlayArenaDarken(1.22, Color3.fromRGB(168, 14, 34), 0.56)
-		MeshVfx.SpawnLevitatingRocks(worldVfx, floorPos, 7.6, 8, 0.85)
+		local centerPos = aRoot.Position + Vector3.new(0, 1.0, 0)
+		ImpactJuice.PlayArenaDarken(2.05, Color3.fromRGB(150, 8, 26), 0.64)
+		MeshVfx.SpawnLevitatingRocks(worldVfx, floorPos, 9.5, 12, 1.55, {
+			Color = Color3.fromRGB(52, 44, 58),
+			AccentColor = cCrim,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(centerPos), {
+			Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(2.2, 2.6, 2.2), ScaleEnd = Vector3.new(6.8, 7.2, 6.8), SpinRate = Vector3.new(0, 6, 0), Duration = 0.68, StartTrans = 0.25, EndTrans = 0.92,
+		})
+		-- Primeiros riscos rubro-negros estalando ao redor do corpo durante o carregamento
+		for i = 1, 5 do
+			local ang = (i - 1) * (math.pi * 2 / 5) + 0.3
+			local pEnd = centerPos + Vector3.new(math.cos(ang) * 11, 3.5 + (i % 3) * 2.4, math.sin(ang) * 11)
+			MeshVfx.SpawnLightning(worldVfx, centerPos, pEnd, cBlack, cCrim, {
+				Count = 1, Thickness = 0.28, Duration = 0.48, Subdivisions = 3, Jitter = 1.6, BranchChance = 0.55, OuterTransparency = 0.16,
+			})
+		end
 		fx.Origin.CFrame = CFrame.new(aRoot.Position)
-		emit(fx.Origin, "DarkFlames", 22)
-		emit(fx.Origin, "HakiBolts", 8)
+		emit(fx.Origin, "DarkFlames", 28)
+		emit(fx.Origin, "HakiBolts", 14)
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
 		local worldVfx = container()
-		local cBlack = Color3.fromRGB(18, 4, 8)
-		local cCrim = Color3.fromRGB(242, 20, 48)
+		local cBlack = Color3.fromRGB(6, 1, 3)
+		local cCrim = Color3.fromRGB(255, 16, 40)
 		playSfx(fx.Origin, "ReleaseSfx")
-		VfxAssets.PlayElementalSfx(fx.Origin, "Dark", "Release", 1.25)
-		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Impact", 0.95)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Dark", "Release", 1.35)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Impact", 1.10)
 		local aRoot = rootOf(ctx.attacker)
 		local gy = groundY(ctx.attacker)
 		local floorPos = Vector3.new(aRoot.Position.X, gy + 0.08, aRoot.Position.Z)
-		local centerPos = aRoot.Position + Vector3.new(0, 0.8, 0)
+		local centerPos = aRoot.Position + Vector3.new(0, 1.3, 0)
+		local fwd = flat(aRoot.CFrame.LookVector)
+		if fwd.Magnitude < 0.05 then
+			fwd = Vector3.new(1, 0, 0)
+		end
+		local right = Vector3.new(-fwd.Z, 0, fwd.X)
+		local foes = findOpposingActors(ctx.attacker, fwd)
 
 		fx.Origin.CFrame = CFrame.new(aRoot.Position)
-		emit(fx.Origin, "HakiBolts", 16)
-		emit(fx.Origin, "DarkFlames", 32)
-		emit(fx.Origin, "CrimsonSparks", 36)
-		pulseLight(fx.Origin:FindFirstChild("HakiLight"), 4.0, 24)
-		ImpactJuice.PlayImpactFrame("Special", cCrim)
-		shake(0.24, 0.48)
+		emit(fx.Origin, "HakiBolts", 26)
+		emit(fx.Origin, "DarkFlames", 40)
+		emit(fx.Origin, "CrimsonSparks", 48)
+		pulseLight(fx.Origin:FindFirstChild("HakiLight"), 5.5, 34)
+		ImpactJuice.PlayImpactFrame("Signature", cCrim)
+		shake(0.32, 0.58)
 
-		-- 6 relampagos 3D rubro-negros de Haki do Conquistador rasgando a arena ao redor!
-		for i = 1, 6 do
-			local ang = (i - 1) * (math.pi * 2 / 6) + 0.25
-			local pEnd = floorPos + Vector3.new(math.cos(ang) * (7.5 + (i % 2) * 3.5), 2.5 + (i % 3) * 2.2, math.sin(ang) * (7.5 + (i % 2) * 3.5))
-			MeshVfx.SpawnLightning(worldVfx, centerPos, pEnd, cBlack, cCrim, { Count = 2, Thickness = 0.22, Duration = 0.38, BranchChance = 0.55 })
+		local function launchHakiWave(distFar: number, boltThick: number, boltDur: number, jitterAmt: number)
+			-- 1) Riscos colossais de Haki do Conquistador rasgando em frente, passando pelos adversarios ate o fim do cenario!
+			local lanes = { -14, -5.5, 0, 5.5, 14 }
+			for idx, lat in ipairs(lanes) do
+				local hEnd = 2.0 + ((idx % 3) * 2.8)
+				local pEnd = centerPos + fwd * (distFar + (idx % 2) * 14) + right * lat + Vector3.new(0, hEnd, 0)
+				MeshVfx.SpawnLightning(worldVfx, centerPos, pEnd, cBlack, cCrim, {
+					Count = 1, Thickness = boltThick, Duration = boltDur, Subdivisions = 4, Jitter = jitterAmt, BranchChance = 0.68, BranchScale = 0.34, OuterTransparency = 0.12,
+				})
+			end
+			-- 2) Raios diretos pressionando cada adversario visivel + explosao de eletricidade rubra nele
+			for _, foeM in ipairs(foes) do
+				if alive(foeM) then
+					local fPos = targetCenter(foeM)
+					MeshVfx.SpawnLightning(worldVfx, centerPos, fPos + Vector3.new(0, 0.6, 0), cBlack, cCrim, {
+						Count = 2, Thickness = boltThick * 1.12, Duration = boltDur, Subdivisions = 4, Jitter = 2.2, BranchChance = 0.72, BranchScale = 0.38, OuterTransparency = 0.10,
+					})
+					-- Prolonga o risco alem do oponente ate o fundo da arena!
+					MeshVfx.SpawnLightning(worldVfx, fPos, fPos + fwd * 36 + Vector3.new(0, 3.2, 0), cBlack, cCrim, {
+						Count = 1, Thickness = boltThick * 0.92, Duration = boltDur * 0.95, Subdivisions = 3, Jitter = 2.8, BranchChance = 0.55, OuterTransparency = 0.14,
+					})
+					MeshVfx.EmitFlipbook(worldVfx, fPos, "Electric4x4", {
+						Color1 = cCrim, Color2 = cBlack, Count = 8, SizeStart = 2.4, SizeEnd = 6.2, SpeedMin = 4, SpeedMax = 14, Life = 0.48, Brightness = 5.0,
+					})
+				end
+			end
+			-- 3) Raios laterais e aereos rasgando o ceu da arena
+			for i = 1, 4 do
+				local ang = (i - 0.5) * (math.pi * 0.5) + 0.35
+				local pSky = centerPos + (fwd * math.cos(ang) + right * math.sin(ang)) * 28 + Vector3.new(0, 9.5 + (i % 2) * 5.0, 0)
+				MeshVfx.SpawnLightning(worldVfx, centerPos, pSky, cBlack, cCrim, {
+					Count = 1, Thickness = boltThick * 0.85, Duration = boltDur * 0.9, Subdivisions = 3, Jitter = 2.4, BranchChance = 0.50, OuterTransparency = 0.15,
+				})
+			end
 		end
+
+		-- Onda 1: Detonacao inicial cortando toda a arena (52-66 studs)
+		launchHakiWave(54, 0.44, 0.62, 3.2)
+
 		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorPos + Vector3.new(0, 0.6, 0)), {
-			Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(2.8, 2.4, 2.8), ScaleEnd = Vector3.new(17.5, 13.0, 17.5), Duration = 0.50, StartTrans = 0.16, EndTrans = 1,
+			Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(3.0, 2.5, 3.0), ScaleEnd = Vector3.new(24.0, 16.5, 24.0), Duration = 0.68, StartTrans = 0.14, EndTrans = 1,
 		})
 		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(floorPos + Vector3.new(0, 0.25, 0)), {
-			Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(2.4, 0.8, 2.4), ScaleEnd = Vector3.new(18.5, 1.8, 18.5), SpinRate = Vector3.new(0, 9, 0), Duration = 0.50,
+			Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(2.8, 0.9, 2.8), ScaleEnd = Vector3.new(28.0, 2.2, 28.0), SpinRate = Vector3.new(0, 8, 0), Duration = 0.72,
 		})
 		MeshVfx.EmitFlipbook(worldVfx, centerPos, "Electric4x4", {
-			Color1 = cCrim, Color2 = cBlack, Count = 10, SizeStart = 2.6, SizeEnd = 6.8, SpeedMin = 5, SpeedMax = 16, Life = 0.44, Brightness = 4.6,
+			Color1 = cCrim, Color2 = cBlack, Count = 14, SizeStart = 3.2, SizeEnd = 8.4, SpeedMin = 6, SpeedMax = 20, Life = 0.54, Brightness = 5.2,
 		})
 
+		-- Onda 2 (+0.28s): Pressao sustentada varrendo ate o horizonte (60-74 studs) + tremer oponentes
+		task.delay(0.28, function()
+			if not alive(ctx.attacker) then
+				return
+			end
+			launchHakiWave(62, 0.48, 0.64, 3.6)
+			MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(floorPos + Vector3.new(0, 0.4, 0)), {
+				Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(3.5, 0.8, 3.5), ScaleEnd = Vector3.new(34.0, 2.4, 34.0), SpinRate = Vector3.new(0, -7, 0), Duration = 0.65,
+			})
+			shake(0.22, 0.40)
+			for _, foeM in ipairs(foes) do
+				if alive(foeM) then
+					ImpactJuice.PlayHitReaction(foeM, ctx.attacker, { Heavy = true, Color = cCrim })
+				end
+			end
+		end)
+
 		fx.ConquerorDome.CFrame = CFrame.new(aRoot.Position + Vector3.new(0, 0.5, 0))
-		fx.ConquerorDome.Size = Vector3.new(2.6, 2.6, 2.6)
-		fx.ConquerorDome.Transparency = 0.16
-		tween(fx.ConquerorDome, 0.48, { Size = Vector3.new(12.0, 10.5, 12.0), Transparency = 1 })
+		fx.ConquerorDome.Size = Vector3.new(2.8, 2.8, 2.8)
+		fx.ConquerorDome.Transparency = 0.14
+		tween(fx.ConquerorDome, 0.68, { Size = Vector3.new(18.0, 14.0, 18.0), Transparency = 1 })
 
 		for i = 1, 4 do
 			local bolt = fx["BoltArc" .. i]
 			local ang = (i - 0.5) * (math.pi * 0.5)
-			local bPos = floorPos + Vector3.new(math.cos(ang) * 3.0, 3.8, math.sin(ang) * 3.0)
-			setDisc(bolt, CFrame.lookAt(bPos, aRoot.Position + Vector3.new(0, 3.8, 0)) * CFrame.Angles(math.pi / 2, 0, math.rad((i % 2 == 0 and 18 or -18))), 4.5, 0)
-			tween(bolt, 0.14, { Size = Vector3.new(7.2, 0.05, 7.2) })
-			task.delay(0.18, function()
-				tweenDisc(bolt, 0.24, 8.2, 1)
+			local bPos = floorPos + Vector3.new(math.cos(ang) * 3.4, 4.0, math.sin(ang) * 3.4)
+			setDisc(bolt, CFrame.lookAt(bPos, aRoot.Position + Vector3.new(0, 4.0, 0)) * CFrame.Angles(math.pi / 2, 0, math.rad((i % 2 == 0 and 18 or -18))), 5.2, 0)
+			tween(bolt, 0.22, { Size = Vector3.new(9.2, 0.05, 9.2) })
+			task.delay(0.32, function()
+				tweenDisc(bolt, 0.36, 11.0, 1)
 			end)
 		end
 
-		setDisc(fx.HakiRing1, CFrame.new(floorPos), 2.4, 0.02)
-		setDisc(fx.HakiRing2, CFrame.new(floorPos + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 0.7, 0), 1.8, 0.08)
-		tweenDisc(fx.HakiRing1, 0.46, 15.0, 1)
-		tweenDisc(fx.HakiRing2, 0.54, 12.0, 1)
+		setDisc(fx.HakiRing1, CFrame.new(floorPos), 2.8, 0.02)
+		setDisc(fx.HakiRing2, CFrame.new(floorPos + Vector3.new(0, 0.14, 0)) * CFrame.Angles(0, 0.7, 0), 2.2, 0.08)
+		tweenDisc(fx.HakiRing1, 0.68, 22.0, 1)
+		tweenDisc(fx.HakiRing2, 0.80, 18.0, 1)
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
 		if alive(ctx.attacker) then
-			fx.Origin.CFrame = CFrame.new(rootOf(ctx.attacker).Position)
-			emit(fx.Origin, "HakiBolts", 10)
+			local cBlack = Color3.fromRGB(6, 1, 3)
+			local cCrim = Color3.fromRGB(255, 16, 40)
+			local aRoot = rootOf(ctx.attacker)
+			local centerPos = aRoot.Position + Vector3.new(0, 1.3, 0)
+			local fwd = flat(aRoot.CFrame.LookVector)
+			if fwd.Magnitude < 0.05 then
+				fwd = Vector3.new(1, 0, 0)
+			end
+			local right = Vector3.new(-fwd.Z, 0, fwd.X)
+			fx.Origin.CFrame = CFrame.new(aRoot.Position)
+			emit(fx.Origin, "HakiBolts", 20)
+			emit(fx.Origin, "CrimsonSparks", 34)
+			VfxAssets.PlayElementalSfx(fx.Origin, "Dark", "Impact", 1.15)
+			-- Onda 3 (Crescendo final): 4 riscos gigantescos varrendo ate 72 studs no fundo da arena!
+			for idx, lat in ipairs({ -16, -4, 4, 16 }) do
+				local pFar = centerPos + fwd * 70 + right * lat + Vector3.new(0, 2.5 + (idx % 2) * 4.0, 0)
+				MeshVfx.SpawnLightning(worldVfx, centerPos, pFar, cBlack, cCrim, {
+					Count = 1, Thickness = 0.46, Duration = 0.62, Subdivisions = 4, Jitter = 3.8, BranchChance = 0.62, BranchScale = 0.32, OuterTransparency = 0.12,
+				})
+			end
 		end
 	end,
-	Duration = 1.4,
+	Duration = 2.25,
 }
 
 --------------------------------------------------------------------
