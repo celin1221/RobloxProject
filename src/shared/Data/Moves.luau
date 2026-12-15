@@ -649,6 +649,7 @@ Moves.List = {
 	Kamehameha = {
 		Name = "Onda Celeste", Type = "Lutador", Category = "Damage", Power = 55, Accuracy = 100, PP = 15,
 		CutIn = true, Anim = "Kamehameha", Vfx = "Kamehameha", AnimSpeed = 3.0,
+		SpecialCamera = { Mode = "Preset", Preset = "DramaticFrontReveal", AllowInRaid = true, CloseFov = 44, WideFov = 60 },
 		CutInColors = {
 			Bg = Color3.fromRGB(8, 32, 76),
 			Grad1 = Color3.fromRGB(0, 128, 235),
@@ -663,6 +664,7 @@ Moves.List = {
 		Name = "Esfera Espiritual", Type = "Lutador", Category = "Damage", Power = 70, Accuracy = 95, PP = 10,
 		Target = "AllEnemies",
 		Signature = true, CutIn = true, Anim = "GenkiDama", Vfx = "GenkiDama", AnimSpeed = 1.35,
+		SpecialCamera = { Mode = "Preset", Preset = "SkyUltimate", AllowInRaid = true, WideFov = 66 },
 		CutInFocusY = 3.8, CutInFov = 48, CutInBannerY = 0.84,
 		CutInColors = {
 			Bg = Color3.fromRGB(10, 38, 84),
@@ -685,6 +687,7 @@ Moves.List = {
 	SocoSismico = {
 		Name = "Soco S\u{ed}smico", Type = "Espadachim", Category = "Damage", Power = 55, Accuracy = 100, PP = 15,
 		CutIn = true, CutInFocusY = 1.6, CutInFov = 44, Anim = "SocoSismico", Vfx = "SocoSismico", AnimSpeed = 1.65,
+		SpecialCamera = { Mode = "Preset", Preset = "ImpactOrbit", AllowInRaid = true, CloseFov = 44, WideFov = 58 },
 		CutInColors = {
 			Bg = Color3.fromRGB(10, 28, 52),
 			Grad1 = Color3.fromRGB(28, 125, 195),
@@ -699,6 +702,7 @@ Moves.List = {
 		Name = "Abalo do C\u{e9}u e da Terra", Type = "Espadachim", Category = "Damage", Power = 75, Accuracy = 90, PP = 10,
 		Target = "AllEnemies",
 		Signature = true, CutIn = true, Anim = "CeuETerra", Vfx = "CeuETerra", AnimSpeed = 1.45,
+		SpecialCamera = { Mode = "Preset", Preset = "SkyUltimate", AllowInRaid = true, WideFov = 68 },
 		CutInFocusY = 2.0, CutInFov = 46, CutInBannerY = 0.16,
 		CutInColors = {
 			Bg = Color3.fromRGB(8, 24, 48),
@@ -718,6 +722,7 @@ Moves.List = {
 	HakiDoConquistador = {
 		Name = "Press\u{e3}o do Conquistador", Type = "Espadachim", Category = "Status", Accuracy = nil, PP = 15,
 		Effect = { Kind = "StatStage", Stat = "Attack", Stages = 1, Target = "Self" },
+		SpecialCamera = { Mode = "Preset", Preset = "ImpactOrbit", AllowInRaid = true, CloseFov = 44, WideFov = 60 },
 		Anim = "HakiDoConquistador", Vfx = "HakiDoConquistador", AnimSpeed = 1.35,
 		Timing = { Charge = 0.12, Release = 0.45, Impact = 0.55, Length = 1.46 },
 	},
@@ -726,6 +731,7 @@ Moves.List = {
 	Senbonzakura = {
 		Name = "Mil P\u{e9}talas", Type = "Espadachim", Category = "Damage", Power = 58, Accuracy = 100, PP = 15,
 		CutIn = true, CutInFocusY = 1.65, CutInFov = 44, Anim = "Senbonzakura", Vfx = "Senbonzakura",
+		SpecialCamera = { Mode = "Preset", Preset = "DramaticFrontReveal", AllowInRaid = true, CloseFov = 45, WideFov = 58 },
 		CutInColors = {
 			Bg = Color3.fromRGB(36, 14, 34),
 			Grad1 = Color3.fromRGB(224, 96, 158),
@@ -740,6 +746,7 @@ Moves.List = {
 		Name = "Jardim das Mil L\u{e2}minas", Type = "Espadachim", Category = "Damage", Power = 72, Accuracy = 95, PP = 10,
 		Target = "AllEnemies",
 		Signature = true, CutIn = true, Anim = "SenbonzakuraKageyoshi", Vfx = "SenbonzakuraKageyoshi",
+		SpecialCamera = { Mode = "Preset", Preset = "DomainExpansion", AllowInRaid = true, CloseFov = 46, WideFov = 64, DutchDeg = -2.4 },
 		CutInFocusY = 1.9, CutInFov = 45, CutInBannerY = 0.16,
 		CutInColors = {
 			Bg = Color3.fromRGB(24, 10, 28),
@@ -757,6 +764,7 @@ Moves.List = {
 		Name = "Estilo Terra: Drag\u{e3}o de Pedra", Type = "Mago", Category = "Damage", Power = 56, Accuracy = 100, PP = 15,
 		Effect = { Kind = "StatStage", Stat = "Defense", Stages = -1, Chance = 30, Target = "Target" },
 		CutIn = true, CutInFocusY = 1.6, CutInFov = 45, Anim = "SarutobiDoton", Vfx = "DotonMuralhaTerrestre",
+		SpecialCamera = { Mode = "Preset", Preset = "ImpactOrbit", AllowInRaid = true, CloseFov = 45, WideFov = 58 },
 		CutInColors = {
 			Bg = Color3.fromRGB(36, 22, 12),
 			Grad1 = Color3.fromRGB(196, 128, 46),
@@ -771,6 +779,7 @@ Moves.List = {
 		Name = "Estilo Fogo: Drag\u{e3}o Flamejante", Type = "Mago", Category = "Damage", Power = 62, Accuracy = 95, PP = 15,
 		Effect = { Kind = "Status", Status = "Burn", Chance = 35, Target = "Target" },
 		CutIn = true, CutInFocusY = 1.65, CutInFov = 44, Anim = "SarutobiKaton", Vfx = "KatonDragaoDeFogo",
+		SpecialCamera = { Mode = "Preset", Preset = "DramaticFrontReveal", AllowInRaid = true, CloseFov = 44, WideFov = 58 },
 		CutInColors = {
 			Bg = Color3.fromRGB(46, 12, 10),
 			Grad1 = Color3.fromRGB(238, 88, 28),
@@ -785,6 +794,7 @@ Moves.List = {
 		Name = "Estilo \u{c1}gua: Drag\u{e3}o das Mar\u{e9}s", Type = "Mago", Category = "Damage", Power = 60, Accuracy = 100, PP = 15,
 		Target = "AllEnemies",
 		CutIn = true, CutInFocusY = 1.65, CutInFov = 44, Anim = "SarutobiSuiton", Vfx = "SuitonDragaoDeAgua",
+		SpecialCamera = { Mode = "Preset", Preset = "DramaticFrontReveal", AllowInRaid = true, CloseFov = 44, WideFov = 60 },
 		CutInColors = {
 			Bg = Color3.fromRGB(10, 28, 54),
 			Grad1 = Color3.fromRGB(24, 152, 226),
@@ -799,6 +809,7 @@ Moves.List = {
 		Name = "Estilo Vento: Tempestade Celeste", Type = "Mago", Category = "Damage", Power = 74, Accuracy = 95, PP = 10,
 		Target = "AllEnemies",
 		Signature = true, CutIn = true, Anim = "SarutobiFuton", Vfx = "FutonTempestadeCeleste",
+		SpecialCamera = { Mode = "Preset", Preset = "SkyUltimate", AllowInRaid = true, WideFov = 66 },
 		CutInFocusY = 1.85, CutInFov = 45, CutInBannerY = 0.16,
 		CutInColors = {
 			Bg = Color3.fromRGB(10, 36, 32),

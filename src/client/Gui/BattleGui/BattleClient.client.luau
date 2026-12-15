@@ -2162,8 +2162,8 @@ local function setInBattle(on: boolean)
 				SunRays = sunRays and { Enabled = sunRays.Enabled, Intensity = sunRays.Intensity } or nil,
 			}
 		end
-		lighting.Brightness = math.min(savedLighting.Brightness, 0.85)
-		lighting.ExposureCompensation = math.min(savedLighting.Exposure, -0.55)
+		lighting.Brightness = math.min(savedLighting.Brightness, 0.88)
+		lighting.ExposureCompensation = math.min(savedLighting.Exposure, -0.35)
 		if atmos then
 			atmos.Color = Color3.fromRGB(8, 4, 14)
 			atmos.Decay = Color3.fromRGB(14, 8, 22)
@@ -2171,9 +2171,10 @@ local function setInBattle(on: boolean)
 			atmos.Haze = 0
 		end
 		if bloom then
-			bloom.Intensity = 0.16
-			bloom.Size = 14
-			bloom.Threshold = 2.35
+			bloom.Enabled = true
+			bloom.Intensity = 0.52
+			bloom.Size = 20
+			bloom.Threshold = 1.25
 		end
 		if sunRays then
 			sunRays.Enabled = false
@@ -2771,6 +2772,7 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 		local model = side and slotModelFor(side, fs)
 		if ev.Kind == "UseMove" then
 			local attackerModel = ev.Model or model
+			current.LastAttackerModel = attackerModel
 			local targetSide = ev.TargetSide or (if side == "Player" then "Enemy" else "Player")
 			local targetModel = ev.TargetModel or slotModelFor(targetSide, ev.TargetFieldSlot or 1)
 			local targetModels = ev.TargetModels
@@ -2787,6 +2789,9 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 		elseif ev.Kind == "Damage" or ev.Kind == "StatusDamage" then
 			if ev.Crit then
 				VfxController.CritFlash()
+			end
+			if ev.Kind == "Damage" and model and not ev.Recoil then
+				VfxController.PlayHitReaction(model, current.LastAttackerModel, ev.Crit == true, (ev.Amount or 0) >= math.max(1, (ev.MaxHp or 100) * 0.28))
 			end
 			patchActive(side, fs, { Hp = ev.Hp })
 			setHp(cardFor(side, fs), ev.Hp, ev.MaxHp)

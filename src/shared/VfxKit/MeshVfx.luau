@@ -1,0 +1,661 @@
+--!strict
+--[[
+	ReplicatedStorage/VfxKit/MeshVfx.luau
+	Biblioteca modular de alto impacto para renderizacao de:
+	  - Flipbooks 4x4 (Grid4x4 OneShot) com fallback 100% garantido
+	  - Meshes 3D organicos esculpidos no Blender (ReplicatedStorage/VfxMeshes) com fallback em particulas/beams
+	  - Canhoes de energia multicamada (MultiBeam: nucleo incandescente + bainha em scroll + espiral giratoria)
+	  - Trincas espaciais estilo Gura-Gura (Air Cracks usando LightningModule radial)
+	  - Raios 3D jagged (wrapper seguro de HollowPurple/LightningModule)
+	  - Crateras, pedras levitando e destrocos do piso (wrapper seguro de HollowPurple/DebrisModule)
+]]
+
+local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local VfxAssets = require(ReplicatedStorage:WaitForChild("VfxKit"):WaitForChild("VfxAssets"))
+
+-- Reaproveita os modulos AAA ja validados de HollowPurple (sem duplicar logica!)
+local hpFolder = ReplicatedStorage:FindFirstChild("HollowPurple")
+local LightningModule: any = if hpFolder and hpFolder:FindFirstChild("LightningModule")
+	then require(hpFolder:FindFirstChild("LightningModule") :: ModuleScript)
+	else nil
+local DebrisModule: any = if hpFolder and hpFolder:FindFirstChild("DebrisModule")
+	then require(hpFolder:FindFirstChild("DebrisModule") :: ModuleScript)
+	else nil
+local JanitorMod: any = if hpFolder and hpFolder:FindFirstChild("Janitor")
+	then require(hpFolder:FindFirstChild("Janitor") :: ModuleScript)
+	else nil
+
+local MeshVfx = {}
+
+local function lowQuality(): boolean
+	local ok, lv = pcall(function()
+		return UserSettings():GetService("UserGameSettings").SavedQualityLevel.Value
+	end)
+	return ok and lv ~= 0 and lv <= 3
+end
+
+local function makeAnchor(parent: Instance, cf: CFrame, name: string?): Part
+	local p = Instance.new("Part")
+	p.Name = name or "MeshVfxAnchor"
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Massless = true
+	p.Transparency = 1
+	p.Size = Vector3.new(0.2, 0.2, 0.2)
+	p.CFrame = cf
+	p.Parent = parent
+	return p
+end
+
+--------------------------------------------------------------------
+-- 1. Emissor de Flipbook 4x4 (com fallback automatico se CustomId == "")
+--------------------------------------------------------------------
+function MeshVfx.EmitFlipbook(parent: Instance, pos: Vector3, texKey: string, opts: {
+	Color1: Color3?,
+	Color2: Color3?,
+	Count: number?,
+	SizeStart: number?,
+	SizeEnd: number?,
+	SpeedMin: number?,
+	SpeedMax: number?,
+	Life: number?,
+	Brightness: number?,
+	LightEmission: number?,
+	Spread: number?,
+	Stretch: number?,
+	Drag: number?,
+	ZOffset: number?,
+}?)
+	if not parent or not parent.Parent then
+		return
+	end
+	local o = opts or {}
+	local tex, isFlip = VfxAssets.ResolveTexture(texKey)
+	local anchor = makeAnchor(parent, CFrame.new(pos), "Flip_" .. texKey)
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = tex
+	if isFlip then
+		pe.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+		pe.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+		pe.FlipbookStartRandom = false
+	end
+	local c1 = o.Color1 or Color3.new(1, 1, 1)
+	local c2 = o.Color2 or c1
+	pe.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1):Lerp(c1, 0.45)),
+		ColorSequenceKeypoint.new(0.35, c1),
+		ColorSequenceKeypoint.new(1, c2),
+	})
+	local s0 = o.SizeStart or 2.4
+	local s1 = o.SizeEnd or (s0 * 1.45)
+	pe.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, s0 * 0.55),
+		NumberSequenceKeypoint.new(0.25, s0),
+		NumberSequenceKeypoint.new(1, s1),
+	})
+	pe.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.02),
+		NumberSequenceKeypoint.new(0.65, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	local life = o.Life or 0.42
+	pe.Lifetime = NumberRange.new(life * 0.8, life * 1.15)
+	pe.Speed = NumberRange.new(o.SpeedMin or 1, o.SpeedMax or 6)
+	pe.SpreadAngle = Vector2.new(o.Spread or 180, o.Spread or 180)
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-90, 90)
+	pe.LightEmission = if o.LightEmission ~= nil then o.LightEmission else 0.92
+	pe.Brightness = o.Brightness or 3.6
+	pe.Drag = o.Drag or 3.5
+	pe.ZOffset = o.ZOffset or 0.5
+	if o.Stretch and o.Stretch > 0 then
+		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
+		pe.Squash = NumberSequence.new(o.Stretch)
+	end
+	pe.Rate = 0
+	pe.Parent = anchor
+
+	local cnt = o.Count or (if isFlip then 4 else 14)
+	if lowQuality() then
+		cnt = math.max(1, math.floor(cnt * 0.5))
+	end
+	pe:Emit(cnt)
+	Debris:AddItem(anchor, life + 0.6)
+end
+
+--------------------------------------------------------------------
+-- 2. Mesh 3D Organico Animado (Blender VfxMeshes + fallback limpo sem primitivas duras)
+--------------------------------------------------------------------
+function MeshVfx.SpawnAnimatedMesh(parent: Instance, meshKey: string, cf: CFrame, opts: {
+	Color: Color3?,
+	Color2: Color3?,
+	ScaleStart: Vector3?,
+	ScaleEnd: Vector3?,
+	SpinRate: Vector3?, -- rad/s em X, Y, Z
+	Duration: number?,
+	StartTrans: number?,
+	EndTrans: number?,
+	Style: Enum.EasingStyle?,
+}?)
+	if not parent or not parent.Parent then
+		return nil
+	end
+	local o = opts or {}
+	local dur = o.Duration or 0.34
+	local col = o.Color or Color3.fromRGB(165, 224, 255)
+	local col2 = o.Color2 or Color3.new(1, 1, 1)
+	local s0 = o.ScaleStart or Vector3.new(1.2, 1.2, 1.2)
+	local s1 = o.ScaleEnd or Vector3.new(6.5, 6.5, 6.5)
+
+	local template = VfxAssets.GetMeshTemplate(meshKey)
+	if template then
+		local mesh = template:Clone()
+		mesh.Name = "Mesh_" .. meshKey
+		mesh.Anchored = true
+		mesh.CanCollide = false
+		mesh.CanQuery = false
+		mesh.CanTouch = false
+		mesh.CastShadow = false
+		mesh.Massless = true
+		mesh.Material = Enum.Material.Neon
+		mesh.Color = col
+		mesh.Transparency = o.StartTrans or 0.08
+		mesh.Size = s0
+		mesh.CFrame = cf
+		mesh.Parent = parent
+
+		TweenService:Create(mesh, TweenInfo.new(dur, o.Style or Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+			Size = s1,
+			Transparency = o.EndTrans or 1,
+		}):Play()
+
+		if o.SpinRate then
+			local sr = o.SpinRate
+			local t0 = os.clock()
+			local conn: RBXScriptConnection? = nil
+			conn = RunService.RenderStepped:Connect(function()
+				local el = os.clock() - t0
+				if el >= dur or not mesh.Parent then
+					if conn then
+						conn:Disconnect()
+					end
+					return
+				end
+				mesh.CFrame = cf * CFrame.Angles(sr.X * el, sr.Y * el, sr.Z * el)
+			end)
+		end
+		Debris:AddItem(mesh, dur + 0.08)
+		return mesh
+	end
+
+	-- Fallback visual organico (ZERO cones/cubos/cilindros!): arco de trilha/particulas de alto brilho
+	local radius = math.max(s1.X, s1.Z) * 0.5
+	if meshKey == "SlashCrescent" then
+		-- Arco curvo de 2 fitas Trail + particulas em meia-lua
+		local holder = makeAnchor(parent, cf, "CrescentFallback")
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(0, 0, -radius * 0.35)
+		a0.Parent = holder
+		local a1 = Instance.new("Attachment")
+		a1.Position = Vector3.new(0, 0, radius * 0.35)
+		a1.Parent = holder
+		local tr = Instance.new("Trail")
+		tr.Attachment0 = a0
+		tr.Attachment1 = a1
+		tr.Texture = VfxAssets.ResolveTexture("BeamEnergy")
+		tr.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, col2),
+			ColorSequenceKeypoint.new(0.45, col),
+			ColorSequenceKeypoint.new(1, col),
+		})
+		tr.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.02),
+			NumberSequenceKeypoint.new(0.65, 0.30),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		tr.WidthScale = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.25),
+			NumberSequenceKeypoint.new(0.4, 1.0),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		tr.Lifetime = math.min(0.22, dur * 0.75)
+		tr.LightEmission = 1
+		tr.Brightness = 3.8
+		tr.FaceCamera = false
+		tr.Parent = holder
+
+		local sweepDur = math.min(0.18, dur * 0.65)
+		local t0 = os.clock()
+		local conn: RBXScriptConnection? = nil
+		conn = RunService.RenderStepped:Connect(function()
+			local u = math.clamp((os.clock() - t0) / math.max(0.05, sweepDur), 0, 1)
+			if not holder.Parent then
+				if conn then
+					conn:Disconnect()
+				end
+				return
+			end
+			local ang = math.rad(-80 + u * 165)
+			local arcPos = cf * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0, -radius * 0.72)
+			holder.CFrame = arcPos
+			if u >= 1 then
+				tr.Enabled = false
+				if conn then
+					conn:Disconnect()
+				end
+			end
+		end)
+		Debris:AddItem(holder, dur + 0.3)
+		return holder
+	end
+
+	-- Para ShockDome / ImpactRing / WindVortex / AuraShell: anel fluido de particulas orientadas + brilho
+	local texKey = if meshKey == "WindVortex"
+		then "PetalSwirl4x4"
+		elseif meshKey == "ShockDome" or meshKey == "ImpactRing" then "EnergyPulse4x4"
+		else "Explosion4x4"
+	MeshVfx.EmitFlipbook(parent, cf.Position, texKey, {
+		Color1 = col,
+		Color2 = col2,
+		Count = if lowQuality() then 6 else 14,
+		SizeStart = math.clamp(radius * 0.45, 1.2, 4.5),
+		SizeEnd = math.clamp(radius * 0.95, 2.2, 8.5),
+		SpeedMin = radius * 1.4,
+		SpeedMax = radius * 3.0,
+		Life = dur,
+		Brightness = 4.0,
+		Spread = if meshKey == "ImpactRing" then 180 else 140,
+		Stretch = if meshKey == "ShockDome" then 0.5 else 0,
+	})
+	return nil
+end
+
+--------------------------------------------------------------------
+-- 3. Multi-Layer Energy Beam (Nucleo Branco + Bainha Scroll + Espiral)
+--------------------------------------------------------------------
+export type MultiBeamHandle = {
+	SetEndpoints: (p0: Vector3, p1: Vector3) -> (),
+	FadeOut: (dur: number?) -> (),
+}
+
+function MeshVfx.SpawnMultiBeam(parent: Instance, p0: Vector3, p1: Vector3, cCore: Color3, cOuter: Color3, opts: {
+	Width: number?,
+	TextureSpeed: number?,
+	MuzzleRings: boolean?,
+}?): MultiBeamHandle
+	local o = opts or {}
+	local w = o.Width or 2.4
+	local texSpd = o.TextureSpeed or 4.5
+	local beamTex = VfxAssets.ResolveTexture("BeamEnergy")
+
+	local aStart = makeAnchor(parent, CFrame.new(p0), "MultiBeamStart")
+	local aEnd = makeAnchor(parent, CFrame.new(p1), "MultiBeamEnd")
+	local att0 = Instance.new("Attachment")
+	att0.Parent = aStart
+	local att1 = Instance.new("Attachment")
+	att1.Parent = aEnd
+
+	local function makeLayer(name: string, width: number, col1: Color3, col2: Color3, trans: number, speed: number, curve: number, zOff: number): Beam
+		local b = Instance.new("Beam")
+		b.Name = name
+		b.Attachment0 = att0
+		b.Attachment1 = att1
+		b.Texture = beamTex
+		b.TextureMode = Enum.TextureMode.Wrap
+		b.TextureLength = 6.5
+		b.TextureSpeed = speed
+		b.Width0 = width * 0.85
+		b.Width1 = width * 1.20
+		b.Color = ColorSequence.new(col1, col2)
+		b.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, trans),
+			NumberSequenceKeypoint.new(0.85, trans + 0.12),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		b.LightEmission = 1
+		b.LightInfluence = 0
+		b.Brightness = 4.2
+		b.FaceCamera = true
+		b.CurveSize0 = curve
+		b.CurveSize1 = -curve
+		b.Segments = 14
+		b.ZOffset = zOff
+		b.Parent = aStart
+		return b
+	end
+
+	local coreBeam = makeLayer("Core", w * 0.48, Color3.new(1, 1, 1), cCore, 0.02, texSpd * 1.35, 0, 2)
+	local outerBeam = makeLayer("Outer", w * 1.15, cCore, cOuter, 0.16, texSpd, 0, 1)
+	local spiralBeamA = makeLayer("SpiralA", w * 0.55, cOuter, cCore, 0.25, texSpd * 1.75, w * 0.85, 0)
+	local spiralBeamB = makeLayer("SpiralB", w * 0.55, cCore, cOuter, 0.28, -texSpd * 1.5, -w * 0.85, 0)
+
+	local alive = true
+	local spiralConn: RBXScriptConnection? = nil
+	local t0 = os.clock()
+	spiralConn = RunService.RenderStepped:Connect(function()
+		if not alive or not aStart.Parent then
+			if spiralConn then
+				spiralConn:Disconnect()
+			end
+			return
+		end
+		local ang = (os.clock() - t0) * 16
+		local s = math.sin(ang) * w * 0.72
+		spiralBeamA.CurveSize0 = s
+		spiralBeamA.CurveSize1 = -s
+		spiralBeamB.CurveSize0 = -s
+		spiralBeamB.CurveSize1 = s
+	end)
+
+	local function updateEnds(np0: Vector3, np1: Vector3)
+		if not alive or not aStart.Parent or not aEnd.Parent then
+			return
+		end
+		local dir = np1 - np0
+		if dir.Magnitude > 0.05 then
+			local look = CFrame.lookAt(np0, np1)
+			aStart.CFrame = look
+			aEnd.CFrame = CFrame.lookAt(np1, np1 + look.LookVector)
+		else
+			aStart.CFrame = CFrame.new(np0)
+			aEnd.CFrame = CFrame.new(np1)
+		end
+	end
+	updateEnds(p0, p1)
+
+	local function fadeOut(dur: number?)
+		if not alive then
+			return
+		end
+		alive = false
+		if spiralConn then
+			spiralConn:Disconnect()
+			spiralConn = nil
+		end
+		local fd = dur or 0.24
+		for _, b in ipairs({ coreBeam, outerBeam, spiralBeamA, spiralBeamB }) do
+			if b.Parent then
+				TweenService:Create(b, TweenInfo.new(fd, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+					Width0 = 0,
+					Width1 = 0,
+				}):Play()
+			end
+		end
+		Debris:AddItem(aStart, fd + 0.08)
+		Debris:AddItem(aEnd, fd + 0.08)
+	end
+
+	return {
+		SetEndpoints = updateEnds,
+		FadeOut = fadeOut,
+	}
+end
+
+--------------------------------------------------------------------
+-- 4. Raios 3D Jagged & Trincas Espaciais (Gura-Gura Air Cracks)
+--------------------------------------------------------------------
+function MeshVfx.SpawnLightning(parent: Instance, p0: Vector3, p1: Vector3, cCore: Color3, cOuter: Color3, opts: {
+	Count: number?,
+	Thickness: number?,
+	Duration: number?,
+	BranchChance: number?,
+}?)
+	if not parent or not parent.Parent then
+		return
+	end
+	local o = opts or {}
+	local cnt = o.Count or 2
+	if lowQuality() then
+		cnt = 1
+	end
+	if LightningModule and LightningModule.DrawBolt then
+		for i = 1, cnt do
+			local spread = if i == 1 then Vector3.zero else Vector3.new((math.random() - 0.5) * 1.4, (math.random() - 0.5) * 1.4, (math.random() - 0.5) * 1.4)
+			LightningModule.DrawBolt(parent, p0, p1 + spread, {
+				InnerColor = cCore,
+				OuterColor = cOuter,
+				Thickness = o.Thickness or 0.16,
+				Subdivisions = if lowQuality() then 2 else 3,
+				BranchChance = o.BranchChance or 0.35,
+				Duration = o.Duration or 0.20,
+			})
+		end
+	else
+		MeshVfx.EmitFlipbook(parent, (p0 + p1) * 0.5, "Electric4x4", {
+			Color1 = cCore,
+			Color2 = cOuter,
+			Count = 12,
+			SizeStart = 1.6,
+			SizeEnd = 2.8,
+			Life = o.Duration or 0.25,
+		})
+	end
+end
+
+-- Trincas de ar (Gura-Gura / Barba Branca): fissuras brancas-cianas irradiando de um ponto no ar!
+function MeshVfx.SpawnAirCrack(parent: Instance, center: Vector3, lookDir: Vector3, radius: number?, duration: number?, cCore: Color3?, cEdge: Color3?)
+	if not parent or not parent.Parent then
+		return
+	end
+	local rad = radius or 6.5
+	local dur = duration or 0.48
+	local core = cCore or Color3.fromRGB(245, 252, 255)
+	local edge = cEdge or Color3.fromRGB(120, 220, 255)
+
+	local fwd = if lookDir.Magnitude > 0.05 then lookDir.Unit else Vector3.zAxis
+	local ref = if math.abs(fwd.Y) < 0.92 then Vector3.yAxis else Vector3.xAxis
+	local right = fwd:Cross(ref).Unit
+	local up = right:Cross(fwd).Unit
+
+	-- 7 a 10 fendas radiais no plano perpendicular ao golpe (cara de vidro espacial rachado!)
+	local rays = if lowQuality() then 5 else 9
+	for i = 1, rays do
+		local baseAng = ((i - 1) / rays) * math.pi * 2 + (math.random() - 0.5) * 0.32
+		local rLen = rad * (0.68 + math.random() * 0.45)
+		local p1 = center + (right * math.cos(baseAng) + up * math.sin(baseAng)) * rLen + fwd * ((math.random() - 0.5) * 0.6)
+		if LightningModule and LightningModule.DrawBolt then
+			LightningModule.DrawBolt(parent, center, p1, {
+				InnerColor = core,
+				OuterColor = edge,
+				Thickness = 0.14,
+				Subdivisions = 3,
+				Jitter = rad * 0.12,
+				BranchChance = 0.48,
+				BranchScale = 0.42,
+				Duration = dur,
+				OuterTransparency = 0.22,
+			})
+		end
+	end
+
+	-- Flash de fratura central + cúpula refrataria
+	MeshVfx.EmitFlipbook(parent, center, "ImpactStar4x4", {
+		Color1 = core,
+		Color2 = edge,
+		Count = 8,
+		SizeStart = rad * 0.28,
+		SizeEnd = rad * 0.72,
+		SpeedMin = 2,
+		SpeedMax = 10,
+		Life = dur * 0.75,
+		Brightness = 4.6,
+	})
+	MeshVfx.SpawnAnimatedMesh(parent, "ShockDome", CFrame.lookAt(center, center + fwd), {
+		Color = edge,
+		Color2 = core,
+		ScaleStart = Vector3.new(1.5, 1.5, 1.5),
+		ScaleEnd = Vector3.new(rad * 1.9, rad * 1.9, rad * 1.9),
+		Duration = dur * 0.85,
+		StartTrans = 0.18,
+		EndTrans = 1,
+	})
+end
+
+--------------------------------------------------------------------
+-- 5. Destrocos e Crateras com Cor/Material Reais do Piso da Arena
+--------------------------------------------------------------------
+function MeshVfx.SpawnGroundImpact(parent: Instance, center: Vector3, opts: {
+	Radius: number?,
+	RockCount: number?,
+	Duration: number?,
+	DustColor: Color3?,
+}?)
+	if not parent or not parent.Parent then
+		return
+	end
+	local o = opts or {}
+	local rad = o.Radius or 7.5
+	local rocks = o.RockCount or (if lowQuality() then 6 else 14)
+	local dur = o.Duration or 1.4
+
+	if DebrisModule and DebrisModule.SampleGround then
+		local sample = DebrisModule.SampleGround(center, 24)
+		local floorY = sample.Position.Y
+		local baseCol = sample.Color
+		local baseMat = sample.Material
+
+		-- Rochas saltando em parabola real + anel de pedras de cratera na cor do piso
+		for i = 1, rocks do
+			local ang = ((i - 1) / rocks) * math.pi * 2 + (math.random() - 0.5) * 0.35
+			local ringR = rad * (0.35 + math.random() * 0.55)
+			local sz = Vector3.new(
+				0.55 + math.random() * 1.15,
+				0.40 + math.random() * 0.90,
+				0.55 + math.random() * 1.15
+			)
+			local chunk = Instance.new("Part")
+			chunk.Name = "ArenaDebrisChunk"
+			chunk.Anchored = true
+			chunk.CanCollide = false
+			chunk.CanQuery = false
+			chunk.CanTouch = false
+			chunk.CastShadow = false
+			chunk.Massless = true
+			chunk.Material = baseMat
+			chunk.Color = baseCol
+			chunk.Size = sz
+			local startPos = Vector3.new(center.X + math.cos(ang) * ringR * 0.45, floorY + 0.2, center.Z + math.sin(ang) * ringR * 0.45)
+			local landPos = Vector3.new(center.X + math.cos(ang) * ringR, floorY + sz.Y * 0.32, center.Z + math.sin(ang) * ringR)
+			local startRot = CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
+			chunk.CFrame = CFrame.new(startPos) * startRot
+			chunk.Parent = parent
+
+			local arcH = 1.6 + math.random() * (rad * 0.55)
+			local flyDur = 0.28 + math.random() * 0.20
+			local t0 = os.clock()
+			local conn: RBXScriptConnection? = nil
+			conn = RunService.RenderStepped:Connect(function()
+				if not chunk.Parent then
+					if conn then
+						conn:Disconnect()
+					end
+					return
+				end
+				local u = math.clamp((os.clock() - t0) / flyDur, 0, 1)
+				local p = startPos:Lerp(landPos, u) + Vector3.new(0, 4 * arcH * u * (1 - u), 0)
+				chunk.CFrame = CFrame.new(p) * startRot * CFrame.Angles(u * 4.2, u * 3.1, 0)
+				if u >= 1 then
+					if conn then
+						conn:Disconnect()
+					end
+					task.delay(math.max(0.25, dur - flyDur - 0.35), function()
+						if chunk.Parent then
+							TweenService:Create(chunk, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+								Transparency = 1,
+								Position = landPos - Vector3.new(0, sz.Y * 0.6, 0),
+							}):Play()
+						end
+					end)
+				end
+			end)
+			Debris:AddItem(chunk, dur + 0.15)
+		end
+
+		-- Poeira de impacto na cor do piso
+		MeshVfx.EmitFlipbook(parent, Vector3.new(center.X, floorY + 0.6, center.Z), "Smoke4x4", {
+			Color1 = o.DustColor or baseCol:Lerp(Color3.new(1, 1, 1), 0.25),
+			Color2 = baseCol,
+			Count = if lowQuality() then 6 else 14,
+			SizeStart = 1.4,
+			SizeEnd = rad * 0.55,
+			SpeedMin = 4,
+			SpeedMax = 14,
+			Life = 0.55,
+			Brightness = 1.6,
+			LightEmission = 0.25,
+		})
+	end
+end
+
+function MeshVfx.SpawnLevitatingRocks(parent: Instance, center: Vector3, radius: number, count: number, duration: number)
+	if lowQuality() or not parent or not parent.Parent or not DebrisModule or not DebrisModule.SampleGround then
+		return
+	end
+	local sample = DebrisModule.SampleGround(center, 24)
+	local floorY = sample.Position.Y
+	local baseCol = sample.Color
+	local baseMat = sample.Material
+
+	for i = 1, count do
+		local ang = ((i - 1) / count) * math.pi * 2 + (math.random() - 0.5) * 0.4
+		local r = radius * (0.55 + math.random() * 0.55)
+		local sz = 0.35 + math.random() * 0.55
+		local rock = Instance.new("Part")
+		rock.Name = "LevitatePebble"
+		rock.Anchored = true
+		rock.CanCollide = false
+		rock.CanQuery = false
+		rock.CanTouch = false
+		rock.CastShadow = false
+		rock.Massless = true
+		rock.Material = baseMat
+		rock.Color = baseCol
+		rock.Size = Vector3.new(sz, sz * 0.72, sz * 0.9)
+		local basePos = Vector3.new(center.X + math.cos(ang) * r, floorY + 0.25, center.Z + math.sin(ang) * r)
+		local peakH = 1.8 + math.random() * 3.4
+		local spinSpd = 2.0 + math.random() * 3.5
+		rock.CFrame = CFrame.new(basePos)
+		rock.Parent = parent
+
+		local t0 = os.clock()
+		local conn: RBXScriptConnection? = nil
+		conn = RunService.RenderStepped:Connect(function()
+			if not rock.Parent then
+				if conn then
+					conn:Disconnect()
+				end
+				return
+			end
+			local el = os.clock() - t0
+			local u = math.clamp(el / math.max(0.2, duration), 0, 1)
+			local lift = math.sin(u * math.pi * 0.75) * peakH
+			local curAng = ang + el * 0.85
+			local curPos = Vector3.new(center.X + math.cos(curAng) * r, floorY + 0.25 + lift, center.Z + math.sin(curAng) * r)
+			rock.CFrame = CFrame.new(curPos) * CFrame.Angles(el * spinSpd, el * spinSpd * 0.7, 0)
+			if u > 0.78 then
+				rock.Transparency = (u - 0.78) / 0.22
+			end
+			if u >= 1 then
+				if conn then
+					conn:Disconnect()
+				end
+				rock:Destroy()
+			end
+		end)
+		Debris:AddItem(rock, duration + 0.1)
+	end
+end
+
+-- Helper para liberar qualquer Janitor se usado em sequencias especiais
+function MeshVfx.NewJanitor(): any
+	return if JanitorMod then JanitorMod.new() else nil
+end
+
+return MeshVfx

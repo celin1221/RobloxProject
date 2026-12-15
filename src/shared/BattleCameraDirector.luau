@@ -254,6 +254,10 @@ function BattleCameraDirector.EndOverride(token: number?)
 	local cam = workspace.CurrentCamera
 	local lastCF = if cam then cam.CFrame else (baseCF or CFrame.identity)
 	local lastFov = if cam then cam.FieldOfView else baseFov
+	if currentContext == "Battle" and baseCF and cam and cam.CameraType == Enum.CameraType.Scriptable then
+		cam.CFrame = baseCF
+		cam.FieldOfView = baseFov
+	end
 	notifyRelease(lastCF, lastFov)
 end
 

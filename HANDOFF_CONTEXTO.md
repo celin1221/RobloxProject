@@ -11,9 +11,9 @@
 * **Open Cloud Creator UserId (conta logada no MCP):** `12009032821` *(usar `userId: "12009032821"` ao fazer upload via `open_cloud_invoke` e inserir via `insert_asset`)*.
 * **Blender:** `D:\Blender\blender.exe` (versão **5.3.0**, usado em modo `--background --python ...`).
 * **Sincronizador Disk-First (`src/` <-> Studio):**
-  * `python scripts/sync_studio.py status` — valida se os 129 scripts em `src/` estão 100% em sync.
+  * `python scripts/sync_studio.py status` — valida se os 138 scripts em `src/` estão 100% em sync.
   * `python scripts/sync_studio.py push` — envia alterações de `src/` para o Studio.
-  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..31`).
+  * `python scripts/sync_studio.py test` — roda validação do GDD (`Test 1..38`).
 
 ---
 

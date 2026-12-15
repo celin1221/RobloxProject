@@ -27,6 +27,10 @@ local Moves = require(ReplicatedStorage:WaitForChild("Data"):WaitForChild("Moves
 local CombatAnimator = require(ReplicatedStorage:WaitForChild("CombatAnimator"))
 local SukunaVFX = require(ReplicatedStorage:WaitForChild("Sukuna"):WaitForChild("SukunaVFX"))
 local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
+local VfxKit = ReplicatedStorage:WaitForChild("VfxKit")
+local VfxAssets = require(VfxKit:WaitForChild("VfxAssets"))
+local ImpactJuice = require(VfxKit:WaitForChild("ImpactJuice"))
+local MeshVfx = require(VfxKit:WaitForChild("MeshVfx"))
 local VFX = ReplicatedStorage:WaitForChild("Vfx")
 
 local VfxController = {}
@@ -61,6 +65,9 @@ local function ensureCamDriver()
 		return
 	end
 	camDriverConn = RunService.RenderStepped:Connect(function()
+		if BattleCameraDirector.IsOverrideActive() then
+			return
+		end
 		local cam = workspace.CurrentCamera
 		if not cam or cam.CameraType ~= Enum.CameraType.Scriptable then
 			shakeState = nil
@@ -211,6 +218,9 @@ local function shake(duration: number, magnitude: number)
 	if lowQuality() then
 		return
 	end
+	if BattleCameraDirector.IsOverrideActive() then
+		return
+	end
 	if BattleCameraDirector.IsRaidMode() and not BattleCameraDirector.IsOverrideActive() then
 		BattleCameraDirector.AddImpulse(math.clamp(magnitude * 0.85, 0.14, 0.95), nil)
 		return
@@ -230,6 +240,9 @@ end
 -- Tremor harmonico amortecido (mola 2a ordem: impacto anime sem ruido seco)
 local function springShake(magnitude: number, duration: number?, freq: number?, damping: number?, rotDeg: number?)
 	if lowQuality() then
+		return
+	end
+	if BattleCameraDirector.IsOverrideActive() then
 		return
 	end
 	if BattleCameraDirector.IsRaidMode() and not BattleCameraDirector.IsOverrideActive() then
@@ -256,6 +269,9 @@ end
 -- Pulso rapido de FOV no impacto (ex.: -5 graus em 0.06s e volta em 0.24s)
 local function fovPunch(deltaFov: number, inTime: number?, outTime: number?)
 	if lowQuality() then
+		return
+	end
+	if BattleCameraDirector.IsOverrideActive() then
 		return
 	end
 	if BattleCameraDirector.IsRaidMode() and not BattleCameraDirector.IsOverrideActive() then
@@ -556,7 +572,7 @@ local function playCutIn(move, attacker: Model, timing)
 
 	-- Se o golpe possui direcao de camera cinematografica dedicada (ex.: Sukuna) ou esta em Raid (onde a camera fica
 	-- atras dos aliados, salvo golpes especiais via BattleCameraDirector), exibe apenas a faixa sem sequestrar a camera.
-	if move.CustomCinematicCamera or BattleCameraDirector.IsRaidMode() then
+	if move.CustomCinematicCamera or move.SpecialCamera or BattleCameraDirector.IsRaidMode() then
 		state.customCamera = true
 		return
 	end
@@ -615,24 +631,51 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
+local function hitAllTargets(ctx: any, opts: { Heavy: boolean?, Crit: boolean?, Color: Color3? })
+	local list = ctx.targets
+	if list and #list > 0 then
+		for _, tm in ipairs(list) do
+			if alive(tm) and tm ~= ctx.attacker then
+				ImpactJuice.PlayHitReaction(tm, ctx.attacker, opts)
+			end
+		end
+	elseif alive(ctx.target) and ctx.target ~= ctx.attacker then
+		ImpactJuice.PlayHitReaction(ctx.target, ctx.attacker, opts)
+	end
+end
+
 --------------------------------------------------------------------
 -- Roteiros dos efeitos
 --------------------------------------------------------------------
 local HANDLERS = {}
 
--- Arranhao (Neutro): flash na mao, 3 riscos de garra no alvo, poeira
+-- Arranhao (Neutro): flash na mao, 3 riscos de garra no alvo, poeira + SlashCrescent e SFX
 HANDLERS.Arranhao = {
 	Charge = function(ctx)
 		ctx.fx.Origin.CFrame = CFrame.new(handPos(ctx.attacker))
-		emit(ctx.fx.Origin, "Flash", 10)
+		VfxAssets.PlayElementalSfx(ctx.fx.Origin, "Blade", "Charge", 0.9)
+		emit(ctx.fx.Origin, "Flash", 12)
 	end,
 	Impact = function(ctx)
+		local worldVfx = container()
+		local cWarm = Color3.fromRGB(255, 224, 165)
 		local tr = rootOf(ctx.target)
 		local look = CFrame.lookAt(tr.Position, flat(rootOf(ctx.attacker).Position) + Vector3.new(0, tr.Position.Y, 0))
 		ctx.fx.Hit.CFrame = look
+		VfxAssets.PlayElementalSfx(ctx.fx.Hit, "Blade", "Impact", 1.05)
+		hitAllTargets(ctx, { Color = cWarm })
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "SlashCrescent", look * CFrame.Angles(0, 0, math.rad(35)), {
+			Color = cWarm, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(1.8, 1.2, 1.8), ScaleEnd = Vector3.new(6.8, 1.8, 6.8), SpinRate = Vector3.new(0, 12, 0), Duration = 0.24,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, tr.Position, "SlashArc4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cWarm, Count = 6, SizeStart = 2.0, SizeEnd = 4.5, Life = 0.28, Brightness = 4.4,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, tr.Position, "ImpactStar4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = Color3.fromRGB(255, 180, 95), Count = 6, SizeStart = 1.6, SizeEnd = 3.8, Life = 0.26, Brightness = 4.2,
+		})
 		emit(ctx.fx.Hit, "Dust", 18)
-		emit(ctx.fx.Hit, "Shards", 22)
-		pulseLight(ctx.fx.Hit:FindFirstChild("Light"), 6, 12)
+		emit(ctx.fx.Hit, "Shards", 26)
+		pulseLight(ctx.fx.Hit:FindFirstChild("Light"), 3.6, 13)
 		for i = 1, 3 do
 			local claw = ctx.fx["Claw" .. i]
 			local off = (i - 2) * 0.7
@@ -649,11 +692,16 @@ HANDLERS.Arranhao = {
 	Duration = 1.0,
 }
 
--- Semente Toxica (Natureza): brilho na mao, semente voa em arco com rastro, esporos e folhas
+-- Semente Toxica (Natureza): brilho na mao, semente voa em arco com rastro, esporos, explosao toxica e SFX
 HANDLERS.SementeToxica = {
 	Charge = function(ctx)
-		ctx.fx.Origin.CFrame = CFrame.new(handPos(ctx.attacker))
-		emit(ctx.fx.Origin, "Glow", 12)
+		local p = handPos(ctx.attacker)
+		ctx.fx.Origin.CFrame = CFrame.new(p)
+		VfxAssets.PlayElementalSfx(ctx.fx.Origin, "Heal", "Charge", 0.9)
+		MeshVfx.EmitFlipbook(container(), p, "EnergyPulse4x4", {
+			Color1 = Color3.fromRGB(165, 255, 118), Color2 = Color3.fromRGB(132, 68, 210), Count = 5, SizeStart = 1.1, SizeEnd = 2.6, Life = 0.32, Brightness = 4.0,
+		})
+		emit(ctx.fx.Origin, "Glow", 14)
 	end,
 	Release = function(ctx)
 		local seed = ctx.fx.Seed
@@ -663,6 +711,7 @@ HANDLERS.SementeToxica = {
 		seed.CFrame = CFrame.new(from)
 		seed.Transparency = 0
 		seed.Trail.Enabled = true
+		VfxAssets.PlayElementalSfx(seed, "Wind", "Release", 0.95)
 		local t0 = os.clock()
 		local conn
 		conn = RunService.RenderStepped:Connect(function()
@@ -675,31 +724,61 @@ HANDLERS.SementeToxica = {
 		end)
 	end,
 	Impact = function(ctx)
+		local worldVfx = container()
+		local cTox = Color3.fromRGB(132, 238, 92)
+		local cPurp = Color3.fromRGB(168, 72, 224)
 		local seed = ctx.fx.Seed
 		seed.Transparency = 1
 		task.delay(0.25, function()
 			seed.Trail.Enabled = false
 		end)
-		ctx.fx.Hit.CFrame = CFrame.new(rootOf(ctx.target).Position)
-		emit(ctx.fx.Hit, "Core", 3)
-		emit(ctx.fx.Hit, "Spores", 30)
-		emit(ctx.fx.Hit, "Leaves", 22)
-		pulseLight(ctx.fx.Hit:FindFirstChild("Light"), 5, 12)
-		shake(0.15, 0.15)
+		local pos = rootOf(ctx.target).Position
+		ctx.fx.Hit.CFrame = CFrame.new(pos)
+		VfxAssets.PlayElementalSfx(ctx.fx.Hit, "Dark", "Impact", 1.05)
+		hitAllTargets(ctx, { Color = cTox })
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(pos), {
+			Color = cTox, Color2 = cPurp, ScaleStart = Vector3.new(1.4, 1.4, 1.4), ScaleEnd = Vector3.new(8.2, 6.8, 8.2), Duration = 0.38,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, pos, "Explosion4x4", {
+			Color1 = cTox, Color2 = cPurp, Count = 7, SizeStart = 2.2, SizeEnd = 5.4, SpeedMin = 3, SpeedMax = 12, Life = 0.44, Brightness = 4.2,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, pos, "Smoke4x4", {
+			Color1 = cPurp, Color2 = Color3.fromRGB(58, 98, 42), Count = 8, SizeStart = 2.0, SizeEnd = 5.0, Life = 0.56, Brightness = 1.8, LightEmission = 0.3,
+		})
+		emit(ctx.fx.Hit, "Core", 4)
+		emit(ctx.fx.Hit, "Spores", 34)
+		emit(ctx.fx.Hit, "Leaves", 26)
+		pulseLight(ctx.fx.Hit:FindFirstChild("Light"), 3.6, 14)
+		shake(0.15, 0.18)
 	end,
 	Duration = 1.4,
 }
 
--- Casca de Carvalho (suporte): folhas girando para dentro, anel de casca e aura verde subindo
+-- Casca de Carvalho (suporte): folhas girando para dentro, AuraShell protetora e SFX
 HANDLERS.CascaDeCarvalho = {
 	Charge = function(ctx)
 		ctx.fx.Origin.CFrame = CFrame.new(rootOf(ctx.attacker).Position)
-		emit(ctx.fx.Origin, "Swirl", 24)
+		VfxAssets.PlayElementalSfx(ctx.fx.Origin, "Buff", "Charge", 0.95)
+		emit(ctx.fx.Origin, "Swirl", 26)
 	end,
 	Release = function(ctx)
-		local base = Vector3.new(rootOf(ctx.attacker).Position.X, groundY(ctx.attacker) + 0.2, rootOf(ctx.attacker).Position.Z)
+		local worldVfx = container()
+		local cLeaf = Color3.fromRGB(110, 232, 118)
+		local cBark = Color3.fromRGB(218, 178, 102)
+		local aRoot = rootOf(ctx.attacker)
+		local base = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.2, aRoot.Position.Z)
 		ctx.fx.Origin.CFrame = CFrame.new(base)
-		emit(ctx.fx.Origin, "Rise", 40)
+		VfxAssets.PlayElementalSfx(ctx.fx.Origin, "Buff", "Release", 1.05)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(aRoot.Position + Vector3.new(0, 0.4, 0)), {
+			Color = cLeaf, Color2 = cBark, ScaleStart = Vector3.new(2.2, 2.8, 2.2), ScaleEnd = Vector3.new(6.4, 7.6, 6.4), SpinRate = Vector3.new(0, 6, 0), Duration = 0.58, StartTrans = 0.22, EndTrans = 1,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(base + Vector3.new(0, 0.2, 0)), {
+			Color = cLeaf, Color2 = cBark, ScaleStart = Vector3.new(1.6, 0.5, 1.6), ScaleEnd = Vector3.new(8.2, 1.2, 8.2), Duration = 0.46,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, aRoot.Position, "EnergyPulse4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cLeaf, Count = 6, SizeStart = 2.0, SizeEnd = 4.6, Life = 0.44, Brightness = 4.0,
+		})
+		emit(ctx.fx.Origin, "Rise", 42)
 		for i, name in { "Ring", "Ring2" } do
 			local ring = ctx.fx[name]
 			ring.CFrame = CFrame.new(base) * CFrame.Angles(0, 0, math.rad(90))
@@ -715,15 +794,22 @@ HANDLERS.CascaDeCarvalho = {
 }
 
 -- Gaiola de Espinhos (tecnica assinatura): semente brilhando na mao, cravada no chao,
--- onda de brotos ate o alvo e espinhos subindo em espiral que se fecham sobre ele.
+-- onda de brotos ate o alvo e espinhos subindo em espiral + cratera + impacto + SFX elemental
 HANDLERS.GaiolaDeEspinhos = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cGreen = Color3.fromRGB(108, 242, 128)
 		local seed = fx.SeedGlow
 		seed.Size = Vector3.new(0.2, 0.2, 0.2)
 		seed.Transparency = 0
-		tween(seed, 0.45, { Size = Vector3.new(1, 1, 1) }, Enum.EasingStyle.Back)
-		pulseLight(fx.Origin:FindFirstChild("HandLight"), 3, 10)
+		tween(seed, 0.45, { Size = Vector3.new(1.1, 1.1, 1.1) }, Enum.EasingStyle.Back)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Earth", "Charge", 1.1)
+		ImpactJuice.PlayArenaDarken(1.35, Color3.fromRGB(24, 118, 48), 0.42)
+		pulseLight(fx.Origin:FindFirstChild("HandLight"), 3.4, 12)
+		MeshVfx.EmitFlipbook(worldVfx, handPos(ctx.attacker) + Vector3.new(0, 0.6, 0), "EnergyPulse4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cGreen, Count = 6, SizeStart = 1.4, SizeEnd = 3.4, Life = 0.42, Brightness = 4.4,
+		})
 		local t0 = os.clock()
 		ctx.follow = RunService.RenderStepped:Connect(function()
 			if not alive(ctx.attacker) then
@@ -735,13 +821,15 @@ HANDLERS.GaiolaDeEspinhos = {
 			seed.CFrame = CFrame.new(p) * CFrame.Angles(0, (os.clock() - t0) * 6, 0)
 			fx.Origin.CFrame = CFrame.new(p)
 		end)
-		emit(fx.Origin, "Gather", 16)
+		emit(fx.Origin, "Gather", 18)
 		task.delay(0.25, function()
-			emit(fx.Origin, "Gather", 14)
+			if not ctx.alive then return end
+			emit(fx.Origin, "Gather", 16)
 		end)
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
@@ -754,13 +842,14 @@ HANDLERS.GaiolaDeEspinhos = {
 		local dir = (flat(to) - flat(from)).Unit
 		from += dir * 1.5
 		fx.Ground.CFrame = CFrame.new(from)
-		emit(fx.Ground, "Crack", 16)
+		VfxAssets.PlayElementalSfx(fx.Ground, "Earth", "Release", 1.15)
+		MeshVfx.SpawnGroundImpact(worldVfx, from, { Radius = 4.4, RockCount = 6, Duration = 0.9, DustColor = Color3.fromRGB(132, 224, 128) })
+		emit(fx.Ground, "Crack", 18)
 		local ring = fx.GroundRing
 		ring.CFrame = CFrame.new(from + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90))
 		ring.Size = Vector3.new(0.12, 1, 1)
 		ring.Transparency = 0.1
 		tween(ring, 0.35, { Size = Vector3.new(0.12, 6, 6), Transparency = 1 })
-		-- onda de brotos ate o alvo
 		local sprouts = {}
 		for i = 1, 5 do
 			table.insert(sprouts, fx.Thorns["Sprout" .. i])
@@ -793,25 +882,37 @@ HANDLERS.GaiolaDeEspinhos = {
 				end)
 			end)
 		end
-		shake(0.12, 0.15)
+		shake(0.12, 0.18)
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cGreen = Color3.fromRGB(112, 245, 134)
 		local tRoot = rootOf(ctx.target)
 		local center = Vector3.new(tRoot.Position.X, groundY(ctx.target), tRoot.Position.Z)
 		fx.Hit.CFrame = CFrame.new(center + Vector3.new(0, 2.5, 0))
-		emit(fx.Hit, "Core", 3)
-		emit(fx.Hit, "Leaves", 40)
-		emit(fx.Hit, "Pollen", 36)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 8, 16)
-		shake(0.15, 0.35)
-		-- 8 espinhos sobem em espiral e se fecham sobre o alvo
+		VfxAssets.PlayElementalSfx(fx.Hit, "Earth", "Impact", 1.25)
+		ImpactJuice.PlayImpactFrame("Special", cGreen)
+		hitAllTargets(ctx, { Heavy = true, Color = cGreen })
+
+		MeshVfx.SpawnGroundImpact(worldVfx, center, { Radius = 8.4, RockCount = 12, Duration = 1.35, DustColor = cGreen })
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(center + Vector3.new(0, 1.0, 0)), {
+			Color = cGreen, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(2.2, 2.0, 2.2), ScaleEnd = Vector3.new(13.0, 10.5, 13.0), Duration = 0.44,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, center + Vector3.new(0, 2.2, 0), "PetalSwirl4x4", {
+			Color1 = Color3.fromRGB(190, 255, 180), Color2 = cGreen, Count = 12, SizeStart = 2.4, SizeEnd = 6.0, SpeedMin = 4, SpeedMax = 14, Life = 0.52, Brightness = 4.4,
+		})
+
+		emit(fx.Hit, "Core", 4)
+		emit(fx.Hit, "Leaves", 44)
+		emit(fx.Hit, "Pollen", 40)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 18)
+		shake(0.18, 0.40)
 		for i = 1, 8 do
 			local thorn = fx.Thorns["Thorn" .. i]
 			local ang = (i / 8) * math.pi * 2
 			local radius = 2.6
 			local pos = center + Vector3.new(math.cos(ang) * radius, 0, math.sin(ang) * radius)
-			-- eixo X local aponta para o centro; inclinar = girar a ponta em direcao ao alvo
 			local facing = CFrame.lookAt(pos, Vector3.new(center.X, pos.Y, center.Z)) * CFrame.Angles(0, math.pi / 2, 0)
 			local function at(lean, depth)
 				return facing * CFrame.new(0, -depth, 0) * CFrame.Angles(0, 0, math.rad(-lean))
@@ -845,23 +946,31 @@ HANDLERS.GaiolaDeEspinhos = {
 	Duration = 2.2,
 }
 
--- Atracao (Setero, Luz): esfera gravitacional azul na mao que puxa e implode no alvo
+-- Atracao (Setero, Azul): esfera gravitacional azul na mao que puxa e implode no alvo com raios e cratera!
 HANDLERS.Atracao = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cBlue = Color3.fromRGB(68, 178, 255)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Ki", "Charge", 1.1)
+		ImpactJuice.PlayArenaDarken(1.15, Color3.fromRGB(22, 92, 235), 0.42)
 		local p = handPos(ctx.attacker)
 		fx.Origin.CFrame = CFrame.new(p)
 		fx.Orb.Size = Vector3.new(0.2, 0.2, 0.2)
 		fx.Orb.Transparency = 0.05
 		fx.OrbShell.Size = Vector3.new(0.35, 0.35, 0.35)
 		fx.OrbShell.Transparency = 0.35
-		tween(fx.Orb, 0.28, { Size = Vector3.new(1.15, 1.15, 1.15) }, Enum.EasingStyle.Back)
-		tween(fx.OrbShell, 0.28, { Size = Vector3.new(1.8, 1.8, 1.8) }, Enum.EasingStyle.Back)
+		tween(fx.Orb, 0.28, { Size = Vector3.new(1.2, 1.2, 1.2) }, Enum.EasingStyle.Back)
+		tween(fx.OrbShell, 0.28, { Size = Vector3.new(1.9, 1.9, 1.9) }, Enum.EasingStyle.Back)
 		setDisc(fx.VortexRing, CFrame.new(p), 2.2, 0.15)
-		emit(fx.Origin, "Gather", 18)
-		emit(fx.Origin, "Streaks", 14)
-		tween(fx.Origin:FindFirstChild("HandLight"), 0.15, { Brightness = 5 })
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(p), {
+			Color = cBlue, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(2.8, 2.8, 2.8), ScaleEnd = Vector3.new(0.9, 0.9, 0.9), SpinRate = Vector3.new(4, 12, 0), Duration = 0.34, StartTrans = 0.25, EndTrans = 0.9,
+		})
+		MeshVfx.SpawnLightning(worldVfx, p + Vector3.new(2.4, 1.4, 0), p, Color3.new(1, 1, 1), cBlue, { Count = 2, Thickness = 0.11, Duration = 0.24 })
+		emit(fx.Origin, "Gather", 22)
+		emit(fx.Origin, "Streaks", 16)
+		tween(fx.Origin:FindFirstChild("HandLight"), 0.15, { Brightness = 4.0 })
 		local spin = 0
 		ctx.follow = RunService.RenderStepped:Connect(function(dt)
 			if not ctx.alive or not alive(ctx.attacker) then
@@ -877,11 +986,14 @@ HANDLERS.Atracao = {
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cBlue = Color3.fromRGB(68, 178, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		playSfx(fx.Hit, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Ki", "Release", 1.1)
 		tween(fx.Origin:FindFirstChild("HandLight"), 0.15, { Brightness = 0 })
 		local startPos = handPos(ctx.attacker)
 		local endPos = targetCenter(ctx.target)
@@ -889,7 +1001,8 @@ HANDLERS.Atracao = {
 		fx.Orb.CFrame = CFrame.lookAt(startPos, endPos)
 		fx.OrbShell.CFrame = fx.Orb.CFrame
 		fx.Orb.OrbTrail.Enabled = true
-		emit(fx.Orb, "OrbSparks", 16)
+		emit(fx.Orb, "OrbSparks", 18)
+		MeshVfx.SpawnLightning(worldVfx, startPos, endPos, Color3.new(1, 1, 1), cBlue, { Count = 2, Thickness = 0.14, Duration = travel })
 		local t0 = os.clock()
 		ctx.follow = RunService.RenderStepped:Connect(function()
 			local a = math.clamp((os.clock() - t0) / travel, 0, 1)
@@ -906,11 +1019,15 @@ HANDLERS.Atracao = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cBlue = Color3.fromRGB(76, 188, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		local hitPos = targetCenter(ctx.target)
+		local tRoot = rootOf(ctx.target)
+		local floorHit = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.08, tRoot.Position.Z)
 		fx.Orb.OrbTrail.Enabled = false
 		tween(fx.Orb, 0.10, { Size = Vector3.new(2.2, 2.2, 2.2), Transparency = 1 })
 		tween(fx.OrbShell, 0.10, { Size = Vector3.new(3.0, 3.0, 3.0), Transparency = 1 })
@@ -918,18 +1035,33 @@ HANDLERS.Atracao = {
 
 		fx.Hit.CFrame = CFrame.new(hitPos)
 		playSfx(fx.Hit, "ImpactSfx")
-		emit(fx.Hit, "PullDebris", 26)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Shatter", "Impact", 1.2)
+		ImpactJuice.PlayImpactFrame("Special", cBlue)
+		hitAllTargets(ctx, { Heavy = true, Color = cBlue })
+
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(hitPos), {
+			Color = cBlue, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(8.5, 6.5, 8.5), ScaleEnd = Vector3.new(1.8, 2.2, 1.8), SpinRate = Vector3.new(0, 16, 0), Duration = 0.22, StartTrans = 0.25, EndTrans = 0.9,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(hitPos), {
+			Color = cBlue, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(1.8, 1.8, 1.8), ScaleEnd = Vector3.new(12.0, 9.6, 12.0), Duration = 0.40,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cBlue, Count = 8, SizeStart = 2.6, SizeEnd = 6.8, SpeedMin = 4, SpeedMax = 14, Life = 0.42, Brightness = 4.8,
+		})
+		MeshVfx.SpawnGroundImpact(worldVfx, floorHit, { Radius = 7.6, RockCount = 10, Duration = 1.25, DustColor = cBlue })
+
+		emit(fx.Hit, "PullDebris", 30)
 		task.delay(0.06, function()
 			if not ctx.alive then
 				return
 			end
-			emit(fx.Hit, "Core", 4)
-			emit(fx.Hit, "Puffs", 24)
+			emit(fx.Hit, "Core", 5)
+			emit(fx.Hit, "Puffs", 26)
 		end)
 		setDisc(fx.ShockRing, CFrame.new(hitPos) * CFrame.Angles(0.25, 0, -0.15), 1.4, 0.05)
-		tweenDisc(fx.ShockRing, 0.34, 9.0, 1)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 8, 18)
-		shake(0.16, 0.36)
+		tweenDisc(fx.ShockRing, 0.34, 9.5, 1)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 20)
+		shake(0.18, 0.40)
 	end,
 	Duration = 1.5,
 }
@@ -984,16 +1116,22 @@ HANDLERS.Kamehameha = {
 	Charge = function(ctx)
 		local fx = ctx.fx
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Ki", "Charge", 1.1)
 		local t0 = os.clock()
 		local chargeDur = math.max(0.45, (ctx.timing.Release or 1.08) - (ctx.timing.Charge or 0.32))
+		local worldVfx = container()
+		local cCyan = Color3.fromRGB(92, 224, 255)
+		local cDeep = Color3.fromRGB(24, 118, 255)
+
+		ImpactJuice.PlayArenaDarken(1.35, cDeep, 0.48)
 
 		fx.ChargeCore.Size = Vector3.new(0.18, 0.18, 0.18)
 		fx.ChargeShell.Size = Vector3.new(0.32, 0.32, 0.32)
 		fx.ChargeCore.Transparency = 0.02
 		fx.ChargeShell.Transparency = 0.28
-		tween(fx.ChargeCore, chargeDur * 0.85, { Size = Vector3.new(1.05, 1.05, 1.05) }, Enum.EasingStyle.Back)
-		tween(fx.ChargeShell, chargeDur * 0.85, { Size = Vector3.new(1.75, 1.75, 1.75) }, Enum.EasingStyle.Back)
-		tween(fx.Origin:FindFirstChild("ChargeLight"), 0.45, { Brightness = 3.4 })
+		tween(fx.ChargeCore, chargeDur * 0.85, { Size = Vector3.new(1.15, 1.15, 1.15) }, Enum.EasingStyle.Back)
+		tween(fx.ChargeShell, chargeDur * 0.85, { Size = Vector3.new(1.95, 1.95, 1.95) }, Enum.EasingStyle.Back)
+		tween(fx.Origin:FindFirstChild("ChargeLight"), 0.45, { Brightness = 3.6 })
 
 		local aRoot = rootOf(ctx.attacker)
 		local gy = groundY(ctx.attacker)
@@ -1002,14 +1140,30 @@ HANDLERS.Kamehameha = {
 		setDisc(fx.CasterRing, CFrame.new(footBase), 2.2, 0.12)
 		tweenDisc(fx.CasterRing, chargeDur, 6.2, 0.55)
 
+		-- Pedras da arena levitam + raios eletricos azuis estalando nas maos!
+		MeshVfx.SpawnLevitatingRocks(worldVfx, footBase, 6.2, 7, chargeDur + 0.18)
+		local initMid = (leftHandPos(ctx.attacker) + handPos(ctx.attacker)) * 0.5
+		MeshVfx.EmitFlipbook(worldVfx, initMid, "EnergyPulse4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cCyan, Count = 6, SizeStart = 1.4, SizeEnd = 3.2, Life = 0.38, Brightness = 4.6,
+		})
+		MeshVfx.SpawnLightning(worldVfx, leftHandPos(ctx.attacker), handPos(ctx.attacker), Color3.new(1, 1, 1), cCyan, { Count = 2, Thickness = 0.11, Duration = 0.24 })
+
 		emit(fx.Origin, "GatherRays", 24)
 		emit(fx.Origin, "StarFlare", 4)
 		emit(fx.Ground, "AuraFlames", 14)
 		task.delay(chargeDur * 0.48, function()
-			if not ctx.alive then return end
+			if not ctx.alive or not alive(ctx.attacker) then return end
+			local mid2 = (leftHandPos(ctx.attacker) + handPos(ctx.attacker)) * 0.5
 			emit(fx.Origin, "GatherRays", 26)
 			emit(fx.Origin, "StarFlare", 5)
 			emit(fx.Ground, "AuraFlames", 14)
+			MeshVfx.EmitFlipbook(worldVfx, mid2, "EnergyPulse4x4", {
+				Color1 = Color3.new(1, 1, 1), Color2 = cCyan, Count = 7, SizeStart = 1.8, SizeEnd = 4.2, Life = 0.36, Brightness = 5.0,
+			})
+			MeshVfx.SpawnLightning(worldVfx, mid2 + Vector3.new(0, 1.8, 0), mid2 - Vector3.new(0, 1.2, 0), Color3.new(1, 1, 1), cCyan, { Count = 2, Thickness = 0.13, Duration = 0.22 })
+			MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(mid2), {
+				Color = cCyan, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(0.8, 0.8, 0.8), ScaleEnd = Vector3.new(3.4, 3.4, 3.4), SpinRate = Vector3.new(4, 9, 0), Duration = 0.32,
+			})
 		end)
 
 		ctx.follow = RunService.RenderStepped:Connect(function()
@@ -1029,6 +1183,10 @@ HANDLERS.Kamehameha = {
 			ctx.follow = nil
 		end
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Ki", "Release", 1.15)
+		local worldVfx = container()
+		local cCyan = Color3.fromRGB(92, 224, 255)
+		local cDeep = Color3.fromRGB(28, 128, 255)
 
 		local aRoot = rootOf(ctx.attacker)
 		local endPos = targetCenter(ctx.target)
@@ -1041,21 +1199,40 @@ HANDLERS.Kamehameha = {
 		end
 
 		local startPos = muzzlePos()
-		fx.ChargeCore.Size = Vector3.new(2.1, 2.1, 2.1)
-		fx.ChargeShell.Size = Vector3.new(3.2, 3.2, 3.2)
+		fx.ChargeCore.Size = Vector3.new(2.2, 2.2, 2.2)
+		fx.ChargeShell.Size = Vector3.new(3.4, 3.4, 3.4)
 		fx.ChargeCore.Transparency = 0.02
 		fx.ChargeShell.Transparency = 0.22
 
-		fx.BeamSpine.Transparency = 0.02
-		fx.BeamSheath.Transparency = 0.25
+		-- Substitui cilindros rigidos por MultiBeam multicamada (4 beams + espirais + BeamSpiral 3D)!
+		fx.BeamSpine.Transparency = 1
+		fx.BeamSheath.Transparency = 1
 		fx.BeamTipOrb.Transparency = 0.04
-		fx.BeamTipOrb.Size = Vector3.new(2.7, 2.7, 2.7)
+		fx.BeamTipOrb.Size = Vector3.new(2.8, 2.8, 2.8)
+
+		local multiBeam = MeshVfx.SpawnMultiBeam(worldVfx, startPos, startPos + (endPos - startPos).Unit * 1.5, cCyan, cDeep, { Width = 3.2, TextureSpeed = 6.2 })
+		ctx.multiBeam = multiBeam
+		ctx.onCleanup = function()
+			if ctx.multiBeam then
+				ctx.multiBeam.FadeOut(0.15)
+				ctx.multiBeam = nil
+			end
+		end
 
 		fx.BeamStartAnchor.PlasmaStreamCore.Enabled = true
 		fx.BeamStartAnchor.PlasmaStreamOuter.Enabled = true
-		emit(fx.Origin, "StarFlare", 5)
+		emit(fx.Origin, "StarFlare", 6)
 
 		local lookCF = CFrame.lookAt(startPos, endPos)
+		local totalDist = math.max(4, (endPos - startPos).Magnitude)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", lookCF * CFrame.Angles(math.pi / 2, 0, 0), {
+			Color = cCyan, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(1.6, 0.7, 1.6), ScaleEnd = Vector3.new(8.6, 1.4, 8.6), Duration = 0.34,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "BeamSpiral", CFrame.lookAt((startPos + endPos) * 0.5, endPos), {
+			Color = cCyan, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(2.4, 2.4, totalDist * 0.55), ScaleEnd = Vector3.new(5.2, 5.2, totalDist * 1.05), SpinRate = Vector3.new(0, 0, 14), Duration = 0.55, StartTrans = 0.16, EndTrans = 1,
+		})
+		MeshVfx.SpawnLightning(worldVfx, startPos, endPos, Color3.new(1, 1, 1), cCyan, { Count = 3, Thickness = 0.18, Duration = 0.36 })
+
 		setDisc(fx.MuzzleRing1, lookCF * CFrame.Angles(math.pi / 2, 0, 0), 1.8, 0.05)
 		setDisc(fx.MuzzleRing2, lookCF * CFrame.Angles(math.pi / 2, 0.4, 0), 2.4, 0.12)
 		tweenDisc(fx.MuzzleRing1, 0.36, 7.2, 1)
@@ -1077,26 +1254,21 @@ HANDLERS.Kamehameha = {
 			reach = 1 - (1 - reach) * (1 - reach)
 			local sPos = muzzlePos()
 			local tipPos = sPos:Lerp(endPos, reach)
-			local dist = math.max(0.4, (tipPos - sPos).Magnitude)
-			local mid = (sPos + tipPos) * 0.5
 			local pulse = 1 + math.sin(elapsed * 34) * 0.12
 
 			fx.Origin.CFrame = CFrame.new(sPos)
 			fx.ChargeCore.Position = sPos
 			fx.ChargeShell.Position = sPos
-			fx.ChargeCore.Size = Vector3.new(2.0, 2.0, 2.0) * pulse
-			fx.ChargeShell.Size = Vector3.new(3.1, 3.1, 3.1) * pulse
+			fx.ChargeCore.Size = Vector3.new(2.1, 2.1, 2.1) * pulse
+			fx.ChargeShell.Size = Vector3.new(3.3, 3.3, 3.3) * pulse
 
 			fx.BeamStartAnchor.CFrame = CFrame.lookAt(sPos, endPos)
 			fx.BeamEndAnchor.CFrame = CFrame.lookAt(tipPos, tipPos + (endPos - sPos))
-			-- Part.Cylinder tem o eixo no X local
-			local cylCF = CFrame.lookAt(mid, tipPos) * CFrame.Angles(0, math.pi / 2, 0)
-			fx.BeamSpine.CFrame = cylCF
-			fx.BeamSpine.Size = Vector3.new(dist, 1.45 * pulse, 1.45 * pulse)
-			fx.BeamSheath.CFrame = cylCF
-			fx.BeamSheath.Size = Vector3.new(dist, 2.75 * pulse, 2.75 * pulse)
+			if ctx.multiBeam then
+				ctx.multiBeam.SetEndpoints(sPos, tipPos)
+			end
 			fx.BeamTipOrb.Position = tipPos
-			fx.BeamTipOrb.Size = Vector3.new(2.8, 2.8, 2.8) * pulse
+			fx.BeamTipOrb.Size = Vector3.new(2.9, 2.9, 2.9) * pulse
 
 			for idx, r in ipairs(rings) do
 				local u = ((elapsed * 2.4 + (idx - 1) / 3) % 1) * reach
@@ -1109,14 +1281,38 @@ HANDLERS.Kamehameha = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cCyan = Color3.fromRGB(92, 224, 255)
+		local cDeep = Color3.fromRGB(28, 128, 255)
 		local hitPos = targetCenter(ctx.target)
+		local tRoot = rootOf(ctx.target)
+		local floorHit = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.08, tRoot.Position.Z)
+
 		fx.Hit.CFrame = CFrame.new(hitPos)
 		playSfx(fx.Hit, "ImpactSfx")
-		impactFrame(0.04, 0.20)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Ki", "Impact", 1.25)
+		ImpactJuice.PlayImpactFrame("Special", cCyan)
+		hitAllTargets(ctx, { Heavy = true, Color = cCyan })
+
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(hitPos), {
+			Color = cCyan, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(2.4, 2.4, 2.4), ScaleEnd = Vector3.new(14.5, 11.5, 14.5), Duration = 0.42,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(hitPos) * CFrame.Angles(0.35, 0, -0.25), {
+			Color = Color3.new(1, 1, 1), Color2 = cCyan, ScaleStart = Vector3.new(2.0, 0.8, 2.0), ScaleEnd = Vector3.new(15.0, 1.8, 15.0), SpinRate = Vector3.new(0, 7, 0), Duration = 0.44,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cCyan, Count = 9, SizeStart = 3.2, SizeEnd = 8.4, SpeedMin = 3, SpeedMax = 14, Life = 0.46, Brightness = 5.0,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "ImpactStar4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cDeep, Count = 9, SizeStart = 2.6, SizeEnd = 6.2, Life = 0.36, Brightness = 5.0,
+		})
+		MeshVfx.SpawnGroundImpact(worldVfx, floorHit, { Radius = 7.8, RockCount = 11, Duration = 1.25, DustColor = cCyan })
+		MeshVfx.SpawnLightning(worldVfx, hitPos, hitPos + Vector3.new(0, 5.5, 0), Color3.new(1, 1, 1), cCyan, { Count = 3, Thickness = 0.16, Duration = 0.28 })
+
 		emit(fx.Hit, "ImpactStar", 6)
-		emit(fx.Hit, "KiSparks", 38)
+		emit(fx.Hit, "KiSparks", 42)
 		emit(fx.Hit, "VaporSmoke", 26)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 11, 22)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 24)
 		shake(0.24, 0.48)
 
 		fx.BlastCore.CFrame = CFrame.new(hitPos)
@@ -1125,8 +1321,8 @@ HANDLERS.Kamehameha = {
 		fx.BlastDome.Size = Vector3.new(2.6, 2.6, 2.6)
 		fx.BlastCore.Transparency = 0.02
 		fx.BlastDome.Transparency = 0.22
-		tween(fx.BlastCore, 0.34, { Size = Vector3.new(6.8, 6.8, 6.8), Transparency = 1 })
-		tween(fx.BlastDome, 0.40, { Size = Vector3.new(9.4, 9.4, 9.4), Transparency = 1 })
+		tween(fx.BlastCore, 0.34, { Size = Vector3.new(7.4, 7.4, 7.4), Transparency = 1 })
+		tween(fx.BlastDome, 0.40, { Size = Vector3.new(10.2, 10.2, 10.2), Transparency = 1 })
 
 		setDisc(fx.ShockRing1, CFrame.new(hitPos) * CFrame.Angles(0.35, 0, -0.2), 2.2, 0.04)
 		setDisc(fx.ShockRing2, CFrame.new(hitPos) * CFrame.Angles(-0.3, 0.5, 0.3), 1.8, 0.08)
@@ -1139,13 +1335,15 @@ HANDLERS.Kamehameha = {
 				ctx.follow:Disconnect()
 				ctx.follow = nil
 			end
+			if ctx.multiBeam then
+				ctx.multiBeam.FadeOut(0.22)
+				ctx.multiBeam = nil
+			end
 			fx.BeamStartAnchor.PlasmaStreamCore.Enabled = false
 			fx.BeamStartAnchor.PlasmaStreamOuter.Enabled = false
 			tween(fx.Origin:FindFirstChild("ChargeLight"), 0.22, { Brightness = 0 })
 			tween(fx.ChargeCore, 0.20, { Size = Vector3.new(0.2, 0.2, 0.2), Transparency = 1 })
 			tween(fx.ChargeShell, 0.22, { Size = Vector3.new(0.4, 0.4, 0.4), Transparency = 1 })
-			tween(fx.BeamSpine, 0.20, { Size = Vector3.new(fx.BeamSpine.Size.X, 0.1, 0.1), Transparency = 1 })
-			tween(fx.BeamSheath, 0.22, { Size = Vector3.new(fx.BeamSheath.Size.X, 0.2, 0.2), Transparency = 1 })
 			tween(fx.BeamTipOrb, 0.18, { Size = Vector3.new(0.4, 0.4, 0.4), Transparency = 1 })
 			for _, r in { fx.WaveRing1, fx.WaveRing2, fx.WaveRing3 } do
 				tweenDisc(r, 0.18, 5.2, 1)
@@ -1159,14 +1357,35 @@ HANDLERS.Kamehameha = {
 HANDLERS.GenkiDama = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cSky = Color3.fromRGB(98, 224, 255)
+		local cDeep = Color3.fromRGB(22, 118, 255)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Ki", "Charge", 1.25)
+
 		local aRoot = rootOf(ctx.attacker)
 		local gy = groundY(ctx.attacker)
 		local chargeDur = math.max(0.65, (ctx.timing.Release or 1.38) - (ctx.timing.Charge or 0.35))
-		local skyCenter = aRoot.Position + Vector3.new(0, 6.2, 0)
+		local skyCenter = aRoot.Position + Vector3.new(0, 6.4, 0)
+		local footBase = Vector3.new(aRoot.Position.X, gy + 0.1, aRoot.Position.Z)
+
+		ImpactJuice.PlayArenaDarken(1.85, cDeep, 0.65)
+		MeshVfx.SpawnLevitatingRocks(worldVfx, footBase, 8.8, 10, chargeDur + 0.25)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(skyCenter), {
+			Color = cSky, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(1.6, 1.6, 1.6), ScaleEnd = Vector3.new(7.8, 7.8, 7.8), SpinRate = Vector3.new(1.2, 5.5, 2.2), Duration = chargeDur + 0.12, StartTrans = 0.22, EndTrans = 0.85,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, skyCenter, "EnergyPulse4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cSky, Count = 8, SizeStart = 2.6, SizeEnd = 6.5, Life = 0.55, Brightness = 4.8,
+		})
+		-- Raios celestes convergindo da arena para a Esfera Espiritual
+		for i = 1, 3 do
+			local ang = (i - 1) * (math.pi * 2 / 3)
+			local gPt = footBase + Vector3.new(math.cos(ang) * 7.5, 0.6, math.sin(ang) * 7.5)
+			MeshVfx.SpawnLightning(worldVfx, gPt, skyCenter, Color3.new(1, 1, 1), cSky, { Count = 1, Thickness = 0.14, Duration = 0.32 })
+		end
 
 		fx.Origin.CFrame = CFrame.new(skyCenter)
-		fx.Ground.CFrame = CFrame.new(aRoot.Position.X, gy + 0.1, aRoot.Position.Z)
+		fx.Ground.CFrame = CFrame.new(footBase)
 		setDisc(fx.CasterHalo, CFrame.new(aRoot.Position.X, gy + 0.08, aRoot.Position.Z), 2.5, 0.1)
 		tweenDisc(fx.CasterHalo, chargeDur, 7.8, 0.45)
 
@@ -1180,10 +1399,10 @@ HANDLERS.GenkiDama = {
 		fx.SpiritShell.Transparency = 0.24
 		fx.SpiritOuter.Transparency = 0.68
 
-		tween(fx.SpiritCore, chargeDur * 0.92, { Size = Vector3.new(3.5, 3.5, 3.5) }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-		tween(fx.SpiritShell, chargeDur * 0.92, { Size = Vector3.new(5.5, 5.5, 5.5) }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-		tween(fx.SpiritOuter, chargeDur * 0.92, { Size = Vector3.new(6.3, 6.3, 6.3) }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
-		tween(fx.Origin:FindFirstChild("SpiritLight"), chargeDur * 0.85, { Brightness = 3.6 })
+		tween(fx.SpiritCore, chargeDur * 0.92, { Size = Vector3.new(3.8, 3.8, 3.8) }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+		tween(fx.SpiritShell, chargeDur * 0.92, { Size = Vector3.new(5.8, 5.8, 5.8) }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+		tween(fx.SpiritOuter, chargeDur * 0.92, { Size = Vector3.new(6.8, 6.8, 6.8) }, Enum.EasingStyle.Sine, Enum.EasingDirection.Out)
+		tween(fx.Origin:FindFirstChild("SpiritLight"), chargeDur * 0.85, { Brightness = 3.8 })
 
 		setDisc(fx.OrbitRing1, CFrame.new(skyCenter) * CFrame.Angles(0.28, 0, 0.22), 2.4, 0.12)
 		setDisc(fx.OrbitRing2, CFrame.new(skyCenter) * CFrame.Angles(-0.32, 0.6, -0.25), 2.0, 0.16)
@@ -1194,12 +1413,17 @@ HANDLERS.GenkiDama = {
 		emit(fx.Origin, "SolarMotes", 16)
 		emit(fx.Ground, "CasterRise", 14)
 		emit(fx.SpiritCore, "CoreCorona", 3)
-		task.delay(chargeDur * 0.45, function()
-			if not ctx.alive then return end
-			emit(fx.Origin, "CelestialStreams", 30)
+		task.delay(chargeDur * 0.48, function()
+			if not ctx.alive or not alive(ctx.attacker) then return end
+			local sc2 = rootOf(ctx.attacker).Position + Vector3.new(0, 6.4, 0)
+			emit(fx.Origin, "CelestialStreams", 32)
 			emit(fx.Origin, "SolarMotes", 18)
 			emit(fx.Ground, "CasterRise", 14)
 			emit(fx.SpiritCore, "CoreCorona", 4)
+			MeshVfx.EmitFlipbook(worldVfx, sc2, "EnergyPulse4x4", {
+				Color1 = Color3.new(1, 1, 1), Color2 = cSky, Count = 9, SizeStart = 3.6, SizeEnd = 7.8, Life = 0.45, Brightness = 5.0,
+			})
+			MeshVfx.SpawnLightning(worldVfx, footBase + Vector3.new(4, 0.5, -3), sc2, Color3.new(1, 1, 1), cSky, { Count = 2, Thickness = 0.15, Duration = 0.28 })
 		end)
 
 		local spin = 0
@@ -1207,7 +1431,7 @@ HANDLERS.GenkiDama = {
 			if not ctx.alive or not alive(ctx.attacker) then return end
 			spin += dt * 4.5
 			local r = rootOf(ctx.attacker)
-			local sc = r.Position + Vector3.new(0, 6.2, 0)
+			local sc = r.Position + Vector3.new(0, 6.4, 0)
 			fx.Origin.CFrame = CFrame.new(sc)
 			fx.SpiritCore.Position = sc
 			fx.SpiritShell.Position = sc
@@ -1218,11 +1442,14 @@ HANDLERS.GenkiDama = {
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cSky = Color3.fromRGB(98, 224, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Ki", "Release", 1.25)
 		tweenDisc(fx.CasterHalo, 0.25, 9.0, 1)
 
 		local startPos = fx.SpiritCore.Position
@@ -1231,7 +1458,11 @@ HANDLERS.GenkiDama = {
 		local travel = math.max(0.24, (ctx.timing.Impact or 1.88) - (ctx.timing.Release or 1.38) - 0.02)
 
 		fx.SpiritCore.SpiritTrail.Enabled = true
-		emit(fx.SpiritCore, "CoreCorona", 4)
+		emit(fx.SpiritCore, "CoreCorona", 5)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.lookAt((startPos + endPos) * 0.5, endPos) * CFrame.Angles(math.pi / 2, 0, 0), {
+			Color = cSky, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(4.2, 6.0, 4.2), ScaleEnd = Vector3.new(10.5, 11.0, 10.5), SpinRate = Vector3.new(0, 12, 0), Duration = travel + 0.15, StartTrans = 0.28, EndTrans = 1,
+		})
+		MeshVfx.SpawnLightning(worldVfx, startPos, endPos, Color3.new(1, 1, 1), cSky, { Count = 3, Thickness = 0.20, Duration = travel })
 
 		local t0 = os.clock()
 		ctx.follow = RunService.RenderStepped:Connect(function()
@@ -1253,6 +1484,8 @@ HANDLERS.GenkiDama = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cSky = Color3.fromRGB(110, 228, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
@@ -1271,14 +1504,39 @@ HANDLERS.GenkiDama = {
 
 		fx.Hit.CFrame = CFrame.new(hitPos)
 		playSfx(fx.Hit, "ImpactSfx")
-		impactFrame(0.06, 0.28)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Ki", "Impact", 1.35)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Shatter", "Impact", 0.85)
+		ImpactJuice.PlayImpactFrame("Signature", cSky)
+		hitAllTargets(ctx, { Heavy = true, Crit = true, Color = cSky })
+
+		-- Supernova celeste 3D + cratera gigante na cor real da arena!
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.8, 0)), {
+			Color = cSky, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(4.2, 3.6, 4.2), ScaleEnd = Vector3.new(22.0, 16.5, 22.0), Duration = 0.56,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(floorCenter + Vector3.new(0, 0.4, 0)), {
+			Color = Color3.new(1, 1, 1), Color2 = cSky, ScaleStart = Vector3.new(3.5, 1.0, 3.5), ScaleEnd = Vector3.new(23.0, 2.6, 23.0), SpinRate = Vector3.new(0, 6, 0), Duration = 0.54,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(hitPos) * CFrame.Angles(0.32, 0, -0.24), {
+			Color = cSky, Color2 = Color3.fromRGB(255, 240, 160), ScaleStart = Vector3.new(2.8, 0.9, 2.8), ScaleEnd = Vector3.new(18.5, 2.0, 18.5), SpinRate = Vector3.new(0, -8, 0), Duration = 0.58,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cSky, Count = 12, SizeStart = 4.6, SizeEnd = 11.5, SpeedMin = 5, SpeedMax = 18, Life = 0.55, Brightness = 5.2,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "ImpactStar4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = Color3.fromRGB(255, 236, 145), Count = 10, SizeStart = 3.5, SizeEnd = 8.4, Life = 0.42, Brightness = 5.2,
+		})
+		MeshVfx.SpawnGroundImpact(worldVfx, floorCenter, { Radius = 12.2, RockCount = 16, Duration = 1.5, DustColor = cSky })
+		for i = 1, 4 do
+			local ang = (i - 1) * (math.pi * 0.5) + 0.4
+			MeshVfx.SpawnLightning(worldVfx, hitPos, floorCenter + Vector3.new(math.cos(ang) * 10, 4.5, math.sin(ang) * 10), Color3.new(1, 1, 1), cSky, { Count = 1, Thickness = 0.18, Duration = 0.34 })
+		end
+
 		emit(fx.Hit, "NovaStar", 8)
 		emit(fx.Hit, "SpiritShards", 46)
 		emit(fx.Hit, "CelestialMist", 30)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 14, 28)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 30)
 		shake(0.28, 0.62)
 
-		-- Domo em hemisferio (sem cilindro vertical no impacto)
 		fx.SupernovaCore.CFrame = CFrame.new(floorCenter + Vector3.new(0, 1.2, 0))
 		fx.SupernovaDome.CFrame = CFrame.new(floorCenter + Vector3.new(0, 1.2, 0))
 		fx.SupernovaCore.Size = Vector3.new(3.2, 3.2, 3.2)
@@ -1413,23 +1671,34 @@ HANDLERS.ComboMarcial = {
 		end
 
 		-- Hit 1: Jab Esquerdo (t = 0.00s do Release)
-		playSfx(fx.Hit, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Punch", "Release", 0.9, 1.25)
 		launchStrikeRibbon(leftHandPos(ctx.attacker), hitPos + Vector3.new(0, 0.3, 0), 0.14, -1.6, Color3.fromRGB(255, 195, 78), Color3.fromRGB(255, 252, 224))
 		task.delay(0.10, function()
 			if not ctx.alive or not burst then return end
-			burst(hitPos + Vector3.new(0, 0.3, 0), "rbxassetid://83184852649242", Color3.fromRGB(255, 250, 215), Color3.fromRGB(255, 178, 62), 20, 8, 22, 0.52, 0.04, 0.28, true)
+			VfxAssets.PlayElementalSfx(fx.Hit, "Punch", "Impact", 0.72, 1.28)
+			ImpactJuice.PlayHitReaction(ctx.target, ctx.attacker, { Heavy = false, Color = Color3.fromRGB(255, 232, 170) })
+			MeshVfx.EmitFlipbook(fx, hitPos + Vector3.new(0, 0.3, 0), "ImpactStar4x4", {
+				Color1 = Color3.fromRGB(255, 240, 185), Color2 = Color3.fromRGB(255, 162, 52), Count = 6, SizeStart = 1.6, SizeEnd = 3.2, Life = 0.24, Brightness = 4.0,
+			})
 			emit(fx.Hit, "ImpactSparks", 12)
 		end)
 
 		-- Hit 2: Cruzado Direito (t = +0.20s)
 		task.delay(0.20, function()
 			if not ctx.alive or not alive(ctx.attacker) then return end
-			playSfx(fx.Hit, "ReleaseSfx")
+			VfxAssets.PlayElementalSfx(fx.Hit, "Punch", "Release", 0.95, 1.08)
 			launchStrikeRibbon(handPos(ctx.attacker), hitPos + Vector3.new(0, 0.15, 0), 0.15, 1.9, Color3.fromRGB(255, 138, 46), Color3.fromRGB(255, 245, 200))
 			task.delay(0.11, function()
 				if not ctx.alive or not burst then return end
-				burst(hitPos + Vector3.new(0, 0.15, 0), "rbxassetid://83184852649242", Color3.fromRGB(255, 242, 196), Color3.fromRGB(255, 118, 38), 24, 10, 26, 0.62, 0.05, 0.32, true)
-				burst(hitPos, "rbxasset://textures/particles/fire_main.dds", Color3.fromRGB(255, 192, 84), Color3.fromRGB(255, 96, 36), 14, 4, 12, 0.9, 2.2, 0.34, false)
+				VfxAssets.PlayElementalSfx(fx.Hit, "Punch", "Impact", 0.85, 1.08)
+				ImpactJuice.PlayHitReaction(ctx.target, ctx.attacker, { Heavy = true, Color = Color3.fromRGB(255, 205, 125) })
+				MeshVfx.EmitFlipbook(fx, hitPos + Vector3.new(0, 0.15, 0), "Explosion4x4", {
+					Color1 = Color3.fromRGB(255, 210, 110), Color2 = Color3.fromRGB(255, 96, 36), Count = 6, SizeStart = 2.0, SizeEnd = 3.8, Life = 0.28, Brightness = 3.8,
+				})
+				MeshVfx.SpawnAnimatedMesh(fx, "ImpactRing", look, {
+					Color = Color3.fromRGB(255, 160, 58), Color2 = Color3.fromRGB(255, 248, 210),
+					ScaleStart = Vector3.new(1.0, 1.0, 1.0), ScaleEnd = Vector3.new(5.5, 5.5, 5.5), Duration = 0.24,
+				})
 				emit(fx.Hit, "ImpactSparks", 16)
 			end)
 		end)
@@ -1444,48 +1713,79 @@ HANDLERS.ComboMarcial = {
 	Impact = function(ctx)
 		local fx = ctx.fx
 		local hitPos = targetCenter(ctx.target)
-		fx.Hit.CFrame = CFrame.new(hitPos)
+		local aPos = rootOf(ctx.attacker).Position
+		local hitLook = CFrame.lookAt(hitPos, Vector3.new(aPos.X, hitPos.Y, aPos.Z))
+		fx.Hit.CFrame = hitLook
 		CombatAnimator.Hitstop(ctx.attacker, 0.055)
-		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Punch", "Impact", 1.15, 0.90)
 		emit(fx.Hit, "ImpactSparks", 28)
 		emit(fx.Hit, "DustPuff", 18)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 6, 16)
-		springShake(0.36, 0.26, 46, 12, 1.1)
-		fovPunch(-3.0, 0.05, 0.22)
-		if ctx._martialBurst then
-			ctx._martialBurst(hitPos, "rbxassetid://83184852649242", Color3.fromRGB(255, 252, 224), Color3.fromRGB(255, 128, 42), 34, 12, 32, 0.72, 0.04, 0.38, true)
-			ctx._martialBurst(hitPos, "rbxasset://textures/particles/fire_main.dds", Color3.fromRGB(255, 214, 108), Color3.fromRGB(255, 92, 32), 22, 6, 16, 1.1, 3.0, 0.42, false)
-			ctx._martialBurst(hitPos, "rbxasset://textures/particles/smoke_main.dds", Color3.fromRGB(255, 228, 178), Color3.fromRGB(190, 155, 120), 16, 6, 15, 1.3, 3.6, 0.48, false)
-		end
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 16)
+		springShake(0.40, 0.28, 46, 12, 1.2)
+		fovPunch(-3.2, 0.05, 0.22)
+		MeshVfx.EmitFlipbook(fx, hitPos, "ImpactStar4x4", {
+			Color1 = Color3.fromRGB(255, 252, 224), Color2 = Color3.fromRGB(255, 128, 42), Count = 8, SizeStart = 2.4, SizeEnd = 5.4, Life = 0.34, Brightness = 4.6,
+		})
+		MeshVfx.EmitFlipbook(fx, hitPos, "Explosion4x4", {
+			Color1 = Color3.fromRGB(255, 200, 92), Color2 = Color3.fromRGB(255, 86, 30), Count = 8, SizeStart = 2.2, SizeEnd = 4.8, Life = 0.36, Brightness = 3.8,
+		})
+		MeshVfx.SpawnAnimatedMesh(fx, "ShockDome", hitLook, {
+			Color = Color3.fromRGB(255, 152, 54), Color2 = Color3.fromRGB(255, 248, 210),
+			ScaleStart = Vector3.new(1.2, 1.2, 1.2), ScaleEnd = Vector3.new(7.8, 7.8, 7.8), Duration = 0.30,
+		})
+		MeshVfx.SpawnGroundImpact(fx, hitPos, { Radius = 5.5, RockCount = 6, Duration = 0.95 })
 	end,
 	Duration = 1.25,
 }
 
--- Carga de Ki (San, suporte +1 Ataque): postura concentrada com explosao dourada-celeste de aura
+-- Carga de Ki (San, suporte +1 Ataque): postura concentrada com explosao dourada-celeste de aura, pedras levitando e raios
 HANDLERS.CargaDeKi = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Buff", "Charge", 1.05)
 		local aRoot = rootOf(ctx.attacker)
+		local floorPos = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.08, aRoot.Position.Z)
 		fx.Origin.CFrame = CFrame.new(aRoot.Position)
-		emit(fx.Origin, "GatherKi", 26)
+		MeshVfx.SpawnLevitatingRocks(worldVfx, floorPos, 5.8, 7, 0.92)
+		emit(fx.Origin, "GatherKi", 28)
 		task.delay(0.32, function()
 			if not ctx.alive or not alive(ctx.attacker) then return end
 			fx.Origin.CFrame = CFrame.new(rootOf(ctx.attacker).Position)
-			emit(fx.Origin, "GatherKi", 26)
+			emit(fx.Origin, "GatherKi", 28)
 		end)
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cGold = Color3.fromRGB(255, 224, 92)
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Ki", "Release", 1.15)
 		local aRoot = rootOf(ctx.attacker)
 		local gy = groundY(ctx.attacker)
 		local floorPos = Vector3.new(aRoot.Position.X, gy + 0.08, aRoot.Position.Z)
 
 		fx.Origin.CFrame = CFrame.new(aRoot.Position)
-		emit(fx.Origin, "KiFlames", 34)
-		emit(fx.Origin, "KiSparks", 28)
-		pulseLight(fx.Origin:FindFirstChild("AuraLight"), 9, 18)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(floorPos + Vector3.new(0, 0.6, 0)), {
+			Color = cGold, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(2.2, 2.6, 2.2), ScaleEnd = Vector3.new(8.8, 10.5, 8.8), SpinRate = Vector3.new(0, 14, 0), Duration = 0.54, StartTrans = 0.22, EndTrans = 1,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(aRoot.Position + Vector3.new(0, 0.4, 0)), {
+			Color = cGold, Color2 = Color3.fromRGB(115, 224, 255), ScaleStart = Vector3.new(2.0, 2.8, 2.0), ScaleEnd = Vector3.new(7.4, 9.2, 7.4), SpinRate = Vector3.new(0, -8, 0), Duration = 0.48, StartTrans = 0.22, EndTrans = 1,
+		})
+		for i = 1, 3 do
+			local ang = (i - 1) * (math.pi * 2 / 3) + 0.3
+			local p0 = floorPos + Vector3.new(math.cos(ang) * 2.4, 0.4, math.sin(ang) * 2.4)
+			local p1 = aRoot.Position + Vector3.new(math.cos(ang + 1.0) * 1.4, 4.2, math.sin(ang + 1.0) * 1.4)
+			MeshVfx.SpawnLightning(worldVfx, p0, p1, Color3.new(1, 1, 1), cGold, { Count = 1, Thickness = 0.14, Duration = 0.30 })
+		end
+		MeshVfx.EmitFlipbook(worldVfx, aRoot.Position, "EnergyPulse4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cGold, Count = 7, SizeStart = 2.2, SizeEnd = 5.4, Life = 0.42, Brightness = 4.6,
+		})
+
+		emit(fx.Origin, "KiFlames", 36)
+		emit(fx.Origin, "KiSparks", 32)
+		pulseLight(fx.Origin:FindFirstChild("AuraLight"), 4.0, 20)
 		shake(0.16, 0.28)
 
 		fx.AuraDome.CFrame = CFrame.new(aRoot.Position + Vector3.new(0, 0.4, 0))
@@ -1502,7 +1802,7 @@ HANDLERS.CargaDeKi = {
 		local fx = ctx.fx
 		if alive(ctx.attacker) then
 			fx.Origin.CFrame = CFrame.new(rootOf(ctx.attacker).Position)
-			emit(fx.Origin, "KiFlames", 18)
+			emit(fx.Origin, "KiFlames", 20)
 		end
 	end,
 	Duration = 1.2,
@@ -1512,22 +1812,36 @@ HANDLERS.CargaDeKi = {
 HANDLERS.SocoSismico = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(205, 245, 255)
+		local cEdge = Color3.fromRGB(110, 214, 255)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Charge", 1.1)
 		local t0 = os.clock()
 		local chargeDur = math.max(0.5, (ctx.timing.Release or 1.28) - (ctx.timing.Charge or 0.20))
+
+		ImpactJuice.PlayArenaDarken(1.25, Color3.fromRGB(40, 132, 198), 0.42)
+		local aRoot = rootOf(ctx.attacker)
+		MeshVfx.SpawnLevitatingRocks(worldVfx, Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.08, aRoot.Position.Z), 5.6, 6, chargeDur)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(handPos(ctx.attacker)), {
+			Color = cEdge, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(0.8, 0.8, 0.8), ScaleEnd = Vector3.new(3.4, 3.4, 3.4), SpinRate = Vector3.new(5, 8, 2), Duration = chargeDur * 0.85, StartTrans = 0.24, EndTrans = 0.88,
+		})
 
 		fx.QuakeCore.Size = Vector3.new(0.25, 0.25, 0.25)
 		fx.QuakeBubble.Size = Vector3.new(0.55, 0.55, 0.55)
 		fx.QuakeCore.Transparency = 0.05
 		fx.QuakeBubble.Transparency = 0.28
-		tween(fx.QuakeCore, chargeDur * 0.85, { Size = Vector3.new(1.25, 1.25, 1.25) }, Enum.EasingStyle.Back)
-		tween(fx.QuakeBubble, chargeDur * 0.85, { Size = Vector3.new(2.55, 2.55, 2.55) }, Enum.EasingStyle.Back)
+		tween(fx.QuakeCore, chargeDur * 0.85, { Size = Vector3.new(1.3, 1.3, 1.3) }, Enum.EasingStyle.Back)
+		tween(fx.QuakeBubble, chargeDur * 0.85, { Size = Vector3.new(2.7, 2.7, 2.7) }, Enum.EasingStyle.Back)
 		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.45, { Brightness = 3.8 })
 
 		emit(fx.Origin, "TremorCompress", 24)
 		task.delay(chargeDur * 0.5, function()
-			if not ctx.alive then return end
+			if not ctx.alive or not alive(ctx.attacker) then return end
 			emit(fx.Origin, "TremorCompress", 26)
+			MeshVfx.EmitFlipbook(worldVfx, handPos(ctx.attacker), "EnergyPulse4x4", {
+				Color1 = Color3.new(1, 1, 1), Color2 = cIce, Count = 6, SizeStart = 1.6, SizeEnd = 3.6, Life = 0.34, Brightness = 4.6,
+			})
 		end)
 
 		ctx.follow = RunService.RenderStepped:Connect(function()
@@ -1543,11 +1857,16 @@ HANDLERS.SocoSismico = {
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(235, 250, 255)
+		local cEdge = Color3.fromRGB(115, 222, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Release", 1.2)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Punch", "Release", 0.9)
 
 		local aRoot = rootOf(ctx.attacker)
 		local endPos = targetCenter(ctx.target)
@@ -1557,15 +1876,19 @@ HANDLERS.SocoSismico = {
 		local crackPos = punchPos + dir * 1.15
 		local crackLook = CFrame.lookAt(crackPos, endPos)
 
-		-- Bolha explode no punho ao rachar o ar!
+		-- Bolha explode no punho + TRINCA ESPACIAL 3D Gura-Gura rasgando o ar!
 		tween(fx.QuakeCore, 0.14, { Size = Vector3.new(3.0, 3.0, 3.0), Transparency = 1 })
 		tween(fx.QuakeBubble, 0.16, { Size = Vector3.new(4.8, 4.8, 4.8), Transparency = 1 })
 		fx.Origin.CFrame = CFrame.new(crackPos)
 		emit(fx.Origin, "CrackSparks", 34)
-		pulseLight(fx.Origin:FindFirstChild("QuakeLight"), 9, 20)
+		pulseLight(fx.Origin:FindFirstChild("QuakeLight"), 4.0, 20)
 		shake(0.20, 0.42)
 
-		-- Rachadura de vidro gigante aberta em pleno ar!
+		MeshVfx.SpawnAirCrack(worldVfx, crackPos, dir, 6.2, 0.58, cIce, cEdge)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", crackLook * CFrame.Angles(math.pi / 2, 0, 0), {
+			Color = cIce, Color2 = cEdge, ScaleStart = Vector3.new(1.8, 0.7, 1.8), ScaleEnd = Vector3.new(10.8, 1.6, 10.8), Duration = 0.34,
+		})
+
 		setDisc(fx.AirCrackMain, crackLook * CFrame.Angles(math.pi / 2, 0, 0.18), 1.8, 0)
 		setDisc(fx.AirCrackCross, crackLook * CFrame.Angles(math.pi / 2, 0.55, -0.35), 1.5, 0.08)
 		tween(fx.AirCrackMain, 0.08, { Size = Vector3.new(9.2, 0.05, 9.2) }, Enum.EasingStyle.Back)
@@ -1575,7 +1898,6 @@ HANDLERS.SocoSismico = {
 			tweenDisc(fx.AirCrackCross, 0.35, 8.6, 1)
 		end)
 
-		-- Ondas de pressao sismica disparando ate o alvo
 		local travel = math.max(0.14, (ctx.timing.Impact or 1.48) - (ctx.timing.Release or 1.28))
 		for i, wName in ipairs({ "PressureWave1", "PressureWave2" }) do
 			local wave = fx[wName]
@@ -1594,17 +1916,31 @@ HANDLERS.SocoSismico = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(230, 250, 255)
+		local cEdge = Color3.fromRGB(115, 222, 255)
 		local hitPos = targetCenter(ctx.target)
+		local tRoot = rootOf(ctx.target)
+		local floorHit = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.08, tRoot.Position.Z)
 		local aPos = rootOf(ctx.attacker).Position
 		local hitLook = CFrame.lookAt(hitPos, Vector3.new(aPos.X, hitPos.Y, aPos.Z))
 
 		fx.Hit.CFrame = CFrame.new(hitPos)
 		playSfx(fx.Hit, "ImpactSfx")
-		impactFrame(0.05, 0.22)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Shatter", "Impact", 1.3)
+		ImpactJuice.PlayImpactFrame("Special", cIce)
+		hitAllTargets(ctx, { Heavy = true, Color = cEdge })
+
+		MeshVfx.SpawnAirCrack(worldVfx, hitPos, hitLook.LookVector, 7.6, 0.62, cIce, cEdge)
+		MeshVfx.SpawnGroundImpact(worldVfx, floorHit, { Radius = 9.0, RockCount = 12, Duration = 1.35, DustColor = cIce })
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cEdge, Count = 8, SizeStart = 3.0, SizeEnd = 7.6, SpeedMin = 4, SpeedMax = 15, Life = 0.42, Brightness = 4.8,
+		})
+
 		emit(fx.Hit, "ShatterBurst", 6)
-		emit(fx.Hit, "QuakeShards", 38)
+		emit(fx.Hit, "QuakeShards", 42)
 		emit(fx.Hit, "SeaMist", 24)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 11, 24)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 24)
 		shake(0.26, 0.56)
 
 		setDisc(fx.ImpactCrack, hitLook * CFrame.Angles(math.pi / 2, 0, -0.22), 2.4, 0)
@@ -1628,16 +1964,29 @@ HANDLERS.SocoSismico = {
 HANDLERS.CeuETerra = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(235, 250, 255)
+		local cSea = Color3.fromRGB(82, 204, 255)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Charge", 1.25)
+
 		local aRoot = rootOf(ctx.attacker)
 		local gy = groundY(ctx.attacker)
 		local chargeDur = math.max(0.6, (ctx.timing.Release or 1.38) - (ctx.timing.Charge or 0.28))
+		local footBase = Vector3.new(aRoot.Position.X, gy + 0.1, aRoot.Position.Z)
 
-		fx.Ground.CFrame = CFrame.new(aRoot.Position.X, gy + 0.1, aRoot.Position.Z)
+		ImpactJuice.PlayArenaDarken(1.78, Color3.fromRGB(24, 112, 185), 0.60)
+		MeshVfx.SpawnLevitatingRocks(worldVfx, footBase, 9.6, 12, chargeDur + 0.28)
+		MeshVfx.SpawnAirCrack(worldVfx, leftHandPos(ctx.attacker), aRoot.CFrame.LookVector, 4.6, chargeDur, cIce, cSea)
+		MeshVfx.SpawnAirCrack(worldVfx, handPos(ctx.attacker), aRoot.CFrame.LookVector, 4.6, chargeDur, cIce, cSea)
+		MeshVfx.SpawnLightning(worldVfx, leftHandPos(ctx.attacker), handPos(ctx.attacker), cIce, cSea, { Count = 2, Thickness = 0.15, Duration = 0.35 })
+
+		fx.Ground.CFrame = CFrame.new(footBase)
 		emit(fx.Ground, "SeaSpray", 18)
 		task.delay(chargeDur * 0.5, function()
-			if not ctx.alive then return end
-			emit(fx.Ground, "SeaSpray", 20)
+			if not ctx.alive or not alive(ctx.attacker) then return end
+			emit(fx.Ground, "SeaSpray", 22)
+			MeshVfx.SpawnLightning(worldVfx, leftHandPos(ctx.attacker), handPos(ctx.attacker), cIce, cSea, { Count = 3, Thickness = 0.18, Duration = 0.30 })
 		end)
 
 		for _, side in ipairs({ "Left", "Right" }) do
@@ -1651,7 +2000,7 @@ HANDLERS.CeuETerra = {
 			setDisc(crk, CFrame.new(aRoot.Position), 1.2, 0.05)
 			tween(crk, chargeDur * 0.75, { Size = Vector3.new(6.8, 0.05, 6.8) }, Enum.EasingStyle.Back)
 		end
-		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.5, { Brightness = 4.2 })
+		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.5, { Brightness = 4.0 })
 
 		local t0 = os.clock()
 		ctx.follow = RunService.RenderStepped:Connect(function()
@@ -1674,11 +2023,16 @@ HANDLERS.CeuETerra = {
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(235, 250, 255)
+		local cSea = Color3.fromRGB(82, 204, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Release", 1.3)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Water", "Release", 1.1)
 
 		for _, side in ipairs({ "Left", "Right" }) do
 			tween(fx[side .. "Core"], 0.18, { Size = Vector3.new(2.8, 2.8, 2.8), Transparency = 1 })
@@ -1686,24 +2040,6 @@ HANDLERS.CeuETerra = {
 			tweenDisc(fx[side .. "SkyCrack"], 0.28, 8.8, 1)
 		end
 		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.25, { Brightness = 0 })
-
-		-- Inclina brevemente o horizonte da camera (como Marineford inclinando!)
-		local cam = workspace.CurrentCamera
-		if cam and cam.CameraType == Enum.CameraType.Scriptable and not lowQuality() then
-			for _, t in activeTiltTweens do
-				t:Cancel()
-			end
-			table.clear(activeTiltTweens)
-			ensureCamDriver()
-			local tt1 = tween(camTiltValue, 0.16, { Value = 6.5 }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-			table.insert(activeTiltTweens, tt1)
-			task.delay(0.32, function()
-				if cam.CameraType == Enum.CameraType.Scriptable then
-					local tt2 = tween(camTiltValue, 0.24, { Value = 0 }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-					table.insert(activeTiltTweens, tt2)
-				end
-			end)
-		end
 
 		local aRoot, tRoot = rootOf(ctx.attacker), rootOf(ctx.target)
 		local gy = groundY(ctx.attacker)
@@ -1714,6 +2050,23 @@ HANDLERS.CeuETerra = {
 		local dir = (eFloor - sFloor).Unit
 		local right = dir:Cross(Vector3.yAxis)
 		local travel = math.max(0.20, (ctx.timing.Impact or 1.72) - (ctx.timing.Release or 1.38))
+
+		-- Duas trincas espaciais gigantes rasgando o ceu nos flancos + estacas sismicas subindo pelo caminho!
+		MeshVfx.SpawnAirCrack(worldVfx, midFloor - right * 5.2 + Vector3.new(0, 4.2, 0), dir, 8.2, 0.65, cIce, cSea)
+		MeshVfx.SpawnAirCrack(worldVfx, midFloor + right * 5.2 + Vector3.new(0, 4.2, 0), dir, 8.2, 0.65, cIce, cSea)
+		for k = 1, 3 do
+			local u = k / 3.5
+			local sp = sFloor:Lerp(eFloor, u)
+			task.delay((k - 1) * (travel * 0.28), function()
+				if not ctx.alive then return end
+				MeshVfx.SpawnAnimatedMesh(worldVfx, "RockSpike", CFrame.new(sp + Vector3.new(0, 1.4, 0)) * CFrame.Angles(0, k * 1.4, 0), {
+					Color = Color3.fromRGB(142, 224, 255), Color2 = cIce, ScaleStart = Vector3.new(1.8, 0.6, 1.8), ScaleEnd = Vector3.new(3.6, 6.2, 3.6), Duration = 0.45, StartTrans = 0.12, EndTrans = 1,
+				})
+				MeshVfx.EmitFlipbook(worldVfx, sp + Vector3.new(0, 1.6, 0), "WaterSplash4x4", {
+					Color1 = cIce, Color2 = cSea, Count = 7, SizeStart = 2.4, SizeEnd = 5.8, SpeedMin = 5, SpeedMax = 14, Life = 0.42, Brightness = 4.2,
+				})
+			end)
+		end
 
 		-- Fenda tectonica abrindo no chao ate o inimigo
 		setDisc(fx.FaultFissure, CFrame.lookAt(midFloor, eFloor), 2.0, 0.02)
@@ -1744,20 +2097,49 @@ HANDLERS.CeuETerra = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(235, 250, 255)
+		local cSea = Color3.fromRGB(82, 204, 255)
 		local tRoot = rootOf(ctx.target)
 		local floorCenter = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.09, tRoot.Position.Z)
 		local hitPos = floorCenter + Vector3.new(0, 2.2, 0)
 
 		fx.Hit.CFrame = CFrame.new(hitPos)
 		playSfx(fx.Hit, "ImpactSfx")
-		impactFrame(0.06, 0.28)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Shatter", "Impact", 1.35)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Water", "Impact", 1.15)
+		ImpactJuice.PlayImpactFrame("Signature", cIce)
+		hitAllTargets(ctx, { Heavy = true, Crit = true, Color = cSea })
+
+		-- Cataclisma duplo: ShockDome + AirCrack + 4 RockSpikes + cratera gigante + WaterSplash!
+		MeshVfx.SpawnAirCrack(worldVfx, hitPos + Vector3.new(0, 1.5, 0), Vector3.new(1, 0.15, 0), 9.5, 0.72, cIce, cSea)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.8, 0)), {
+			Color = cSea, Color2 = cIce, ScaleStart = Vector3.new(4.2, 3.6, 4.2), ScaleEnd = Vector3.new(23.0, 17.0, 23.0), Duration = 0.56,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.5, 0)), {
+			Color = cIce, Color2 = cSea, ScaleStart = Vector3.new(2.8, 2.4, 2.8), ScaleEnd = Vector3.new(16.5, 13.0, 16.5), Duration = 0.44,
+		})
+		for i = 1, 4 do
+			local ang = (i - 1) * (math.pi * 0.5) + 0.35
+			local sp = floorCenter + Vector3.new(math.cos(ang) * 5.2, 1.4, math.sin(ang) * 5.2)
+			MeshVfx.SpawnAnimatedMesh(worldVfx, "RockSpike", CFrame.new(sp) * CFrame.Angles(0, ang, math.rad(14)), {
+				Color = cSea, Color2 = cIce, ScaleStart = Vector3.new(2.0, 0.8, 2.0), ScaleEnd = Vector3.new(4.4, 7.8, 4.4), Duration = 0.58, StartTrans = 0.14, EndTrans = 1,
+			})
+		end
+		MeshVfx.SpawnGroundImpact(worldVfx, floorCenter, { Radius = 13.5, RockCount = 18, Duration = 1.6, DustColor = cIce })
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "WaterSplash4x4", {
+			Color1 = cIce, Color2 = cSea, Count = 12, SizeStart = 4.2, SizeEnd = 10.5, SpeedMin = 6, SpeedMax = 20, Life = 0.54, Brightness = 4.6,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cSea, Count = 10, SizeStart = 3.8, SizeEnd = 9.5, SpeedMin = 5, SpeedMax = 18, Life = 0.50, Brightness = 5.0,
+		})
+
 		emit(fx.Hit, "CrackFlash", 8)
 		emit(fx.Hit, "EruptShards", 46)
 		emit(fx.Hit, "GeyserMist", 32)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 14, 30)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 30)
 		shake(0.30, 0.68)
 
-		-- Cratera sismica + geiser oceanico sob o inimigo!
 		setDisc(fx.CraterCrack1, CFrame.new(floorCenter), 3.0, 0)
 		setDisc(fx.CraterCrack2, CFrame.new(floorCenter + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0.9, 0), 2.8, 0.05)
 		tween(fx.CraterCrack1, 0.12, { Size = Vector3.new(14.5, 0.05, 14.5) }, Enum.EasingStyle.Back)
@@ -1802,6 +2184,7 @@ HANDLERS.CorteMurakumo = {
 			setBackBisentoHidden(ctx.attacker, false)
 		end
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Blade", "Charge", 1.05)
 		tween(fx.Origin:FindFirstChild("BladeLight"), 0.25, { Brightness = 4 })
 		emit(fx.Origin, "BladeGather", 22)
 
@@ -1827,11 +2210,15 @@ HANDLERS.CorteMurakumo = {
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(220, 248, 255)
+		local cCyan = Color3.fromRGB(115, 222, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Blade", "Release", 1.15)
 		tween(fx.BisentoShaft, 0.18, { Transparency = 1 })
 		tween(fx.BisentoBlade, 0.18, { Transparency = 1 })
 		tween(fx.BladeQuakeOrb, 0.18, { Size = Vector3.new(3.6, 3.6, 3.6), Transparency = 1 })
@@ -1842,6 +2229,10 @@ HANDLERS.CorteMurakumo = {
 		local endPos = targetCenter(ctx.target)
 		local travel = math.max(0.16, (ctx.timing.Impact or 1.15) - (ctx.timing.Release or 0.85))
 		local lookCF = CFrame.lookAt(startPos, endPos)
+
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "SlashCrescent", lookCF * CFrame.Angles(0, 0, math.rad(-14)), {
+			Color = cCyan, Color2 = cIce, ScaleStart = Vector3.new(3.6, 1.8, 3.6), ScaleEnd = Vector3.new(11.5, 2.8, 11.5), SpinRate = Vector3.new(0, 14, 0), Duration = travel + 0.16,
+		})
 
 		setDisc(fx.SlashWave, lookCF * CFrame.Angles(0, 0, math.rad(-14)), 5.8, 0.02)
 		setDisc(fx.SlashWake, lookCF * CFrame.Angles(0, 0, math.rad(14)), 4.8, 0.16)
@@ -1866,20 +2257,38 @@ HANDLERS.CorteMurakumo = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cIce = Color3.fromRGB(225, 248, 255)
+		local cCyan = Color3.fromRGB(115, 222, 255)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		local hitPos = targetCenter(ctx.target)
+		local aPos = rootOf(ctx.attacker).Position
+		local hitLook = CFrame.lookAt(hitPos, Vector3.new(aPos.X, hitPos.Y, aPos.Z))
 		fx.SlashWave.SlashTrail.Enabled = false
 		tweenDisc(fx.SlashWave, 0.14, 10.2, 1)
 		tweenDisc(fx.SlashWake, 0.14, 8.8, 1)
 
 		fx.Hit.CFrame = CFrame.new(hitPos)
 		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Blade", "Impact", 1.15)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Shatter", "Impact", 0.85)
+		ImpactJuice.PlayImpactFrame("Crit", cIce)
+		hitAllTargets(ctx, { Heavy = true, Color = cCyan })
+
+		MeshVfx.SpawnAirCrack(worldVfx, hitPos, hitLook.LookVector, 5.8, 0.48, cIce, cCyan)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "SlashCrescent", hitLook * CFrame.Angles(0, 0, math.rad(64)), {
+			Color = cCyan, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(2.8, 1.8, 2.8), ScaleEnd = Vector3.new(10.5, 2.6, 10.5), SpinRate = Vector3.new(0, -14, 0), Duration = 0.30,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "SlashArc4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cCyan, Count = 8, SizeStart = 3.0, SizeEnd = 6.6, Life = 0.34, Brightness = 4.8,
+		})
+
 		emit(fx.Hit, "SlashStar", 6)
-		emit(fx.Hit, "CutSparks", 28)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 9, 18)
+		emit(fx.Hit, "CutSparks", 32)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 20)
 		shake(0.18, 0.38)
 
 		fx.SlashCut.CFrame = CFrame.new(hitPos) * CFrame.Angles(0, 0, math.rad(68))
@@ -1896,37 +2305,63 @@ HANDLERS.CorteMurakumo = {
 	Duration = 1.3,
 }
 
--- Haki do Conquistador (Barba Branca, suporte +1 Ataque): relampagos rubro-negros imperiais e pressao esmagadora!
+-- Haki do Conquistador (Barba Branca, suporte +1 Ataque): relampagos rubro-negros 3D imperiais e pressao esmagadora!
 HANDLERS.HakiDoConquistador = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Dark", "Charge", 1.15)
 		local aRoot = rootOf(ctx.attacker)
+		local floorPos = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.08, aRoot.Position.Z)
+		ImpactJuice.PlayArenaDarken(1.22, Color3.fromRGB(168, 14, 34), 0.56)
+		MeshVfx.SpawnLevitatingRocks(worldVfx, floorPos, 7.6, 8, 0.85)
 		fx.Origin.CFrame = CFrame.new(aRoot.Position)
-		emit(fx.Origin, "DarkFlames", 18)
-		emit(fx.Origin, "HakiBolts", 6)
+		emit(fx.Origin, "DarkFlames", 22)
+		emit(fx.Origin, "HakiBolts", 8)
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cBlack = Color3.fromRGB(18, 4, 8)
+		local cCrim = Color3.fromRGB(242, 20, 48)
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Dark", "Release", 1.25)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Impact", 0.95)
 		local aRoot = rootOf(ctx.attacker)
 		local gy = groundY(ctx.attacker)
 		local floorPos = Vector3.new(aRoot.Position.X, gy + 0.08, aRoot.Position.Z)
+		local centerPos = aRoot.Position + Vector3.new(0, 0.8, 0)
 
 		fx.Origin.CFrame = CFrame.new(aRoot.Position)
-		emit(fx.Origin, "HakiBolts", 14)
-		emit(fx.Origin, "DarkFlames", 28)
-		emit(fx.Origin, "CrimsonSparks", 32)
-		pulseLight(fx.Origin:FindFirstChild("HakiLight"), 10, 22)
-		impactFrame(0.04, 0.18)
-		shake(0.22, 0.44)
+		emit(fx.Origin, "HakiBolts", 16)
+		emit(fx.Origin, "DarkFlames", 32)
+		emit(fx.Origin, "CrimsonSparks", 36)
+		pulseLight(fx.Origin:FindFirstChild("HakiLight"), 4.0, 24)
+		ImpactJuice.PlayImpactFrame("Special", cCrim)
+		shake(0.24, 0.48)
+
+		-- 6 relampagos 3D rubro-negros de Haki do Conquistador rasgando a arena ao redor!
+		for i = 1, 6 do
+			local ang = (i - 1) * (math.pi * 2 / 6) + 0.25
+			local pEnd = floorPos + Vector3.new(math.cos(ang) * (7.5 + (i % 2) * 3.5), 2.5 + (i % 3) * 2.2, math.sin(ang) * (7.5 + (i % 2) * 3.5))
+			MeshVfx.SpawnLightning(worldVfx, centerPos, pEnd, cBlack, cCrim, { Count = 2, Thickness = 0.22, Duration = 0.38, BranchChance = 0.55 })
+		end
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorPos + Vector3.new(0, 0.6, 0)), {
+			Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(2.8, 2.4, 2.8), ScaleEnd = Vector3.new(17.5, 13.0, 17.5), Duration = 0.50, StartTrans = 0.16, EndTrans = 1,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(floorPos + Vector3.new(0, 0.25, 0)), {
+			Color = cCrim, Color2 = cBlack, ScaleStart = Vector3.new(2.4, 0.8, 2.4), ScaleEnd = Vector3.new(18.5, 1.8, 18.5), SpinRate = Vector3.new(0, 9, 0), Duration = 0.50,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, centerPos, "Electric4x4", {
+			Color1 = cCrim, Color2 = cBlack, Count = 10, SizeStart = 2.6, SizeEnd = 6.8, SpeedMin = 5, SpeedMax = 16, Life = 0.44, Brightness = 4.6,
+		})
 
 		fx.ConquerorDome.CFrame = CFrame.new(aRoot.Position + Vector3.new(0, 0.5, 0))
 		fx.ConquerorDome.Size = Vector3.new(2.6, 2.6, 2.6)
 		fx.ConquerorDome.Transparency = 0.16
 		tween(fx.ConquerorDome, 0.48, { Size = Vector3.new(12.0, 10.5, 12.0), Transparency = 1 })
 
-		-- 4 relampagos 3D rubro-negros saltando em volta do Barba Branca
 		for i = 1, 4 do
 			local bolt = fx["BoltArc" .. i]
 			local ang = (i - 0.5) * (math.pi * 0.5)
@@ -1947,7 +2382,7 @@ HANDLERS.HakiDoConquistador = {
 		local fx = ctx.fx
 		if alive(ctx.attacker) then
 			fx.Origin.CFrame = CFrame.new(rootOf(ctx.attacker).Position)
-			emit(fx.Origin, "HakiBolts", 8)
+			emit(fx.Origin, "HakiBolts", 10)
 		end
 	end,
 	Duration = 1.4,
@@ -2025,13 +2460,24 @@ HANDLERS.CorteBasico = {
 		tweenDisc(fx.SlashArc, 0.12, 8.2, 1)
 
 		fx.Hit.CFrame = hitLook
-		playSfx(fx.Hit, "ImpactSfx")
-		CombatAnimator.Hitstop(ctx.attacker, 0.045)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Blade", "Impact", 1.0, 1.12)
+		CombatAnimator.Hitstop(ctx.attacker, 0.048)
 		emit(fx.Hit, "SlashStar", 4)
 		emit(fx.Hit, "SteelSparks", 24)
 		emit(fx.Hit, "HitDust", 12)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 3.4, 14)
-		springShake(0.28, 0.24, 46, 13, 0.8)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 3.8, 15)
+		springShake(0.30, 0.24, 46, 13, 0.9)
+		MeshVfx.SpawnAnimatedMesh(fx, "SlashCrescent", hitLook * CFrame.Angles(0, 0, math.rad(-32)), {
+			Color = Color3.fromRGB(150, 224, 255), Color2 = Color3.new(1, 1, 1),
+			ScaleStart = Vector3.new(2.2, 1.4, 2.2), ScaleEnd = Vector3.new(7.4, 2.0, 7.4),
+			SpinRate = Vector3.new(0, 10, 0), Duration = 0.26,
+		})
+		MeshVfx.EmitFlipbook(fx, hitPos, "SlashArc4x4", {
+			Color1 = Color3.fromRGB(215, 244, 255), Color2 = Color3.fromRGB(108, 198, 255), Count = 6, SizeStart = 2.6, SizeEnd = 5.0, Life = 0.28, Brightness = 4.4,
+		})
+		MeshVfx.EmitFlipbook(fx, hitPos, "ImpactStar4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = Color3.fromRGB(145, 220, 255), Count = 6, SizeStart = 1.6, SizeEnd = 3.8, Life = 0.26, Brightness = 4.2,
+		})
 
 		-- Rasgo neon diagonal limpo atravessando o inimigo
 		fx.SlashMark.CFrame = hitLook * CFrame.new(0, 0.1, -0.7) * CFrame.Angles(0, 0, math.rad(42))
@@ -2111,11 +2557,27 @@ HANDLERS.CorteCruzado = {
 		local hitLook = CFrame.lookAt(hitPos, Vector3.new(aPos.X, hitPos.Y, aPos.Z))
 
 		fx.Hit.CFrame = hitLook
-		playSfx(fx.Hit, "ImpactSfx")
-		CombatAnimator.Hitstop(ctx.attacker, 0.055)
-		animeImpactFrame(Color3.fromRGB(220, 245, 255), 0.035, 0.16, false)
-		fovPunch(-3.4, 0.05, 0.22)
-		springShake(0.42, 0.30, 44, 11, 1.3)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Blade", "Impact", 1.15, 0.98)
+		CombatAnimator.Hitstop(ctx.attacker, 0.058)
+		ImpactJuice.PlayImpactFrame("Crit", Color3.fromRGB(185, 238, 255))
+		fovPunch(-3.6, 0.05, 0.22)
+		springShake(0.44, 0.30, 44, 11, 1.4)
+		MeshVfx.SpawnAnimatedMesh(fx, "SlashCrescent", hitLook * CFrame.Angles(0, 0, math.rad(42)), {
+			Color = Color3.fromRGB(130, 218, 255), Color2 = Color3.new(1, 1, 1),
+			ScaleStart = Vector3.new(2.4, 1.5, 2.4), ScaleEnd = Vector3.new(8.6, 2.2, 8.6),
+			SpinRate = Vector3.new(0, 12, 0), Duration = 0.28,
+		})
+		MeshVfx.SpawnAnimatedMesh(fx, "SlashCrescent", hitLook * CFrame.Angles(0, 0, math.rad(-42)), {
+			Color = Color3.fromRGB(210, 245, 255), Color2 = Color3.fromRGB(115, 210, 255),
+			ScaleStart = Vector3.new(2.4, 1.5, 2.4), ScaleEnd = Vector3.new(8.6, 2.2, 8.6),
+			SpinRate = Vector3.new(0, -12, 0), Duration = 0.30,
+		})
+		MeshVfx.EmitFlipbook(fx, hitPos, "SlashArc4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = Color3.fromRGB(115, 212, 255), Count = 8, SizeStart = 3.0, SizeEnd = 6.0, Life = 0.32, Brightness = 4.6,
+		})
+		MeshVfx.EmitFlipbook(fx, hitPos, "ImpactStar4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = Color3.fromRGB(165, 232, 255), Count = 8, SizeStart = 2.2, SizeEnd = 4.8, Life = 0.30, Brightness = 4.5,
+		})
 
 		emit(fx.Hit, "CrossStar", 6)
 		emit(fx.Hit, "CrossSparks", 32)
@@ -2151,32 +2613,52 @@ HANDLERS.CorteCruzado = {
 HANDLERS.Senbonzakura = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cPink = Color3.fromRGB(255, 134, 198)
+		local cSoft = Color3.fromRGB(255, 224, 240)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Blade", "Charge", 1.1)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Wind", "Charge", 0.85)
+		ImpactJuice.PlayArenaDarken(1.18, Color3.fromRGB(185, 42, 118), 0.38)
+
 		local hp = handPos(ctx.attacker) + Vector3.new(0, 1.0, 0)
 		fx.Origin.CFrame = CFrame.new(hp)
 		setDisc(fx.DisperseRing, CFrame.new(hp) * CFrame.Angles(0.2, 0, 0.15), 0.9, 0.05)
 		tweenDisc(fx.DisperseRing, 0.45, 5.2, 1)
-		emit(fx.Origin, "PetalBurstOrigin", 26)
-		emit(fx.Origin, "BladeGlints", 12)
-		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.2, 13)
+		emit(fx.Origin, "PetalBurstOrigin", 28)
+		emit(fx.Origin, "BladeGlints", 14)
+		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.4, 14)
 
-		-- Mantem a nuvem de petalas acompanhando a mao durante a dissolucao
+		MeshVfx.EmitFlipbook(worldVfx, hp, "PetalSwirl4x4", {
+			Color1 = cSoft, Color2 = cPink, Count = 10, SizeStart = 1.6, SizeEnd = 4.2, SpeedMin = 3, SpeedMax = 10, Life = 0.45, Brightness = 4.4,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(hp), {
+			Color = cPink, Color2 = cSoft, ScaleStart = Vector3.new(0.9, 0.9, 0.9), ScaleEnd = Vector3.new(4.0, 4.0, 4.0), SpinRate = Vector3.new(2, 8, 0), Duration = 0.42, StartTrans = 0.24, EndTrans = 1,
+		})
+
 		ctx.follow = RunService.RenderStepped:Connect(function()
 			if not ctx.alive or not alive(ctx.attacker) then return end
 			fx.Origin.CFrame = CFrame.new(handPos(ctx.attacker) + Vector3.new(0, 0.6, 0))
 		end)
 		task.delay(0.22, function()
-			if not ctx.alive then return end
-			emit(fx.Origin, "PetalBurstOrigin", 20)
+			if not ctx.alive or not alive(ctx.attacker) then return end
+			emit(fx.Origin, "PetalBurstOrigin", 22)
+			MeshVfx.EmitFlipbook(worldVfx, handPos(ctx.attacker) + Vector3.new(0, 0.6, 0), "PetalSwirl4x4", {
+				Color1 = cSoft, Color2 = cPink, Count = 8, SizeStart = 1.8, SizeEnd = 4.5, Life = 0.38, Brightness = 4.4,
+			})
 		end)
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cPink = Color3.fromRGB(255, 134, 198)
+		local cSoft = Color3.fromRGB(255, 226, 242)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
 		end
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Wind", "Release", 1.15)
 
 		local startPos = handPos(ctx.attacker) + Vector3.new(0, 0.4, 0)
 		local endPos = targetCenter(ctx.target)
@@ -2191,16 +2673,27 @@ HANDLERS.Senbonzakura = {
 		fx.StreamHead.StreamPetals.Enabled = true
 		fx.StreamHead.StreamGlints.Enabled = true
 
+		local mb = MeshVfx.SpawnMultiBeam(worldVfx, startPos, startPos + lookCF.LookVector * 1.5, cSoft, cPink, { Width = 2.1, TextureSpeed = 6.5 })
+		ctx.multiBeam = mb
+		ctx.onCleanup = function()
+			if ctx.multiBeam then
+				ctx.multiBeam.FadeOut(0.15)
+				ctx.multiBeam = nil
+			end
+		end
+
 		local t0 = os.clock()
 		ctx.follow = RunService.RenderStepped:Connect(function()
 			if not ctx.alive then return end
 			local a = math.clamp((os.clock() - t0) / travel, 0, 1)
 			local eased = 1 - (1 - a) * (1 - a)
-			-- Curva graciosa em S das petalas da Senbonzakura!
 			local arcX = math.sin(a * math.pi) * 2.6
 			local arcY = math.sin(a * math.pi) * 1.4
 			local pos = startPos:Lerp(endPos, eased) + right * arcX + Vector3.new(0, arcY, 0)
 			fx.StreamHead.CFrame = CFrame.lookAt(pos, endPos + Vector3.new(0, 0.2, 0))
+			if ctx.multiBeam then
+				ctx.multiBeam.SetEndpoints(startPos, pos)
+			end
 			if a >= 1 and ctx.follow then
 				ctx.follow:Disconnect()
 				ctx.follow = nil
@@ -2209,6 +2702,9 @@ HANDLERS.Senbonzakura = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cPink = Color3.fromRGB(255, 134, 198)
+		local cSoft = Color3.fromRGB(255, 228, 244)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
@@ -2219,6 +2715,10 @@ HANDLERS.Senbonzakura = {
 
 		fx.StreamHead.StreamPetals.Enabled = false
 		fx.StreamHead.StreamGlints.Enabled = false
+		if ctx.multiBeam then
+			ctx.multiBeam.FadeOut(0.20)
+			ctx.multiBeam = nil
+		end
 		task.delay(0.18, function()
 			if fx.StreamStart and fx.StreamStart.Parent then
 				fx.StreamStart.SakuraRibbonCore.Enabled = false
@@ -2228,17 +2728,40 @@ HANDLERS.Senbonzakura = {
 
 		fx.Hit.CFrame = hitLook
 		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Blade", "Impact", 1.2)
 		CombatAnimator.Hitstop(ctx.attacker, 0.05)
-		animeImpactFrame(Color3.fromRGB(255, 206, 232), 0.04, 0.18, false)
+		ImpactJuice.PlayImpactFrame("Special", cPink)
+		hitAllTargets(ctx, { Heavy = true, Color = cPink })
 		fovPunch(-4.5, 0.055, 0.24)
 		springShake(0.46, 0.32, 42, 10.5, 1.5)
 
+		-- Redemoinho de petalas + 3 cortes SlashCrescent 3D em cascata rapida!
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(hitPos), {
+			Color = cPink, Color2 = cSoft, ScaleStart = Vector3.new(2.2, 2.0, 2.2), ScaleEnd = Vector3.new(10.5, 8.8, 10.5), SpinRate = Vector3.new(0, 12, 0), Duration = 0.52, StartTrans = 0.22, EndTrans = 1,
+		})
+		for i, deg in ipairs({ 36, -42, 14 }) do
+			task.delay((i - 1) * 0.055, function()
+				if not ctx.alive then return end
+				MeshVfx.SpawnAnimatedMesh(worldVfx, "SlashCrescent", hitLook * CFrame.Angles(0, 0, math.rad(deg)), {
+					Color = cPink, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(2.4, 1.6, 2.4), ScaleEnd = Vector3.new(9.4, 2.4, 9.4), SpinRate = Vector3.new(0, if i % 2 == 0 then -14 else 14, 0), Duration = 0.28,
+				})
+				MeshVfx.EmitFlipbook(worldVfx, hitPos, "SlashArc4x4", {
+					Color1 = Color3.new(1, 1, 1), Color2 = cPink, Count = 6, SizeStart = 2.8, SizeEnd = 6.2, Life = 0.30, Brightness = 4.8,
+				})
+			end)
+		end
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "PetalSwirl4x4", {
+			Color1 = cSoft, Color2 = cPink, Count = 14, SizeStart = 2.6, SizeEnd = 6.8, SpeedMin = 5, SpeedMax = 16, Life = 0.52, Brightness = 4.6,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "ImpactStar4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cPink, Count = 8, SizeStart = 2.2, SizeEnd = 5.2, Life = 0.32, Brightness = 4.8,
+		})
+
 		emit(fx.Hit, "HitStar", 6)
-		emit(fx.Hit, "HitPetals", 48)
-		emit(fx.Hit, "HitSparks", 26)
+		emit(fx.Hit, "HitPetals", 52)
+		emit(fx.Hit, "HitSparks", 28)
 		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 18)
 
-		-- 4 cortes luminosos rosados em cascata rapida (mil laminas retalhando!)
 		local cutAngles = { 34, -46, 12, -22 }
 		local cutOffsets = {
 			Vector3.new(-0.4, 0.5, -0.7),
@@ -2273,7 +2796,13 @@ HANDLERS.Senbonzakura = {
 HANDLERS.SenbonzakuraKageyoshi = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cPink = Color3.fromRGB(255, 118, 192)
+		local cSoft = Color3.fromRGB(255, 224, 240)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Blade", "Charge", 1.25)
+		ImpactJuice.PlayArenaDarken(1.85, Color3.fromRGB(168, 28, 104), 0.56)
+
 		local aRoot = rootOf(ctx.attacker)
 		local tRoot = rootOf(ctx.target)
 		local gy = groundY(ctx.attacker)
@@ -2288,19 +2817,20 @@ HANDLERS.SenbonzakuraKageyoshi = {
 			right = right.Unit
 		end
 
-		-- Anel luminoso de absorcao quando a katana cai e afunda no piso
 		local dropPos = sFloor + dir * 2.1
 		fx.Origin.CFrame = CFrame.new(dropPos + Vector3.new(0, 0.4, 0))
 		setDisc(fx.FloorRipple, CFrame.new(dropPos), 0.8, 0.02)
 		task.delay(0.26, function()
 			if not ctx.alive then return end
 			tweenDisc(fx.FloorRipple, 0.55, 7.6, 1)
-			emit(fx.Origin, "DropPetals", 16)
-			pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.4, 16)
+			emit(fx.Origin, "DropPetals", 18)
+			pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.6, 16)
 			springShake(0.22, 0.28, 36, 10, 0.5)
+			MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(dropPos + Vector3.new(0, 0.15, 0)), {
+				Color = cPink, Color2 = cSoft, ScaleStart = Vector3.new(1.2, 0.5, 1.2), ScaleEnd = Vector3.new(9.2, 1.2, 9.2), Duration = 0.52,
+			})
 		end)
 
-		-- 6 Laminas Espectrais Gigantes subindo em duas fileiras majestosas nos flancos da arena!
 		ctx.bladeTopPositions = {}
 		local arenaSpan = math.clamp((eFloor - sFloor).Magnitude, 8, 22)
 		for i = 1, 6 do
@@ -2326,14 +2856,22 @@ HANDLERS.SenbonzakuraKageyoshi = {
 				rim.Transparency = 0.34
 				tween(blade, 0.32, { CFrame = bCF }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 				tween(rim, 0.32, { CFrame = bCF }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+				MeshVfx.SpawnGroundImpact(worldVfx, basePos, { Radius = 2.8, RockCount = 3, Duration = 0.75, DustColor = cSoft })
+				MeshVfx.EmitFlipbook(worldVfx, basePos + Vector3.new(0, 2.2, 0), "PetalSwirl4x4", {
+					Color1 = cSoft, Color2 = cPink, Count = 5, SizeStart = 1.6, SizeEnd = 3.8, Life = 0.42, Brightness = 4.2,
+				})
 			end)
 		end
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cPink = Color3.fromRGB(255, 118, 192)
+		local cSoft = Color3.fromRGB(255, 228, 244)
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Wind", "Release", 1.3)
+		VfxAssets.PlayElementalSfx(fx.Origin, "Shatter", "Release", 0.75)
 
-		-- Todas as 6 laminas gigantes estilhacam em luz branca e milhares de petalas simultaneamente!
 		local positions = ctx.bladeTopPositions or {}
 		for i = 1, 6 do
 			local blade = fx["GiantBlade" .. i]
@@ -2342,8 +2880,11 @@ HANDLERS.SenbonzakuraKageyoshi = {
 			tween(rim, 0.18, { Size = rim.Size + Vector3.new(0.8, 1.8, 1.0), Transparency = 1 })
 			if positions[i] then
 				fx.ShatterAnchor.CFrame = CFrame.new(positions[i])
-				emit(fx.ShatterAnchor, "BladeShatterPetals", 8)
-				emit(fx.ShatterAnchor, "BladeShatterGlints", 3)
+				emit(fx.ShatterAnchor, "BladeShatterPetals", 10)
+				emit(fx.ShatterAnchor, "BladeShatterGlints", 4)
+				MeshVfx.EmitFlipbook(worldVfx, positions[i], "PetalSwirl4x4", {
+					Color1 = Color3.new(1, 1, 1), Color2 = cPink, Count = 6, SizeStart = 2.4, SizeEnd = 5.4, SpeedMin = 4, SpeedMax = 14, Life = 0.48, Brightness = 4.8,
+				})
 			end
 		end
 
@@ -2352,6 +2893,7 @@ HANDLERS.SenbonzakuraKageyoshi = {
 		local endPos = targetCenter(ctx.target)
 		local lookCF = CFrame.lookAt(startPos, endPos)
 		local travel = math.max(0.24, (ctx.timing.Impact or 1.66) - (ctx.timing.Release or 1.16))
+		local totalDist = math.max(4, (endPos - startPos).Magnitude)
 
 		fx.TorrentStart.CFrame = lookCF
 		fx.StormHead.CFrame = lookCF
@@ -2359,6 +2901,18 @@ HANDLERS.SenbonzakuraKageyoshi = {
 		fx.TorrentStart.TorrentBeam2.Enabled = true
 		fx.StormHead.StormPetals.Enabled = true
 		fx.StormHead.StormGlints.Enabled = true
+
+		local mb = MeshVfx.SpawnMultiBeam(worldVfx, startPos, startPos + lookCF.LookVector * 2, cSoft, cPink, { Width = 3.4, TextureSpeed = 7.2 })
+		ctx.multiBeam = mb
+		ctx.onCleanup = function()
+			if ctx.multiBeam then
+				ctx.multiBeam.FadeOut(0.16)
+				ctx.multiBeam = nil
+			end
+		end
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "BeamSpiral", CFrame.lookAt((startPos + endPos) * 0.5, endPos), {
+			Color = cPink, Color2 = cSoft, ScaleStart = Vector3.new(3.0, 3.0, totalDist * 0.5), ScaleEnd = Vector3.new(6.8, 6.8, totalDist * 1.05), SpinRate = Vector3.new(0, 0, 16), Duration = travel + 0.25, StartTrans = 0.18, EndTrans = 1,
+		})
 
 		local rings = { fx.PetalSwirlRing1, fx.PetalSwirlRing2, fx.PetalSwirlRing3 }
 		for _, r in ipairs(rings) do
@@ -2375,6 +2929,9 @@ HANDLERS.SenbonzakuraKageyoshi = {
 			local eased = a * a * (3 - 2 * a)
 			local pos = startPos:Lerp(endPos, eased)
 			fx.StormHead.CFrame = CFrame.lookAt(pos, endPos + lookCF.LookVector)
+			if ctx.multiBeam then
+				ctx.multiBeam.SetEndpoints(startPos, pos)
+			end
 			for idx, r in ipairs(rings) do
 				local u = ((elapsed * 2.6 + (idx - 1) / 3) % 1) * math.max(0.15, eased)
 				local rp = startPos:Lerp(pos, math.clamp(u, 0.05, 0.98))
@@ -2390,6 +2947,9 @@ HANDLERS.SenbonzakuraKageyoshi = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cPink = Color3.fromRGB(255, 118, 192)
+		local cSoft = Color3.fromRGB(255, 228, 244)
 		if ctx.follow then
 			ctx.follow:Disconnect()
 			ctx.follow = nil
@@ -2402,6 +2962,10 @@ HANDLERS.SenbonzakuraKageyoshi = {
 
 		fx.StormHead.StormPetals.Enabled = false
 		fx.StormHead.StormGlints.Enabled = false
+		if ctx.multiBeam then
+			ctx.multiBeam.FadeOut(0.24)
+			ctx.multiBeam = nil
+		end
 		task.delay(0.20, function()
 			if fx.TorrentStart and fx.TorrentStart.Parent then
 				fx.TorrentStart.TorrentBeam1.Enabled = false
@@ -2411,18 +2975,45 @@ HANDLERS.SenbonzakuraKageyoshi = {
 
 		fx.Hit.CFrame = hitLook
 		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Blade", "Impact", 1.35)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Wind", "Impact", 1.15)
 		CombatAnimator.Hitstop(ctx.attacker, 0.065)
-		animeImpactFrame(Color3.fromRGB(255, 186, 224), 0.055, 0.26, true)
+		ImpactJuice.PlayImpactFrame("Signature", cPink)
+		hitAllTargets(ctx, { Heavy = true, Crit = true, Color = cPink })
 		fovPunch(-6.2, 0.06, 0.32)
 		springShake(0.68, 0.44, 46, 9.5, 2.4)
 
+		-- Ciclone Bankai 3D + 4 SlashCrescents + chuva massiva de PetalSwirl4x4!
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(floorCenter + Vector3.new(0, 1.0, 0)), {
+			Color = cPink, Color2 = cSoft, ScaleStart = Vector3.new(4.2, 3.6, 4.2), ScaleEnd = Vector3.new(19.0, 16.5, 19.0), SpinRate = Vector3.new(0, 15, 0), Duration = 0.68, StartTrans = 0.16, EndTrans = 1,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.6, 0)), {
+			Color = cSoft, Color2 = cPink, ScaleStart = Vector3.new(3.0, 2.5, 3.0), ScaleEnd = Vector3.new(18.5, 13.5, 18.5), Duration = 0.52,
+		})
+		for i, deg in ipairs({ 42, -44, 16, -24 }) do
+			task.delay((i - 1) * 0.05, function()
+				if not ctx.alive then return end
+				MeshVfx.SpawnAnimatedMesh(worldVfx, "SlashCrescent", hitLook * CFrame.Angles(0, 0, math.rad(deg)), {
+					Color = cPink, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(3.2, 2.0, 3.2), ScaleEnd = Vector3.new(13.0, 3.0, 13.0), SpinRate = Vector3.new(0, if i % 2 == 0 then -16 else 16, 0), Duration = 0.32,
+				})
+				MeshVfx.EmitFlipbook(worldVfx, hitPos, "SlashArc4x4", {
+					Color1 = Color3.new(1, 1, 1), Color2 = cPink, Count = 7, SizeStart = 3.6, SizeEnd = 7.8, Life = 0.34, Brightness = 5.0,
+				})
+			end)
+		end
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "PetalSwirl4x4", {
+			Color1 = cSoft, Color2 = cPink, Count = 18, SizeStart = 3.5, SizeEnd = 9.2, SpeedMin = 6, SpeedMax = 20, Life = 0.64, Brightness = 4.8,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "ImpactStar4x4", {
+			Color1 = Color3.new(1, 1, 1), Color2 = cPink, Count = 10, SizeStart = 3.0, SizeEnd = 7.4, Life = 0.38, Brightness = 5.0,
+		})
+
 		emit(fx.Hit, "BankaiStar", 8)
-		emit(fx.Hit, "BankaiPetals", 62)
-		emit(fx.Hit, "BankaiGlints", 22)
-		emit(fx.Hit, "SakuraMist", 24)
+		emit(fx.Hit, "BankaiPetals", 68)
+		emit(fx.Hit, "BankaiGlints", 24)
+		emit(fx.Hit, "SakuraMist", 26)
 		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 26)
 
-		-- 3 aneis de furacao de petalas subindo em espiral ao redor do alvo (sem cilindros verticais no impacto)
 		for idx, r in ipairs({ fx.PetalSwirlRing1, fx.PetalSwirlRing2, fx.PetalSwirlRing3 }) do
 			local startY = floorCenter.Y + 0.6 + (idx - 1) * 1.4
 			local endY = startY + 5.8
@@ -2437,7 +3028,6 @@ HANDLERS.SenbonzakuraKageyoshi = {
 			end
 		end
 
-		-- 6 flashes de corte anime cortando o alvo em todas as direcoes dentro do ciclone!
 		local bankaiAngles = { 44, -44, 16, -24, 68, -62 }
 		for i = 1, 6 do
 			local cut = fx["BankaiCut" .. i]
@@ -2460,10 +3050,9 @@ HANDLERS.SenbonzakuraKageyoshi = {
 		tweenDisc(fx.MegaShock1, 0.50, 18.5, 1)
 		tweenDisc(fx.MegaShock2, 0.56, 15.0, 1)
 
-		-- Residuo poetico: petalas caindo suavemente apos o furacao
 		task.delay(0.40, function()
 			if not ctx.alive then return end
-			emit(fx.Hit, "ResiduePetals", 20)
+			emit(fx.Hit, "ResiduePetals", 24)
 		end)
 	end,
 	Duration = 2.35,
@@ -3130,16 +3719,18 @@ function VfxController.BuildDragonPreview(elemKey: string, startPos: Vector3, en
 	end
 end
 
--- 1. TERRA (Doton: Dragao de Pedra): dragao de rocha com veios ambar irrompe do chao -> serpenteia com corpo fluido -> erupcao sismica!
+-- 1. TERRA (Doton: Dragao de Pedra): dragao de rocha com veios ambar irrompe do chao -> serpenteia com corpo fluido -> erupcao sismica + RockSpikes + cratera!
 HANDLERS.DotonMuralhaTerrestre = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Earth", "Charge", 1.15)
 		local handsMid = (leftHandPos(ctx.attacker) + handPos(ctx.attacker)) * 0.5
 		fx.Origin.CFrame = CFrame.new(handsMid)
 		emit(fx.Origin, "ChargeDust", 18)
 		emit(fx.Origin, "ChargeSparks", 28)
-		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.0, 14)
+		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.2, 15)
 
 		local aRoot, tRoot = rootOf(ctx.attacker), rootOf(ctx.target)
 		if aRoot and tRoot then
@@ -3148,12 +3739,15 @@ HANDLERS.DotonMuralhaTerrestre = {
 			local dir = flat(eFloor - sFloor)
 			dir = if dir.Magnitude > 0.1 then dir.Unit else aRoot.CFrame.LookVector
 			local chargeDur = math.max(0.24, (ctx.timing.Release or 0.68) - (ctx.timing.Charge or 0.22))
+			MeshVfx.SpawnLevitatingRocks(worldVfx, Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.08, aRoot.Position.Z), 6.2, 7, chargeDur + 0.12)
 			startDragonCharge(ctx, "Doton", sFloor + dir * 1.8, eFloor, chargeDur)
 		end
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Earth", "Release", 1.15)
 		local aRoot, tRoot = rootOf(ctx.attacker), rootOf(ctx.target)
 		local sFloor = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 1.1, aRoot.Position.Z)
 		local eFloor = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 1.4, tRoot.Position.Z)
@@ -3162,8 +3756,9 @@ HANDLERS.DotonMuralhaTerrestre = {
 		local slamPos = sFloor + dir * 1.6
 
 		fx.Origin.CFrame = CFrame.new(slamPos)
-		emit(fx.Origin, "SlamPlume", 28)
-		emit(fx.Origin, "ChargeSparks", 24)
+		emit(fx.Origin, "SlamPlume", 30)
+		emit(fx.Origin, "ChargeSparks", 26)
+		MeshVfx.SpawnGroundImpact(worldVfx, Vector3.new(slamPos.X, groundY(ctx.attacker) + 0.08, slamPos.Z), { Radius = 4.5, RockCount = 6, Duration = 0.85, DustColor = Color3.fromRGB(230, 178, 92) })
 		springShake(0.28, 0.28, 38, 11, 0.7)
 
 		local travel = math.max(0.24, (ctx.timing.Impact or 1.12) - (ctx.timing.Release or 0.68))
@@ -3172,6 +3767,9 @@ HANDLERS.DotonMuralhaTerrestre = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cAmber = Color3.fromRGB(255, 192, 82)
+		local cEarth = Color3.fromRGB(196, 132, 64)
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
 		if ctx.dragon then ctx.dragon:playImpactDissolve() end
 		setSwarmEnabled(fx, 3, false)
@@ -3180,15 +3778,32 @@ HANDLERS.DotonMuralhaTerrestre = {
 		local floorCenter = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.35, tRoot.Position.Z)
 		fx.Hit.CFrame = CFrame.new(floorCenter)
 		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Earth", "Impact", 1.3)
 		CombatAnimator.Hitstop(ctx.attacker, 0.055)
-		animeImpactFrame(Color3.fromRGB(255, 224, 175), 0.04, 0.18, false)
+		ImpactJuice.PlayImpactFrame("Special", cAmber)
+		hitAllTargets(ctx, { Heavy = true, Color = cAmber })
 		fovPunch(-4.2, 0.055, 0.24)
 		springShake(0.58, 0.40, 42, 10, 1.7)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 3.8, 22)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 22)
 
-		-- Explosao sismica em multi-ondas + 2 orbiters 3D jogando poeira e faiscas em espiral!
-		emit(fx.Hit, "EruptionPlume", 36)
-		emit(fx.Hit, "DebrisArcs", 46)
+		-- 3 RockSpikes + cratera real + ShockDome + explosao ambar!
+		for i = 1, 3 do
+			local ang = (i - 1) * (math.pi * 2 / 3) + 0.4
+			local sp = floorCenter + Vector3.new(math.cos(ang) * 3.8, 0.9, math.sin(ang) * 3.8)
+			MeshVfx.SpawnAnimatedMesh(worldVfx, "RockSpike", CFrame.new(sp) * CFrame.Angles(0, ang, math.rad(16)), {
+				Color = cEarth, Color2 = cAmber, ScaleStart = Vector3.new(1.8, 0.7, 1.8), ScaleEnd = Vector3.new(3.8, 7.0, 3.8), Duration = 0.56, StartTrans = 0.10, EndTrans = 1,
+			})
+		end
+		MeshVfx.SpawnGroundImpact(worldVfx, floorCenter, { Radius = 9.4, RockCount = 14, Duration = 1.4, DustColor = cAmber })
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.5, 0)), {
+			Color = cAmber, Color2 = cEarth, ScaleStart = Vector3.new(2.2, 1.8, 2.2), ScaleEnd = Vector3.new(14.0, 10.5, 14.0), Duration = 0.44,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, floorCenter + Vector3.new(0, 1.8, 0), "Explosion4x4", {
+			Color1 = cAmber, Color2 = cEarth, Count = 9, SizeStart = 2.8, SizeEnd = 7.2, SpeedMin = 4, SpeedMax = 15, Life = 0.46, Brightness = 4.6,
+		})
+
+		emit(fx.Hit, "EruptionPlume", 38)
+		emit(fx.Hit, "DebrisArcs", 48)
 		task.delay(0.10, function()
 			if not ctx.alive then return end
 			emit(fx.Hit, "EruptionPlume", 24)
@@ -3203,17 +3818,23 @@ HANDLERS.DotonMuralhaTerrestre = {
 	Duration = 1.75,
 }
 
--- 2. FOGO (Katon: Dragao Flamejante): dragao de fogo 3D surge da boca -> serpenteia em chamas vivas -> turbilhao de fogo no alvo!
+-- 2. FOGO (Katon: Dragao Flamejante): dragao de fogo 3D surge da boca -> serpenteia em chamas vivas -> turbilhao termobarico!
 HANDLERS.KatonDragaoDeFogo = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Fire", "Charge", 1.15)
+		ImpactJuice.PlayArenaDarken(1.32, Color3.fromRGB(220, 58, 16), 0.44)
 		local aRoot = rootOf(ctx.attacker)
 		local mouthPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.45, -1.25))
 		fx.Origin.CFrame = CFrame.new(mouthPos)
-		emit(fx.Origin, "BreathFire", 18)
-		emit(fx.Origin, "BreathSparks", 30)
-		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.4, 15)
+		emit(fx.Origin, "BreathFire", 20)
+		emit(fx.Origin, "BreathSparks", 32)
+		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.6, 16)
+		MeshVfx.EmitFlipbook(worldVfx, mouthPos, "Explosion4x4", {
+			Color1 = Color3.fromRGB(255, 240, 160), Color2 = Color3.fromRGB(255, 92, 18), Count = 5, SizeStart = 1.4, SizeEnd = 3.4, Life = 0.34, Brightness = 4.8,
+		})
 
 		local endPos = targetCenter(ctx.target)
 		local chargeDur = math.max(0.24, (ctx.timing.Release or 0.72) - (ctx.timing.Charge or 0.24))
@@ -3229,6 +3850,7 @@ HANDLERS.KatonDragaoDeFogo = {
 		local fx = ctx.fx
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Fire", "Release", 1.2)
 		local aRoot = rootOf(ctx.attacker)
 		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.65, -1.8))
 		local endPos = targetCenter(ctx.target)
@@ -3240,23 +3862,44 @@ HANDLERS.KatonDragaoDeFogo = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cFire = Color3.fromRGB(255, 134, 28)
+		local cCore = Color3.fromRGB(255, 245, 178)
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
 		if ctx.dragon then ctx.dragon:playImpactDissolve() end
 		setSwarmEnabled(fx, 3, false)
 
 		local hitPos = targetCenter(ctx.target)
+		local tRoot = rootOf(ctx.target)
+		local floorHit = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.08, tRoot.Position.Z)
 		fx.Hit.CFrame = CFrame.new(hitPos)
 		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Fire", "Impact", 1.3)
 		CombatAnimator.Hitstop(ctx.attacker, 0.06)
-		animeImpactFrame(Color3.fromRGB(255, 198, 140), 0.045, 0.22, false)
+		ImpactJuice.PlayImpactFrame("Special", cFire)
+		hitAllTargets(ctx, { Heavy = true, Color = cFire })
 		fovPunch(-5.0, 0.055, 0.26)
 		springShake(0.62, 0.42, 44, 10, 1.9)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 24)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 26)
 
-		-- Multi-ondas de chamas vivas + 2 orbiters envolvendo o inimigo em espiral flamejante!
-		emit(fx.Hit, "FlameBloom", 42)
-		emit(fx.Hit, "FireStreaks", 48)
-		emit(fx.Hit, "HeatSmoke", 24)
+		-- Explosao flamejante 3D + furacao de fogo + fumaca cel-shaded + cratera!
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorHit + Vector3.new(0, 0.6, 0)), {
+			Color = cFire, Color2 = cCore, ScaleStart = Vector3.new(2.4, 2.2, 2.4), ScaleEnd = Vector3.new(15.5, 12.5, 15.5), Duration = 0.46,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(floorHit + Vector3.new(0, 0.8, 0)), {
+			Color = cFire, Color2 = cCore, ScaleStart = Vector3.new(2.6, 2.8, 2.6), ScaleEnd = Vector3.new(11.5, 12.0, 11.5), SpinRate = Vector3.new(0, 15, 0), Duration = 0.56, StartTrans = 0.20, EndTrans = 1,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
+			Color1 = cCore, Color2 = Color3.fromRGB(235, 52, 14), Count = 11, SizeStart = 3.2, SizeEnd = 8.6, SpeedMin = 4, SpeedMax = 16, Life = 0.50, Brightness = 5.0,
+		})
+		MeshVfx.EmitFlipbook(worldVfx, hitPos + Vector3.new(0, 1.6, 0), "Smoke4x4", {
+			Color1 = Color3.fromRGB(165, 72, 34), Color2 = Color3.fromRGB(48, 30, 26), Count = 10, SizeStart = 2.6, SizeEnd = 7.4, SpeedMin = 3, SpeedMax = 10, Life = 0.68, Brightness = 1.6, LightEmission = 0.25,
+		})
+		MeshVfx.SpawnGroundImpact(worldVfx, floorHit, { Radius = 8.4, RockCount = 10, Duration = 1.3, DustColor = cFire })
+
+		emit(fx.Hit, "FlameBloom", 44)
+		emit(fx.Hit, "FireStreaks", 52)
+		emit(fx.Hit, "HeatSmoke", 26)
 		task.delay(0.10, function()
 			if not ctx.alive then return end
 			emit(fx.Hit, "FlameBloom", 30)
@@ -3264,7 +3907,7 @@ HANDLERS.KatonDragaoDeFogo = {
 		end)
 		task.delay(0.32, function()
 			if not ctx.alive then return end
-			emit(fx.Hit, "ResidueEmbers", 28)
+			emit(fx.Hit, "ResidueEmbers", 30)
 		end)
 		runVortexOrbiters(ctx, 2, hitPos, 0.65, { startR = 1.9, endR = 4.5, spin = 14, riseH = 5.6, startY = -0.8, staggerY = 1.0 })
 	end,
@@ -3275,13 +3918,19 @@ HANDLERS.KatonDragaoDeFogo = {
 HANDLERS.SuitonDragaoDeAgua = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cSea = Color3.fromRGB(58, 204, 255)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Water", "Charge", 1.15)
+		ImpactJuice.PlayArenaDarken(1.34, Color3.fromRGB(18, 114, 220), 0.42)
 		local aRoot = rootOf(ctx.attacker)
 		fx.Origin.CFrame = CFrame.new(aRoot.Position + Vector3.new(0, 0.6, 0))
-		emit(fx.Origin, "WaterMistCharge", 22)
-		emit(fx.Origin, "DropletCharge", 30)
-		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.0, 15)
-		-- Orbiters giram ao redor do Sarutobi enquanto o Dragao das Mares ergue-se acima dele!
+		emit(fx.Origin, "WaterMistCharge", 24)
+		emit(fx.Origin, "DropletCharge", 32)
+		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.2, 16)
+		MeshVfx.EmitFlipbook(worldVfx, aRoot.Position + Vector3.new(0, 1.0, 0), "WaterSplash4x4", {
+			Color1 = Color3.fromRGB(220, 250, 255), Color2 = cSea, Count = 7, SizeStart = 2.0, SizeEnd = 4.8, Life = 0.44, Brightness = 4.2,
+		})
 		ctx.chargeOrb = runVortexOrbiters(ctx, 2, aRoot.Position, 0.44, { startR = 3.2, endR = 1.8, spin = 10, riseH = 1.8, startY = -0.6, staggerY = 0.6 })
 		local endPos = targetCenter(ctx.target)
 		local chargeDur = math.max(0.24, (ctx.timing.Release or 0.74) - (ctx.timing.Charge or 0.24))
@@ -3292,6 +3941,7 @@ HANDLERS.SuitonDragaoDeAgua = {
 		if ctx.chargeOrb then ctx.chargeOrb:Disconnect(); ctx.chargeOrb = nil end
 		setOrbitersEnabled(fx, 2, false)
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Water", "Release", 1.2)
 
 		local aRoot = rootOf(ctx.attacker)
 		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.6, -1.8))
@@ -3304,29 +3954,49 @@ HANDLERS.SuitonDragaoDeAgua = {
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cSea = Color3.fromRGB(64, 212, 255)
+		local cFoam = Color3.fromRGB(232, 252, 255)
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
 		if ctx.dragon then ctx.dragon:playImpactDissolve() end
 		setSwarmEnabled(fx, 3, false)
 
 		local targets = if typeof(ctx.targets) == "table" and #ctx.targets > 0 then ctx.targets else { ctx.target }
 		local primaryPos = targetCenter(ctx.target)
+		local tRoot = rootOf(ctx.target)
+		local floorCenter = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.08, tRoot.Position.Z)
 
 		fx.Hit.CFrame = CFrame.new(primaryPos)
 		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Water", "Impact", 1.3)
 		CombatAnimator.Hitstop(ctx.attacker, 0.055)
-		animeImpactFrame(Color3.fromRGB(182, 240, 255), 0.04, 0.20, false)
+		ImpactJuice.PlayImpactFrame("Special", cSea)
+		hitAllTargets(ctx, { Heavy = true, Color = cSea })
 		fovPunch(-4.8, 0.055, 0.26)
 		springShake(0.58, 0.40, 40, 9.5, 1.7)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 3.9, 24)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 26)
+
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.6, 0)), {
+			Color = cSea, Color2 = cFoam, ScaleStart = Vector3.new(2.8, 2.2, 2.8), ScaleEnd = Vector3.new(17.0, 12.5, 17.0), Duration = 0.50,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(floorCenter + Vector3.new(0, 0.8, 0)), {
+			Color = cSea, Color2 = cFoam, ScaleStart = Vector3.new(3.0, 2.6, 3.0), ScaleEnd = Vector3.new(13.5, 12.0, 13.5), SpinRate = Vector3.new(0, 14, 0), Duration = 0.58, StartTrans = 0.20, EndTrans = 1,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(floorCenter + Vector3.new(0, 0.2, 0)), {
+			Color = cFoam, Color2 = cSea, ScaleStart = Vector3.new(2.4, 0.8, 2.4), ScaleEnd = Vector3.new(18.0, 1.8, 18.0), Duration = 0.48,
+		})
 
 		for idx, tgt in ipairs(targets) do
 			if not alive(tgt) then continue end
 			local tp = targetCenter(tgt)
-			local mult = if idx == 1 then 1 else 0.65
+			local mult = if idx == 1 then 1 else 0.70
 			fx.Hit.CFrame = CFrame.new(tp)
-			emit(fx.Hit, "SplashBurst", math.floor(42 * mult))
-			emit(fx.Hit, "SeaMist", math.floor(28 * mult))
-			emit(fx.Hit, "WaterStreaks", math.floor(44 * mult))
+			emit(fx.Hit, "SplashBurst", math.floor(44 * mult))
+			emit(fx.Hit, "SeaMist", math.floor(30 * mult))
+			emit(fx.Hit, "WaterStreaks", math.floor(46 * mult))
+			MeshVfx.EmitFlipbook(worldVfx, tp, "WaterSplash4x4", {
+				Color1 = cFoam, Color2 = cSea, Count = math.floor(11 * mult), SizeStart = 3.2, SizeEnd = 8.4, SpeedMin = 5, SpeedMax = 18, Life = 0.50, Brightness = 4.6,
+			})
 		end
 		task.delay(0.12, function()
 			if not ctx.alive then return end
@@ -3339,56 +4009,119 @@ HANDLERS.SuitonDragaoDeAgua = {
 	Duration = 1.90,
 }
 
--- 4. VENTO (Futon: Tempestade Celeste — Assinatura): vendaval 3D sobe ao redor -> 3 helices aceleradas -> furacao vivo de 3 Orbiters!
+-- 4. VENTO (Futon: Tempestade Celeste — Assinatura): vendaval 3D sobe ao redor -> MultiBeam + BeamSpiral -> furacao colossal de laminas!
 HANDLERS.FutonTempestadeCeleste = {
 	Charge = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cWind = Color3.fromRGB(92, 246, 178)
 		playSfx(fx.Origin, "ChargeSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Wind", "Charge", 1.25)
+		ImpactJuice.PlayArenaDarken(1.78, Color3.fromRGB(18, 138, 98), 0.54)
 		local aRoot = rootOf(ctx.attacker)
+		local footBase = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.08, aRoot.Position.Z)
 		fx.Origin.CFrame = CFrame.new(aRoot.Position + Vector3.new(0, 0.6, 0))
-		emit(fx.Origin, "WindChargeStreaks", 34)
-		emit(fx.Origin, "KonohaLeaves", 22)
-		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.3, 16)
+		MeshVfx.SpawnLevitatingRocks(worldVfx, footBase, 8.6, 10, 0.78)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(footBase + Vector3.new(0, 0.6, 0)), {
+			Color = cWind, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(6.8, 3.2, 6.8), ScaleEnd = Vector3.new(2.8, 9.5, 2.8), SpinRate = Vector3.new(0, 16, 0), Duration = 0.62, StartTrans = 0.25, EndTrans = 0.9,
+		})
+		emit(fx.Origin, "WindChargeStreaks", 36)
+		emit(fx.Origin, "KonohaLeaves", 24)
+		pulseLight(fx.Origin:FindFirstChild("OriginLight"), 3.6, 18)
 		ctx.chargeOrb = runVortexOrbiters(ctx, 3, aRoot.Position, 0.60, { startR = 3.8, endR = 1.6, spin = 14, riseH = 3.2, startY = -0.8, staggerY = 0.8 })
 	end,
 	Release = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cWind = Color3.fromRGB(92, 246, 178)
+		local cPale = Color3.fromRGB(224, 255, 240)
 		if ctx.chargeOrb then ctx.chargeOrb:Disconnect(); ctx.chargeOrb = nil end
 		setOrbitersEnabled(fx, 3, false)
 		playSfx(fx.Origin, "ReleaseSfx")
+		VfxAssets.PlayElementalSfx(fx.Origin, "Wind", "Release", 1.3)
 
 		local aRoot = rootOf(ctx.attacker)
 		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 1.35, -2.0))
 		local endPos = targetCenter(ctx.target)
 		local travel = math.max(0.28, (ctx.timing.Impact or 1.48) - (ctx.timing.Release or 0.92))
+		local totalDist = math.max(4, (endPos - startPos).Magnitude)
+
+		local mb = MeshVfx.SpawnMultiBeam(worldVfx, startPos, endPos, cPale, cWind, { Width = 3.0, TextureSpeed = 7.5 })
+		ctx.multiBeam = mb
+		ctx.onCleanup = function()
+			if ctx.multiBeam then
+				ctx.multiBeam.FadeOut(0.18)
+				ctx.multiBeam = nil
+			end
+		end
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "BeamSpiral", CFrame.lookAt((startPos + endPos) * 0.5, endPos), {
+			Color = cWind, Color2 = cPale, ScaleStart = Vector3.new(2.8, 2.8, totalDist * 0.5), ScaleEnd = Vector3.new(6.8, 6.8, totalDist * 1.05), SpinRate = Vector3.new(0, 0, 18), Duration = travel + 0.25, StartTrans = 0.18, EndTrans = 1,
+		})
 
 		springShake(0.34, 0.38, 42, 9.5, 1.2)
 		runHelixSwarm(ctx, 3, startPos, endPos, travel, { radius = 2.2, twist = 16, sway = 2.0, lift = 1.3, smooth = true })
 	end,
 	Impact = function(ctx)
 		local fx = ctx.fx
+		local worldVfx = container()
+		local cWind = Color3.fromRGB(92, 246, 178)
+		local cPale = Color3.fromRGB(228, 255, 242)
 		if ctx.follow then ctx.follow:Disconnect(); ctx.follow = nil end
 		setSwarmEnabled(fx, 3, false)
+		if ctx.multiBeam then
+			ctx.multiBeam.FadeOut(0.24)
+			ctx.multiBeam = nil
+		end
 
 		local targets = if typeof(ctx.targets) == "table" and #ctx.targets > 0 then ctx.targets else { ctx.target }
 		local primaryPos = targetCenter(ctx.target)
+		local tRoot = rootOf(ctx.target)
+		local floorCenter = Vector3.new(tRoot.Position.X, groundY(ctx.target) + 0.08, tRoot.Position.Z)
+		local aPos = rootOf(ctx.attacker).Position
+		local hitLook = CFrame.lookAt(primaryPos, Vector3.new(aPos.X, primaryPos.Y, aPos.Z))
 
 		fx.Hit.CFrame = CFrame.new(primaryPos)
 		playSfx(fx.Hit, "ImpactSfx")
+		VfxAssets.PlayElementalSfx(fx.Hit, "Wind", "Impact", 1.35)
+		VfxAssets.PlayElementalSfx(fx.Hit, "Blade", "Impact", 1.0)
 		CombatAnimator.Hitstop(ctx.attacker, 0.065)
-		animeImpactFrame(Color3.fromRGB(205, 255, 232), 0.055, 0.26, true)
+		ImpactJuice.PlayImpactFrame("Signature", cWind)
+		hitAllTargets(ctx, { Heavy = true, Crit = true, Color = cWind })
 		fovPunch(-6.0, 0.06, 0.32)
 		springShake(0.68, 0.46, 46, 9.5, 2.3)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 26)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 28)
+
+		-- Furacao colossal 3D + 3 laminas de vento SlashCrescent + ShockDome + destrocos!
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "WindVortex", CFrame.new(floorCenter + Vector3.new(0, 1.0, 0)), {
+			Color = cWind, Color2 = cPale, ScaleStart = Vector3.new(4.2, 3.8, 4.2), ScaleEnd = Vector3.new(20.5, 18.5, 20.5), SpinRate = Vector3.new(0, 18, 0), Duration = 0.72, StartTrans = 0.16, EndTrans = 1,
+		})
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.6, 0)), {
+			Color = cPale, Color2 = cWind, ScaleStart = Vector3.new(3.2, 2.5, 3.2), ScaleEnd = Vector3.new(19.0, 13.5, 19.0), Duration = 0.52,
+		})
+		for i, deg in ipairs({ 32, -38, 12 }) do
+			task.delay((i - 1) * 0.055, function()
+				if not ctx.alive then return end
+				MeshVfx.SpawnAnimatedMesh(worldVfx, "SlashCrescent", hitLook * CFrame.Angles(0, 0, math.rad(deg)), {
+					Color = cWind, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(3.2, 2.0, 3.2), ScaleEnd = Vector3.new(13.5, 3.0, 13.5), SpinRate = Vector3.new(0, if i % 2 == 0 then -16 else 16, 0), Duration = 0.32,
+				})
+				MeshVfx.EmitFlipbook(worldVfx, primaryPos, "SlashArc4x4", {
+					Color1 = Color3.new(1, 1, 1), Color2 = cWind, Count = 6, SizeStart = 3.4, SizeEnd = 7.8, Life = 0.34, Brightness = 4.8,
+				})
+			end)
+		end
+		MeshVfx.SpawnGroundImpact(worldVfx, floorCenter, { Radius = 11.5, RockCount = 14, Duration = 1.45, DustColor = cPale })
+		MeshVfx.EmitFlipbook(worldVfx, primaryPos, "PetalSwirl4x4", {
+			Color1 = cPale, Color2 = cWind, Count = 16, SizeStart = 3.4, SizeEnd = 9.0, SpeedMin = 6, SpeedMax = 20, Life = 0.62, Brightness = 4.6,
+		})
 
 		for idx, tgt in ipairs(targets) do
 			if not alive(tgt) then continue end
 			local tp = targetCenter(tgt)
-			local mult = if idx == 1 then 1 else 0.65
+			local mult = if idx == 1 then 1 else 0.70
 			fx.Hit.CFrame = CFrame.new(tp)
-			emit(fx.Hit, "TempestMist", math.floor(34 * mult))
-			emit(fx.Hit, "TempestStreaks", math.floor(54 * mult))
-			emit(fx.Hit, "TempestLeaves", math.floor(34 * mult))
+			emit(fx.Hit, "TempestMist", math.floor(36 * mult))
+			emit(fx.Hit, "TempestStreaks", math.floor(56 * mult))
+			emit(fx.Hit, "TempestLeaves", math.floor(36 * mult))
 		end
 		task.delay(0.14, function()
 			if not ctx.alive then return end
@@ -3403,7 +4136,6 @@ HANDLERS.FutonTempestadeCeleste = {
 			emit(fx.Hit, "TempestLeaves", 18)
 		end)
 
-		-- Furacao 3D REAL subindo ao redor do alvo com 3 orbiters de particulas e trilhas!
 		runVortexOrbiters(ctx, 3, primaryPos, 0.78, { startR = 2.0, endR = 6.2, spin = 17, riseH = 7.4, startY = -1.0, staggerY = 1.1 })
 	end,
 	Duration = 2.30,
@@ -3415,1172 +4147,26 @@ HANDLERS.FutonTempestadeCeleste = {
 --------------------------------------------------------------------
 local procActive = {} -- [Model] = ctx
 
-local TEX = {
-	Spark = "rbxassetid://111340920948521",
-	Star = "rbxassetid://77032248103074",
-	Glint = "rbxassetid://105042923162509",
-	Diamond = "rbxassetid://105200043049019",
-	Flame = "rbxassetid://79477996185324",
-	Bolt = "rbxassetid://78119176408303",
-	Streak = "rbxassetid://122479098668481",
-	Gather = "rbxassetid://115073640656853",
-	Puff = "rbxassetid://82305102124278",
-	Ring = "rbxassetid://136971071117749",
-	Shock = "rbxassetid://83043634785289",
-	Trail = "rbxassetid://115075243133786",
-	Leaves = "rbxassetid://134973377891827",
-	Fire = "rbxasset://textures/particles/fire_main.dds",
-	Smoke = "rbxasset://textures/particles/smoke_main.dds",
-	SoftGlow = "rbxassetid://83184852649242",
-}
-
-local SFX = {
-	Charge = "rbxassetid://6456542119",
-	Release = "rbxassetid://126546670067885",
-	ReleaseHeavy = "rbxassetid://92846408037360",
-	Impact = "rbxassetid://98753363372264",
-	ImpactHeavy = "rbxassetid://99881515803650",
-}
-
-local function genPart(parent: Instance, size: Vector3, color: Color3, material: Enum.Material?, shape: Enum.PartType?, trans: number?): Part
-	local p = Instance.new("Part")
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.CanTouch = false
-	p.CastShadow = false
-	p.Massless = true
-	p.TopSurface = Enum.SurfaceType.Smooth
-	p.BottomSurface = Enum.SurfaceType.Smooth
-	p.Size = size
-	p.Color = color
-	p.Material = material or Enum.Material.Neon
-	p.Shape = shape or Enum.PartType.Block
-	p.Transparency = trans or 0
-	p.Parent = parent
-	return p
-end
-
-local function genAnchor(parent: Instance, cf: CFrame): Part
-	local p = genPart(parent, Vector3.new(0.2, 0.2, 0.2), Color3.new(1, 1, 1), Enum.Material.SmoothPlastic, Enum.PartType.Block, 1)
-	p.CFrame = cf
-	return p
-end
-
-local function genSound(parent: Instance, soundId: string, volume: number?, pitch: number?)
-	local s = Instance.new("Sound")
-	s.SoundId = soundId
-	s.Volume = volume or 0.42
-	s.PlaybackSpeed = pitch or 1
-	local grp = SoundService:FindFirstChild("Efeitos")
-	if grp and grp:IsA("SoundGroup") then
-		s.SoundGroup = grp
-	end
-	s.Parent = parent
-	s:Play()
-	Debris:AddItem(s, 2.5)
-end
-
-local function genLight(parent: Instance, pos: Vector3, color: Color3, peak: number?, range: number?)
-	local a = genAnchor(parent, CFrame.new(pos))
-	local l = Instance.new("PointLight")
-	l.Color = color
-	l.Shadows = false
-	l.Brightness = 0
-	l.Range = range or 12
-	l.Parent = a
-	pulseLight(l, math.min(peak or 3.0, 3.6), range or 12)
-	return a
-end
-
-local function genBurst(parent: Instance, pos: Vector3, tex: string, c1: Color3, c2: Color3?, count: number, sMin: number, sMax: number, sz0: number, sz1: number, life: number?, spread: number?, rotSpd: number?, accel: Vector3?, stretch: number?)
-	local a = genAnchor(parent, CFrame.new(pos))
-	local pe = Instance.new("ParticleEmitter")
-	pe.Texture = tex
-	pe.Color = ColorSequence.new(c1, c2 or c1)
-	pe.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, sz0),
-		NumberSequenceKeypoint.new(0.55, sz0 * 0.72 + sz1 * 0.28),
-		NumberSequenceKeypoint.new(1, sz1),
-	})
-	pe.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.04),
-		NumberSequenceKeypoint.new(0.68, 0.30),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	pe.Speed = NumberRange.new(sMin, sMax)
-	pe.Lifetime = NumberRange.new((life or 0.38) * 0.7, life or 0.38)
-	pe.SpreadAngle = Vector2.new(spread or 180, spread or 180)
-	pe.RotSpeed = NumberRange.new(-(rotSpd or 120), rotSpd or 120)
-	pe.Rotation = NumberRange.new(0, 360)
-	pe.LightEmission = if tex == TEX.Smoke then 0.35 else 0.92
-	pe.Brightness = if tex == TEX.SoftGlow then 2.8 else 1.9
-	pe.Drag = 3.2
-	if stretch and stretch > 0 then
-		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
-		pe.Squash = NumberSequence.new(stretch)
-	end
-	if accel then
-		pe.Acceleration = accel
-	end
-	pe.Rate = 0
-	pe.Parent = a
-	pe:Emit(if lowQuality() then math.max(2, math.floor(count / 2)) else count)
-	return a
-end
-
--- Onda fluida 100% em particulas (substitui discos planos de decal por faiscas radiais + nevoa organica)
-local function genFluidRing(parent: Instance, cf: CFrame, c1: Color3, c2: Color3?, radius: number, dur: number, useSmoke: boolean?)
-	local pos = cf.Position
-	local count = math.clamp(math.floor(radius * 3.4), 16, 36)
-	local spd = math.clamp(radius * 2.4, 8, 28)
-	genBurst(parent, pos, TEX.SoftGlow, c2 or Color3.new(1, 1, 1), c1, count, spd * 0.55, spd, 0.55, 0.05, dur, 180, 0, nil, 1.15)
-	if useSmoke then
-		genBurst(parent, pos, TEX.Smoke, c1, c2 or c1, math.max(10, math.floor(count * 0.5)), spd * 0.28, spd * 0.65, 1.1, math.clamp(radius * 0.42, 2.2, 4.8), dur * 1.25, 180, 90)
-	else
-		genBurst(parent, pos, TEX.Fire, c1, c2 or c1, math.max(12, math.floor(count * 0.55)), spd * 0.32, spd * 0.72, 0.95, math.clamp(radius * 0.36, 1.8, 4.0), dur * 1.1, 180, 120)
-	end
-end
-
--- Corte luminoso fluido em particulas e rastro (zero barras retangulares rigidas)
-local function genSlashMark(parent: Instance, lookCF: CFrame, offset: Vector3, angleDeg: number, len: number, thick: number, c1: Color3, c2: Color3?)
-	local centerCF = lookCF * CFrame.new(offset) * CFrame.Angles(0, 0, math.rad(angleDeg))
-	local p0 = (centerCF * CFrame.new(0, -len * 0.5, 0)).Position
-	local p1 = (centerCF * CFrame.new(0, len * 0.5, 0)).Position
-	local a = genAnchor(parent, CFrame.new(p0))
-	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, thick * 1.6, 0)
-	a0.Parent = a
-	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, -thick * 1.6, 0)
-	a1.Parent = a
-	local tr = Instance.new("Trail")
-	tr.Attachment0 = a0
-	tr.Attachment1 = a1
-	tr.Texture = TEX.Trail
-	tr.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, c2 or Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(0.45, c1),
-		ColorSequenceKeypoint.new(1, c1),
-	})
-	tr.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.02),
-		NumberSequenceKeypoint.new(0.65, 0.32),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	tr.Lifetime = 0.22
-	tr.MinLength = 0.04
-	tr.LightEmission = 1
-	tr.FaceCamera = true
-	tr.Parent = a
-
-	local pe = Instance.new("ParticleEmitter")
-	pe.Texture = TEX.SoftGlow
-	pe.Color = ColorSequence.new(c2 or Color3.new(1, 1, 1), c1)
-	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, thick * 2.2), NumberSequenceKeypoint.new(1, 0) })
-	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 1) })
-	pe.Speed = NumberRange.new(2, 7)
-	pe.Lifetime = NumberRange.new(0.16, 0.28)
-	pe.Rate = if lowQuality() then 35 else 75
-	pe.LightEmission = 1
-	pe.Brightness = 2.8
-	pe.Orientation = Enum.ParticleOrientation.VelocityParallel
-	pe.Squash = NumberSequence.new(1.1)
-	pe.Parent = a
-
-	local t0 = os.clock()
-	local dur = 0.11
-	local conn
-	conn = RunService.RenderStepped:Connect(function()
-		if not parent.Parent or not a.Parent then conn:Disconnect(); return end
-		local alpha = math.clamp((os.clock() - t0) / dur, 0, 1)
-		a.CFrame = CFrame.new(p0:Lerp(p1, alpha))
-		if alpha >= 1 then
-			conn:Disconnect()
-			pe.Enabled = false
-			tr.Enabled = false
-		end
-	end)
-end
-
-local function attachGenTrail(part: BasePart, c1: Color3, c2: Color3?, width: number, life: number?): Trail
-	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, width * 0.5, 0)
-	a0.Parent = part
-	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, -width * 0.5, 0)
-	a1.Parent = part
-	local tr = Instance.new("Trail")
-	tr.Attachment0 = a0
-	tr.Attachment1 = a1
-	tr.Texture = TEX.Trail
-	tr.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, c2 or Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(0.4, c1),
-		ColorSequenceKeypoint.new(1, c1),
-	})
-	tr.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.05),
-		NumberSequenceKeypoint.new(0.6, 0.38),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	tr.Lifetime = life or 0.20
-	tr.MinLength = 0.06
-	tr.LightEmission = 0.95
-	tr.FaceCamera = true
-	tr.Parent = part
-	return tr
-end
-
--- Enxame fluido 3D em helice/arco: ancoras invisiveis com Trail + particulas organicas (zero esferas/blocos solidos!)
-local function genFluidSwarm(ctx, fromPos: Vector3, toPos: Vector3, travel: number, c1: Color3, c2: Color3?, opts: { [string]: any }?)
-	local o = opts or {}
-	local strands = o.strands or 2
-	local radius = o.radius or 0.9
-	local turns = o.turns or 1.4
-	local arcUp = o.arcUp or 0.55
-	local trailW = o.trailW or 0.65
-	local flowTex = o.flowTex or TEX.Fire
-	local moteTex = o.moteTex or TEX.SoftGlow
-	local flowRate = if lowQuality() then math.floor((o.flowRate or 46) * 0.5) else (o.flowRate or 46)
-	local moteRate = if lowQuality() then math.floor((o.moteRate or 54) * 0.5) else (o.moteRate or 54)
-	local flowSz = o.flowSz or 1.25
-	local moteSz = o.moteSz or 0.45
-
-	local dir = toPos - fromPos
-	local lookCF = if dir.Magnitude > 0.1 then CFrame.lookAt(fromPos, toPos) else CFrame.new(fromPos)
-	local right = lookCF.RightVector
-	local up = lookCF.UpVector
-
-	for s = 1, strands do
-		local phase = ((s - 1) / math.max(1, strands)) * math.pi * 2 + (o.phaseOffset or 0)
-		local anchor = genAnchor(ctx.fx, CFrame.new(fromPos))
-		local tr = attachGenTrail(anchor, c1, c2, trailW, o.trailLife or 0.22)
-
-		local flow = Instance.new("ParticleEmitter")
-		flow.Texture = flowTex
-		flow.Color = ColorSequence.new(c2 or Color3.new(1, 1, 1), c1)
-		flow.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, flowSz * 0.55),
-			NumberSequenceKeypoint.new(0.45, flowSz),
-			NumberSequenceKeypoint.new(1, flowSz * 0.2),
-		})
-		flow.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.18),
-			NumberSequenceKeypoint.new(0.65, 0.48),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		flow.Speed = NumberRange.new(0.6, 2.6)
-		flow.Lifetime = NumberRange.new(0.22, 0.38)
-		flow.SpreadAngle = Vector2.new(180, 180)
-		flow.RotSpeed = NumberRange.new(-110, 110)
-		flow.Rotation = NumberRange.new(0, 360)
-		flow.LightEmission = if flowTex == TEX.Smoke then 0.35 else 0.90
-		flow.Brightness = 2.0
-		flow.Drag = 2.6
-		flow.Rate = flowRate
-		flow.Parent = anchor
-
-		local motes = Instance.new("ParticleEmitter")
-		motes.Texture = moteTex
-		motes.Color = ColorSequence.new(c2 or Color3.new(1, 1, 1), c1)
-		motes.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, moteSz),
-			NumberSequenceKeypoint.new(0.5, moteSz * 0.65),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		motes.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.04),
-			NumberSequenceKeypoint.new(0.7, 0.28),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		motes.Speed = NumberRange.new(1.5, 5.5)
-		motes.Lifetime = NumberRange.new(0.18, 0.34)
-		motes.SpreadAngle = Vector2.new(180, 180)
-		motes.LightEmission = 1
-		motes.Brightness = 2.8
-		motes.Orientation = Enum.ParticleOrientation.VelocityParallel
-		motes.Squash = NumberSequence.new(1.0)
-		motes.Drag = 2.8
-		motes.Rate = moteRate
-		motes.Parent = anchor
-
-		local t0 = os.clock()
-		local conn
-		conn = RunService.RenderStepped:Connect(function()
-			if not ctx.alive or not anchor.Parent then conn:Disconnect(); return end
-			local a = math.clamp((os.clock() - t0) / math.max(0.08, travel), 0, 1)
-			local env = math.sin(a * math.pi)
-			local ang = phase + a * math.pi * 2 * turns
-			local radial = (right * math.cos(ang) + up * math.sin(ang)) * (radius * env)
-			local pos = fromPos:Lerp(toPos, a) + radial + Vector3.new(0, env * arcUp, 0)
-			anchor.CFrame = CFrame.new(pos)
-			if a >= 1 then
-				conn:Disconnect()
-				flow.Enabled = false
-				motes.Enabled = false
-				tr.Enabled = false
-			end
-		end)
-	end
-end
-
--- Vortice orbital 3D fluido ao redor de um ponto/personagem (para Buff, Cura, Escudo, Vento, Hex, Impacto)
-local function genFluidVortex(ctx, centerPos: Vector3, c1: Color3, c2: Color3?, opts: { [string]: any }?)
-	local o = opts or {}
-	local count = o.count or 2
-	local radius = o.radius or 2.8
-	local height = o.height or 4.6
-	local dur = o.dur or 0.56
-	local turns = o.turns or 2.0
-	local flowTex = o.flowTex or TEX.Fire
-	local trailW = o.trailW or 0.55
-
-	for i = 1, count do
-		local baseAng = ((i - 1) / math.max(1, count)) * math.pi * 2
-		local startP = centerPos + Vector3.new(math.cos(baseAng) * radius, 0, math.sin(baseAng) * radius)
-		local anchor = genAnchor(ctx.fx, CFrame.new(startP))
-		local tr = attachGenTrail(anchor, c1, c2, trailW, 0.24)
-
-		local pe = Instance.new("ParticleEmitter")
-		pe.Texture = flowTex
-		pe.Color = ColorSequence.new(c2 or Color3.new(1, 1, 1), c1)
-		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.65), NumberSequenceKeypoint.new(0.5, 1.15), NumberSequenceKeypoint.new(1, 0.1) })
-		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(0.7, 0.55), NumberSequenceKeypoint.new(1, 1) })
-		pe.Speed = NumberRange.new(1.0, 3.2)
-		pe.Lifetime = NumberRange.new(0.24, 0.42)
-		pe.SpreadAngle = Vector2.new(180, 180)
-		pe.LightEmission = if flowTex == TEX.Smoke then 0.4 else 0.92
-		pe.Brightness = 2.1
-		pe.Rate = if lowQuality() then 18 else 36
-		pe.Parent = anchor
-
-		local sparks = Instance.new("ParticleEmitter")
-		sparks.Texture = TEX.SoftGlow
-		sparks.Color = ColorSequence.new(c2 or Color3.new(1, 1, 1), c1)
-		sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.42), NumberSequenceKeypoint.new(1, 0) })
-		sparks.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.04), NumberSequenceKeypoint.new(1, 1) })
-		sparks.Speed = NumberRange.new(1.2, 4.5)
-		sparks.Lifetime = NumberRange.new(0.22, 0.40)
-		sparks.SpreadAngle = Vector2.new(180, 180)
-		sparks.LightEmission = 1
-		sparks.Brightness = 2.9
-		sparks.Rate = if lowQuality() then 22 else 44
-		sparks.Parent = anchor
-
-		local t0 = os.clock()
-		local conn
-		conn = RunService.RenderStepped:Connect(function()
-			if not ctx.alive or not anchor.Parent then conn:Disconnect(); return end
-			local a = math.clamp((os.clock() - t0) / dur, 0, 1)
-			local ang = baseAng + a * math.pi * 2 * turns
-			local r = radius * (1.0 - a * (o.taper or 0.22))
-			local y = a * height
-			anchor.CFrame = CFrame.new(centerPos + Vector3.new(math.cos(ang) * r, y, math.sin(ang) * r))
-			if a >= 1 then
-				conn:Disconnect()
-				pe.Enabled = false
-				sparks.Enabled = false
-				tr.Enabled = false
-			end
-		end)
-	end
-end
-
-local function genDrainOrbs(parent: Instance, fromPos: Vector3, attacker: Model, c1: Color3, c2: Color3?)
-	for i = 1, 3 do
-		task.delay((i - 1) * 0.06, function()
-			if not parent.Parent or not alive(attacker) then
-				return
-			end
-			local anchor = genAnchor(parent, CFrame.new(fromPos))
-			local tr = attachGenTrail(anchor, c1, c2 or Color3.fromRGB(220, 255, 225), 0.48, 0.20)
-			local pe = Instance.new("ParticleEmitter")
-			pe.Texture = TEX.SoftGlow
-			pe.Color = ColorSequence.new(c2 or Color3.fromRGB(225, 255, 235), c1)
-			pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0) })
-			pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.04), NumberSequenceKeypoint.new(1, 1) })
-			pe.Speed = NumberRange.new(0.8, 2.5)
-			pe.Lifetime = NumberRange.new(0.18, 0.30)
-			pe.Rate = if lowQuality() then 24 else 48
-			pe.LightEmission = 1
-			pe.Brightness = 3.0
-			pe.Parent = anchor
-
-			local arcSide = (i - 2) * 2.1
-			local arcUp = 1.4 + (i % 2) * 1.1
-			local t0 = os.clock()
-			local dur = 0.34
-			local conn
-			conn = RunService.RenderStepped:Connect(function()
-				if not parent.Parent or not alive(attacker) then
-					conn:Disconnect()
-					return
-				end
-				local a = math.clamp((os.clock() - t0) / dur, 0, 1)
-				local toPos = targetCenter(attacker)
-				local dir = flat(toPos - fromPos)
-				local right = if dir.Magnitude > 0.1 then dir.Unit:Cross(Vector3.yAxis) else Vector3.xAxis
-				local pos = fromPos:Lerp(toPos, a) + right * (math.sin(a * math.pi) * arcSide) + Vector3.new(0, math.sin(a * math.pi) * arcUp, 0)
-				anchor.CFrame = CFrame.new(pos)
-				if a >= 1 then
-					conn:Disconnect()
-					pe.Enabled = false
-					tr.Enabled = false
-					if i == 1 then
-						genBurst(parent, toPos, TEX.SoftGlow, c1, Color3.fromRGB(235, 255, 235), 22, 4, 11, 0.55, 0.05, 0.36, 180, 0, nil, 0.8)
-					end
-				end
-			end)
-		end)
-	end
-end
-
-local function genShieldShatter(parent: Instance, pos: Vector3)
-	genBurst(parent, pos, TEX.Diamond, Color3.fromRGB(165, 248, 255), Color3.fromRGB(95, 212, 255), 24, 10, 26, 0.65, 0.06, 0.40, 180, 220, Vector3.new(0, -14, 0))
-	genBurst(parent, pos, TEX.SoftGlow, Color3.fromRGB(235, 255, 255), Color3.fromRGB(115, 240, 255), 20, 8, 22, 0.55, 0.05, 0.34, 180, 0, nil, 1.2)
-end
-
-local function ctxTargets(ctx): { Model }
-	local list = {}
-	if typeof(ctx.targets) == "table" and #ctx.targets > 0 then
-		for _, m in ipairs(ctx.targets) do
-			if alive(m) then
-				table.insert(list, m)
-			end
-		end
-	end
-	if #list == 0 and alive(ctx.target) then
-		table.insert(list, ctx.target)
-	end
-	return list
-end
-
-local function ctxCenterOfTargets(ctx): (Vector3, number)
-	local ts = ctxTargets(ctx)
-	if #ts == 0 then
-		return targetCenter(ctx.attacker), groundY(ctx.attacker)
-	end
-	local sum = Vector3.zero
-	local gy = groundY(ts[1])
-	for _, m in ipairs(ts) do
-		sum += targetCenter(m)
-	end
-	return sum / #ts, gy
-end
-
--- Paletas e variacoes individuais para os 75 golpes genericos e classicos
-local GENERIC_STYLES: { [string]: any } = {
-	-- ESPADACHIM (13 genericos + CorteFlamejante)
-	PosturaDaLamina = { variant = "attack", c1 = Color3.fromRGB(255, 118, 92), c2 = Color3.fromRGB(255, 232, 180), pitch = 1.1 },
-	EstocadaVeloz = { variant = "thrust", c1 = Color3.fromRGB(125, 225, 255), c2 = Color3.fromRGB(245, 252, 255), pitch = 1.28 },
-	CorteGiratorio = { variant = "spin", c1 = Color3.fromRGB(165, 228, 255), c2 = Color3.fromRGB(255, 255, 255), pitch = 1.12 },
-	CorteCerteiro = { variant = "thrust", c1 = Color3.fromRGB(255, 214, 96), c2 = Color3.fromRGB(255, 250, 225), pitch = 1.2 },
-	LaminaAfiada = { variant = "attack", c1 = Color3.fromRGB(115, 230, 255), c2 = Color3.fromRGB(255, 240, 175), pitch = 1.22 },
-	CorteDrenante = { variant = "dash", c1 = Color3.fromRGB(92, 245, 152), c2 = Color3.fromRGB(225, 255, 235), drain = true, pitch = 1.05 },
-	QuebraLamina = { variant = "heavy", c1 = Color3.fromRGB(115, 238, 255), c2 = Color3.fromRGB(255, 245, 200), breaksProtect = true, heavy = true, pitch = 0.92 },
-	FioVenenoso = { variant = "dash", c1 = Color3.fromRGB(184, 88, 255), c2 = Color3.fromRGB(145, 255, 130), tex = TEX.Puff, pitch = 1.08 },
-	LaminaPesada = { variant = "heavy", c1 = Color3.fromRGB(255, 152, 72), c2 = Color3.fromRGB(255, 238, 196), heavy = true, pitch = 0.85 },
-	DancaDasEspadas = { variant = "swords", c1 = Color3.fromRGB(255, 198, 72), c2 = Color3.fromRGB(255, 248, 215), pitch = 1.15 },
-	LaminasNoChao = { variant = "spikes", c1 = Color3.fromRGB(215, 228, 248), c2 = Color3.fromRGB(130, 195, 255), pitch = 1.05 },
-	TempestadeDeCortes = { variant = "spin", c1 = Color3.fromRGB(140, 218, 255), c2 = Color3.fromRGB(255, 235, 160), heavy = true, pitch = 1.04 },
-	InvestidaCortante = { variant = "dash", c1 = Color3.fromRGB(255, 92, 82), c2 = Color3.fromRGB(255, 234, 168), recoil = true, heavy = true, pitch = 0.94 },
-	CorteFlamejante = { variant = "heavy", c1 = Color3.fromRGB(255, 110, 32), c2 = Color3.fromRGB(255, 232, 128), tex = TEX.Flame, heavy = true, pitch = 0.96 },
-
-	-- LUTADOR (14 genericos + Investida + PunhoDeMare)
-	SocoDireto = { variant = "jab", c1 = Color3.fromRGB(255, 190, 96), c2 = Color3.fromRGB(255, 248, 222), pitch = 1.12 },
-	PosturaDeCombate = { variant = "attack", c1 = Color3.fromRGB(255, 138, 62), c2 = Color3.fromRGB(255, 232, 165), pitch = 1.0 },
-	SocoRelampago = { variant = "jab", c1 = Color3.fromRGB(255, 232, 78), c2 = Color3.fromRGB(245, 252, 255), tex = TEX.Bolt, pitch = 1.32 },
-	QuebraGuarda = { variant = "heavy", c1 = Color3.fromRGB(255, 146, 56), c2 = Color3.fromRGB(255, 236, 178), pitch = 0.96 },
-	Rasteira = { variant = "sweep", c1 = Color3.fromRGB(238, 196, 118), c2 = Color3.fromRGB(255, 242, 210), pitch = 1.15 },
-	CorpoDeFerro = { variant = "defense", c1 = Color3.fromRGB(168, 206, 242), c2 = Color3.fromRGB(240, 248, 255), pitch = 0.88 },
-	SocoDrenante = { variant = "jab", c1 = Color3.fromRGB(98, 242, 148), c2 = Color3.fromRGB(228, 255, 236), drain = true, pitch = 1.06 },
-	PunhoDemolidor = { variant = "heavy", c1 = Color3.fromRGB(110, 236, 255), c2 = Color3.fromRGB(255, 236, 170), breaksProtect = true, heavy = true, pitch = 0.88 },
-	OndaDeImpacto = { variant = "wave", c1 = Color3.fromRGB(255, 164, 62), c2 = Color3.fromRGB(255, 240, 185), heavy = true, pitch = 0.84 },
-	GritoDeGuerra = { variant = "roar", c1 = Color3.fromRGB(255, 112, 62), c2 = Color3.fromRGB(255, 224, 115), pitch = 0.90 },
-	PunhoArdente = { variant = "heavy", c1 = Color3.fromRGB(255, 96, 28), c2 = Color3.fromRGB(255, 226, 108), tex = TEX.Flame, heavy = true, pitch = 0.95 },
-	GiroVarredor = { variant = "sweep", c1 = Color3.fromRGB(132, 238, 255), c2 = Color3.fromRGB(245, 255, 255), clearGust = true, pitch = 1.2 },
-	FocoInterior = { variant = "heal", c1 = Color3.fromRGB(92, 245, 162), c2 = Color3.fromRGB(255, 244, 178), pitch = 1.1 },
-	ImpactoTotal = { variant = "heavy", c1 = Color3.fromRGB(255, 76, 56), c2 = Color3.fromRGB(255, 228, 132), recoil = true, heavy = true, pitch = 0.82 },
-	Investida = { variant = "rush", c1 = Color3.fromRGB(245, 210, 140), c2 = Color3.fromRGB(255, 252, 240), pitch = 1.1 },
-	PunhoDeMare = { variant = "jab", c1 = Color3.fromRGB(58, 182, 255), c2 = Color3.fromRGB(215, 246, 255), pitch = 1.05 },
-
-	-- MAGO (16 genericos + BrasaViva + Descarga + Estatica)
-	EsferaArcana = { variant = "orb", c1 = Color3.fromRGB(168, 104, 255), c2 = Color3.fromRGB(238, 215, 255), pitch = 1.12 },
-	ChamaMistica = { variant = "flames", c1 = Color3.fromRGB(255, 108, 42), c2 = Color3.fromRGB(255, 214, 108), pitch = 1.02 },
-	SeloParalisante = { variant = "paralysis", c1 = Color3.fromRGB(255, 226, 56), c2 = Color3.fromRGB(255, 252, 200), pitch = 1.24 },
-	PulsoVeloz = { variant = "orb", c1 = Color3.fromRGB(115, 216, 255), c2 = Color3.fromRGB(245, 252, 255), pitch = 1.35 },
-	OndaArcana = { variant = "wave", c1 = Color3.fromRGB(178, 96, 255), c2 = Color3.fromRGB(130, 218, 255), pitch = 1.04 },
-	RaioCongelante = { variant = "beam", c1 = Color3.fromRGB(108, 226, 255), c2 = Color3.fromRGB(240, 252, 255), tex = TEX.Diamond, pitch = 1.18 },
-	FogoFatuo = { variant = "burn", c1 = Color3.fromRGB(120, 198, 255), c2 = Color3.fromRGB(255, 138, 56), pitch = 1.14 },
-	MenteCalma = { variant = "defense", c1 = Color3.fromRGB(172, 138, 255), c2 = Color3.fromRGB(160, 242, 255), pitch = 1.16 },
-	SifaoArcano = { variant = "orb", c1 = Color3.fromRGB(132, 248, 178), c2 = Color3.fromRGB(196, 132, 255), drain = true, pitch = 1.08 },
-	NevoaDoSono = { variant = "sleep", c1 = Color3.fromRGB(186, 152, 255), c2 = Color3.fromRGB(238, 228, 255), pitch = 0.92 },
-	BarreiraArcana = { variant = "wall", c1 = Color3.fromRGB(142, 192, 255), c2 = Color3.fromRGB(228, 246, 255), pitch = 1.06 },
-	RunasToxicas = { variant = "toxic", c1 = Color3.fromRGB(172, 72, 248), c2 = Color3.fromRGB(145, 255, 128), pitch = 0.98 },
-	CuraLuminosa = { variant = "heal", c1 = Color3.fromRGB(105, 252, 168), c2 = Color3.fromRGB(255, 248, 196), pitch = 1.18 },
-	Purificacao = { variant = "cleanse", c1 = Color3.fromRGB(168, 245, 255), c2 = Color3.fromRGB(255, 255, 255), pitch = 1.24 },
-	ExplosaoAstral = { variant = "stars", c1 = Color3.fromRGB(192, 118, 255), c2 = Color3.fromRGB(255, 226, 126), heavy = true, pitch = 0.92 },
-	MeteoroArcano = { variant = "meteor", c1 = Color3.fromRGB(196, 92, 255), c2 = Color3.fromRGB(255, 168, 62), heavy = true, pitch = 0.80 },
-	BrasaViva = { variant = "flames", c1 = Color3.fromRGB(255, 92, 28), c2 = Color3.fromRGB(255, 222, 98), pitch = 1.08 },
-	Descarga = { variant = "lightning", c1 = Color3.fromRGB(255, 232, 68), c2 = Color3.fromRGB(145, 232, 255), heavy = true, pitch = 1.15 },
-	Estatica = { variant = "paralysis", c1 = Color3.fromRGB(255, 236, 78), c2 = Color3.fromRGB(195, 242, 255), pitch = 1.28 },
-
-	-- ATIRADOR (15 genericos)
-	DisparoPreciso = { variant = "dart", c1 = Color3.fromRGB(115, 232, 255), c2 = Color3.fromRGB(255, 255, 255), pitch = 1.26 },
-	TiroPerfurante = { variant = "beam", c1 = Color3.fromRGB(255, 196, 74), c2 = Color3.fromRGB(255, 250, 224), pitch = 1.12 },
-	MiraFirme = { variant = "attack", c1 = Color3.fromRGB(255, 214, 78), c2 = Color3.fromRGB(255, 250, 215), pitch = 1.25 },
-	TiroRapido = { variant = "dart", c1 = Color3.fromRGB(152, 242, 255), c2 = Color3.fromRGB(255, 255, 255), pitch = 1.38 },
-	ChuvaDeProjeteis = { variant = "shots", c1 = Color3.fromRGB(130, 224, 255), c2 = Color3.fromRGB(255, 244, 190), pitch = 1.22 },
-	DardoVenenoso = { variant = "dart", c1 = Color3.fromRGB(178, 84, 255), c2 = Color3.fromRGB(142, 255, 132), tex = TEX.Puff, pitch = 1.18 },
-	FocoDePrecisao = { variant = "attack", c1 = Color3.fromRGB(98, 234, 255), c2 = Color3.fromRGB(255, 232, 128), pitch = 1.28 },
-	DisparoDeRede = { variant = "web", c1 = Color3.fromRGB(224, 246, 255), c2 = Color3.fromRGB(132, 222, 255), pitch = 1.10 },
-	TiroDeSupressao = { variant = "shots", c1 = Color3.fromRGB(255, 168, 72), c2 = Color3.fromRGB(255, 242, 198), pitch = 1.14 },
-	DisparoRompeEscudo = { variant = "beam", c1 = Color3.fromRGB(108, 242, 255), c2 = Color3.fromRGB(255, 248, 200), breaksProtect = true, heavy = true, pitch = 0.98 },
-	BombaDeFumaca = { variant = "smoke", c1 = Color3.fromRGB(112, 118, 152), c2 = Color3.fromRGB(190, 198, 228), pitch = 0.88 },
-	MinaDeEstrepes = { variant = "spikes", c1 = Color3.fromRGB(255, 164, 72), c2 = Color3.fromRGB(225, 232, 245), pitch = 1.02 },
-	DardoEletrico = { variant = "dart", c1 = Color3.fromRGB(255, 234, 72), c2 = Color3.fromRGB(165, 238, 255), tex = TEX.Bolt, pitch = 1.28 },
-	RajadaTatica = { variant = "shots", c1 = Color3.fromRGB(255, 142, 72), c2 = Color3.fromRGB(255, 236, 142), heavy = true, pitch = 1.16 },
-	DisparoDeElite = { variant = "beam", c1 = Color3.fromRGB(255, 86, 86), c2 = Color3.fromRGB(255, 236, 138), heavy = true, pitch = 0.90 },
-
-	-- UNIVERSAL (10 genericos + Esforco)
-	AtaqueRapido = { variant = "rush", c1 = Color3.fromRGB(215, 242, 255), c2 = Color3.fromRGB(255, 255, 255), pitch = 1.32 },
-	Proteger = { variant = "dome", c1 = Color3.fromRGB(72, 232, 238), c2 = Color3.fromRGB(225, 255, 255), pitch = 1.18 },
-	OlharIntimidador = { variant = "glare", c1 = Color3.fromRGB(255, 76, 88), c2 = Color3.fromRGB(255, 212, 148), pitch = 0.86 },
-	GuardaAmpla = { variant = "wall", c1 = Color3.fromRGB(78, 236, 224), c2 = Color3.fromRGB(225, 255, 248), pitch = 1.08 },
-	VenenoPuro = { variant = "poison", c1 = Color3.fromRGB(172, 68, 248), c2 = Color3.fromRGB(132, 255, 118), pitch = 0.96 },
-	Agilidade = { variant = "speed", c1 = Color3.fromRGB(122, 242, 255), c2 = Color3.fromRGB(255, 255, 255), pitch = 1.32 },
-	Desobstruir = { variant = "clear", c1 = Color3.fromRGB(156, 246, 255), c2 = Color3.fromRGB(255, 255, 255), pitch = 1.22 },
-	VentoAFavor = { variant = "tailwind", c1 = Color3.fromRGB(115, 242, 225), c2 = Color3.fromRGB(255, 242, 168), pitch = 1.18 },
-	MuralhaDeFerro = { variant = "defense", c1 = Color3.fromRGB(178, 208, 238), c2 = Color3.fromRGB(245, 250, 255), pitch = 0.86 },
-	Recuperacao = { variant = "heal", c1 = Color3.fromRGB(98, 248, 164), c2 = Color3.fromRGB(240, 255, 228), pitch = 1.14 },
-	Esforco = { variant = "rush", c1 = Color3.fromRGB(215, 218, 232), c2 = Color3.fromRGB(255, 255, 255), recoil = true, pitch = 1.0 },
-}
-
-local PROC_HANDLERS: { [string]: any } = {}
-
--- 1. GenSlash: cortes, estocadas, giros 360 e golpes pesados de Espadachim (100% particulas e rastros fluidos)
-PROC_HANDLERS.GenSlash = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		local hp = handPos(ctx.attacker)
-		genSound(ctx.fx, SFX.Charge, 0.28, cfg.pitch or 1.1)
-		genBurst(ctx.fx, hp, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 14, 2, 7, 0.50, 0.04, 0.26, 180, 0, nil, 0.9)
-		genLight(ctx.fx, hp, cfg.c1, 2.2, 10)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local aRoot = rootOf(ctx.attacker)
-		local startPos = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 0.6, -1.8))
-		local endPos = ctxCenterOfTargets(ctx)
-		local travel = math.max(0.10, (ctx.timing.Impact or 0.38) - (ctx.timing.Release or 0.24))
-		genSound(ctx.fx, if cfg.heavy then SFX.ReleaseHeavy else SFX.Release, 0.36, cfg.pitch or 1.05)
-
-		if cfg.variant == "spin" then
-			genFluidVortex(ctx, aRoot.Position + Vector3.new(0, -0.4, 0), cfg.c1, cfg.c2, {
-				count = 3, radius = 3.4, height = 2.6, dur = 0.42, turns = 1.6, flowTex = TEX.Fire, trailW = 0.65, taper = -0.35,
-			})
-			genFluidSwarm(ctx, startPos, endPos, travel, cfg.c1, cfg.c2, {
-				strands = 2, radius = 1.6, turns = 1.2, arcUp = 0.2, trailW = 0.65, flowTex = TEX.Fire, flowRate = 48, moteRate = 64,
-			})
-		elseif cfg.variant == "thrust" then
-			genFluidSwarm(ctx, startPos, endPos, travel, cfg.c1, cfg.c2, {
-				strands = 2, radius = 0.42, turns = 2.0, arcUp = 0.1, trailW = 0.55, flowTex = TEX.Fire, flowRate = 40, moteRate = 70, flowSz = 0.9,
-			})
-		else
-			genFluidSwarm(ctx, startPos, endPos, travel, cfg.c1, cfg.c2, {
-				strands = if cfg.heavy then 3 else 2,
-				radius = if cfg.heavy then 1.35 else 0.95,
-				turns = 1.1,
-				arcUp = 0.45,
-				trailW = if cfg.heavy then 0.85 else 0.65,
-				flowTex = if cfg.tex == TEX.Flame then TEX.Fire elseif cfg.tex == TEX.Puff then TEX.Smoke else TEX.Fire,
-				flowRate = if cfg.heavy then 62 else 46,
-				moteRate = if cfg.heavy then 75 else 56,
-				flowSz = if cfg.heavy then 1.55 else 1.15,
-			})
-		end
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		local aPos = rootOf(ctx.attacker).Position
-		CombatAnimator.Hitstop(ctx.attacker, if cfg.heavy then 0.055 else 0.038)
-		genSound(ctx.fx, if cfg.heavy then SFX.ImpactHeavy else SFX.Impact, if cfg.heavy then 0.45 else 0.38, cfg.pitch or 1.0)
-		springShake(if cfg.heavy then 0.36 else 0.22, 0.24, 44, 12, if cfg.heavy then 1.1 else 0.6)
-		if cfg.heavy then fovPunch(-2.8, 0.05, 0.20) end
-
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			local hitLook = CFrame.lookAt(hitPos, Vector3.new(aPos.X, hitPos.Y, aPos.Z))
-			if cfg.variant == "thrust" then
-				genSlashMark(ctx.fx, hitLook, Vector3.new(0, 0.1, -0.7), 0, 5.4, 0.24, cfg.c1, cfg.c2)
-			elseif cfg.variant == "spin" then
-				genSlashMark(ctx.fx, hitLook, Vector3.new(0, 0.35, -0.7), 72, 6.0, 0.24, cfg.c1, cfg.c2)
-				genSlashMark(ctx.fx, hitLook, Vector3.new(0, -0.25, -0.7), -72, 5.6, 0.22, cfg.c1, cfg.c2)
-			elseif cfg.variant == "heavy" then
-				genSlashMark(ctx.fx, hitLook, Vector3.new(0, 0.15, -0.7), 12, 7.2, 0.32, cfg.c1, cfg.c2)
-				genFluidRing(ctx.fx, CFrame.new(hitPos.X, groundY(tModel) + 0.3, hitPos.Z), cfg.c1, cfg.c2, 7.5, 0.42, true)
-			else
-				genSlashMark(ctx.fx, hitLook, Vector3.new(0, 0.1, -0.7), -40, 6.2, 0.26, cfg.c1, cfg.c2)
-			end
-			genFluidRing(ctx.fx, CFrame.new(hitPos), cfg.c1, cfg.c2, if cfg.heavy then 7.2 else 5.2, 0.34, false)
-			genBurst(ctx.fx, hitPos, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, if cfg.heavy then 32 else 22, 10, 26, 0.62, 0.04, 0.38, 180, 0, nil, 1.15)
-			genLight(ctx.fx, hitPos, cfg.c1, if cfg.heavy then 3.4 else 2.6, 14)
-			if cfg.drain then genDrainOrbs(ctx.fx, hitPos, ctx.attacker, cfg.c1, cfg.c2) end
-			if cfg.breaksProtect then genShieldShatter(ctx.fx, hitPos) end
-		end
-		if cfg.recoil and alive(ctx.attacker) then
-			genBurst(ctx.fx, targetCenter(ctx.attacker), TEX.Smoke, cfg.c1, Color3.fromRGB(255, 220, 200), 14, 4, 10, 1.0, 2.4, 0.36)
-		end
-	end,
-	Duration = 0.90,
-}
-
--- 2. GenMelee: socos, chutes varredores e investidas marciais (100% particulas e rastros cineticos)
-PROC_HANDLERS.GenMelee = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		local hp = handPos(ctx.attacker)
-		genBurst(ctx.fx, hp, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 16, 3, 9, 0.52, 0.04, 0.28, 180, 0, nil, 1.0)
-		genBurst(ctx.fx, hp, TEX.Fire, cfg.c1, cfg.c2, 10, 2, 6, 0.65, 1.2, 0.28)
-		genLight(ctx.fx, hp, cfg.c1, 2.4, 10)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local aRoot = rootOf(ctx.attacker)
-		genSound(ctx.fx, if cfg.heavy then SFX.ReleaseHeavy else SFX.Release, 0.34, cfg.pitch or 1.05)
-		local startPos = handPos(ctx.attacker)
-		local endPos = ctxCenterOfTargets(ctx)
-		local travel = math.max(0.09, (ctx.timing.Impact or 0.34) - (ctx.timing.Release or 0.22))
-		if cfg.variant == "sweep" then
-			local gy = groundY(ctx.attacker) + 0.35
-			genFluidVortex(ctx, Vector3.new(aRoot.Position.X, gy, aRoot.Position.Z), cfg.c1, cfg.c2, {
-				count = 2, radius = 3.2, height = 1.4, dur = 0.38, turns = 1.5, flowTex = TEX.Smoke, trailW = 0.65, taper = -0.35,
-			})
-			genFluidSwarm(ctx, Vector3.new(aRoot.Position.X, gy + 0.6, aRoot.Position.Z), endPos, travel, cfg.c1, cfg.c2, {
-				strands = 2, radius = 1.2, turns = 1.0, arcUp = 0.15, flowTex = TEX.Smoke, trailW = 0.6,
-			})
-		elseif cfg.variant == "rush" then
-			genFluidSwarm(ctx, aRoot.Position, endPos, travel, cfg.c1, cfg.c2, {
-				strands = 2, radius = 0.85, turns = 1.2, arcUp = 0.25, flowTex = TEX.Fire, trailW = 0.7,
-			})
-		else
-			genFluidSwarm(ctx, startPos, endPos, travel, cfg.c1, cfg.c2, {
-				strands = if cfg.heavy then 3 else 2,
-				radius = if cfg.heavy then 1.05 else 0.55,
-				turns = 1.6,
-				arcUp = 0.20,
-				trailW = if cfg.heavy then 0.82 else 0.58,
-				flowTex = TEX.Fire,
-				flowRate = if cfg.heavy then 65 else 48,
-				moteRate = if cfg.heavy then 75 else 56,
-				flowSz = if cfg.heavy then 1.45 else 1.05,
-			})
-		end
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		CombatAnimator.Hitstop(ctx.attacker, if cfg.heavy then 0.055 else 0.036)
-		genSound(ctx.fx, if cfg.heavy then SFX.ImpactHeavy else SFX.Impact, if cfg.heavy then 0.45 else 0.38, cfg.pitch or 1.0)
-		springShake(if cfg.heavy then 0.38 else 0.22, 0.24, 46, 12, if cfg.heavy then 1.2 else 0.6)
-		if cfg.heavy then fovPunch(-3.0, 0.05, 0.22) end
-
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			genFluidRing(ctx.fx, CFrame.new(hitPos), cfg.c1, cfg.c2, if cfg.heavy then 7.8 else 5.4, 0.36, cfg.variant == "sweep")
-			genBurst(ctx.fx, hitPos, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, if cfg.heavy then 34 else 22, 10, 28, 0.68, 0.04, 0.38, 180, 0, nil, 1.2)
-			genBurst(ctx.fx, hitPos, TEX.Fire, cfg.c1, cfg.c2, if cfg.heavy then 22 else 14, 5, 16, 1.0, 2.8, 0.40)
-			if cfg.heavy then
-				genBurst(ctx.fx, hitPos, TEX.Smoke, cfg.c1, cfg.c2, 14, 6, 14, 1.2, 3.6, 0.46)
-			end
-			genLight(ctx.fx, hitPos, cfg.c1, if cfg.heavy then 3.5 else 2.6, 14)
-			if cfg.drain then genDrainOrbs(ctx.fx, hitPos, ctx.attacker, cfg.c1, cfg.c2) end
-			if cfg.breaksProtect then genShieldShatter(ctx.fx, hitPos) end
-		end
-		if cfg.recoil and alive(ctx.attacker) then
-			genBurst(ctx.fx, targetCenter(ctx.attacker), TEX.Smoke, cfg.c1, Color3.fromRGB(255, 220, 200), 12, 4, 10, 1.0, 2.5, 0.34)
-		end
-	end,
-	Duration = 0.88,
-}
-
--- 3. GenGroundWave: soco no chao enviando ondas sismicas fluidas de poeira e energia ate os inimigos
-PROC_HANDLERS.GenGroundWave = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		genBurst(ctx.fx, rootOf(ctx.attacker).Position + Vector3.new(0, 1.2, 0), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 18, 3, 10, 0.55, 0.05, 0.30, 180, 0, nil, 0.9)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local aRoot = rootOf(ctx.attacker)
-		local floorPos = Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.35, aRoot.Position.Z)
-		local travel = math.max(0.14, (ctx.timing.Impact or 0.52) - (ctx.timing.Release or 0.34))
-		genSound(ctx.fx, SFX.ReleaseHeavy, 0.42, cfg.pitch or 0.85)
-		genFluidRing(ctx.fx, CFrame.new(floorPos), cfg.c1, cfg.c2, 8.5, 0.44, true)
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local tPos = Vector3.new(targetCenter(tModel).X, groundY(tModel) + 0.4, targetCenter(tModel).Z)
-			genFluidSwarm(ctx, floorPos, tPos, travel, cfg.c1, cfg.c2, {
-				strands = 2, radius = 1.15, turns = 1.2, arcUp = 0.35, flowTex = TEX.Smoke, trailW = 0.85, flowRate = 60, moteRate = 60, flowSz = 1.8,
-			})
-		end
-		springShake(0.24, 0.22, 38, 10, 0.6)
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.ImpactHeavy, 0.44, cfg.pitch or 0.86)
-		springShake(0.36, 0.28, 42, 10, 1.0)
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			local gy = groundY(tModel) + 0.25
-			genFluidVortex(ctx, Vector3.new(hitPos.X, gy, hitPos.Z), cfg.c1, cfg.c2, {
-				count = 2, radius = 2.8, height = 5.2, dur = 0.48, turns = 1.6, flowTex = TEX.Smoke, trailW = 0.75,
-			})
-			genBurst(ctx.fx, Vector3.new(hitPos.X, gy + 0.6, hitPos.Z), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 30, 10, 26, 0.70, 0.05, 0.44, 65, 0, Vector3.new(0, 12, 0), 1.2)
-			genBurst(ctx.fx, Vector3.new(hitPos.X, gy + 0.5, hitPos.Z), TEX.Smoke, cfg.c1, cfg.c2, 22, 6, 18, 1.6, 4.4, 0.52, 85, 110, Vector3.new(0, 8, 0))
-			genLight(ctx.fx, hitPos, cfg.c1, 3.2, 15)
-		end
-	end,
-	Duration = 0.96,
-}
-
--- 4. GenProjectile: cometas arcanos, flechas de luz e feixes espiralados 100% fluidos (zero blocos/esferas rigidas)
-PROC_HANDLERS.GenProjectile = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		local hp = handPos(ctx.attacker)
-		genSound(ctx.fx, SFX.Charge, 0.26, cfg.pitch or 1.15)
-		genBurst(ctx.fx, hp, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 18, 2, 7, 0.60, 0.04, 0.28, 180, 0, nil, 0.7)
-		genBurst(ctx.fx, hp, TEX.Fire, cfg.c1, cfg.c2, 12, 1, 4, 0.75, 1.4, 0.26)
-		genLight(ctx.fx, hp, cfg.c1, 2.4, 10)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local fromPos = handPos(ctx.attacker)
-		local toPos = ctxCenterOfTargets(ctx)
-		local travel = math.max(0.11, (ctx.timing.Impact or 0.44) - (ctx.timing.Release or 0.28))
-		genSound(ctx.fx, if cfg.heavy then SFX.ReleaseHeavy else SFX.Release, 0.36, cfg.pitch or 1.15)
-
-		if cfg.variant == "beam" then
-			-- Feixe perfurante espiralado em 3 fios fluidos (TiroPerfurante, RaioCongelante, DisparoDeElite)
-			genFluidSwarm(ctx, fromPos, toPos, travel, cfg.c1, cfg.c2, {
-				strands = 3, radius = 0.58, turns = 2.6, arcUp = 0.08, trailW = 0.72, flowTex = TEX.Fire,
-				flowRate = 65, moteRate = 85, flowSz = 1.15, moteSz = 0.50, trailLife = 0.26,
-			})
-			genFluidRing(ctx.fx, CFrame.new(fromPos), cfg.c1, cfg.c2, 3.6, 0.26, false)
-		elseif cfg.variant == "dart" then
-			-- Flecha/dardo de luz fluido de alta velocidade (DisparoPreciso, TiroRapido, Dardos)
-			genFluidSwarm(ctx, fromPos, toPos, travel, cfg.c1, cfg.c2, {
-				strands = 2, radius = 0.32, turns = 2.2, arcUp = 0.22, trailW = 0.48,
-				flowTex = if cfg.tex == TEX.Puff then TEX.Smoke else TEX.Fire,
-				flowRate = 48, moteRate = 76, flowSz = 0.85, moteSz = 0.42, trailLife = 0.22,
-			})
-		else
-			-- Cometa arcano espiralado (EsferaArcana, PulsoVeloz, SifaoArcano)
-			genFluidSwarm(ctx, fromPos, toPos, travel, cfg.c1, cfg.c2, {
-				strands = 3, radius = 0.82, turns = 2.0, arcUp = 0.65, trailW = 0.68, flowTex = TEX.Fire,
-				flowRate = 64, moteRate = 74, flowSz = 1.35, moteSz = 0.48, trailLife = 0.26,
-			})
-		end
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, if cfg.heavy then SFX.ImpactHeavy else SFX.Impact, if cfg.heavy then 0.44 else 0.36, cfg.pitch or 1.1)
-		springShake(if cfg.heavy then 0.34 else 0.20, 0.22, 46, 12, if cfg.heavy then 1.0 else 0.5)
-		if cfg.heavy then fovPunch(-2.8, 0.05, 0.20) end
-
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			genFluidRing(ctx.fx, CFrame.new(hitPos), cfg.c1, cfg.c2, if cfg.heavy then 7.8 else 5.6, 0.34, false)
-			genBurst(ctx.fx, hitPos, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, if cfg.heavy then 34 else 24, 10, 28, 0.68, 0.04, 0.38, 180, 0, nil, 1.2)
-			genBurst(ctx.fx, hitPos, if cfg.tex == TEX.Puff then TEX.Smoke else TEX.Fire, cfg.c1, cfg.c2, if cfg.heavy then 22 else 16, 5, 16, 1.1, 2.9, 0.40)
-			genLight(ctx.fx, hitPos, cfg.c1, if cfg.heavy then 3.4 else 2.6, 14)
-			if cfg.drain then genDrainOrbs(ctx.fx, hitPos, ctx.attacker, cfg.c1, cfg.c2) end
-			if cfg.breaksProtect then genShieldShatter(ctx.fx, hitPos) end
-		end
-	end,
-	Duration = 0.90,
-}
-
--- 5. GenVolley: chuvas de projeteis, rajadas, ondas arcanas e leques de fogo 100% fluidos em particulas
-PROC_HANDLERS.GenVolley = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		local hp = handPos(ctx.attacker)
-		genSound(ctx.fx, SFX.Charge, 0.26, cfg.pitch or 1.1)
-		genBurst(ctx.fx, hp, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 16, 3, 9, 0.55, 0.04, 0.28, 180, 0, nil, 0.8)
-		genBurst(ctx.fx, leftHandPos(ctx.attacker), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 14, 3, 9, 0.50, 0.04, 0.28, 180, 0, nil, 0.8)
-		genLight(ctx.fx, hp, cfg.c1, 2.4, 10)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local ts = ctxTargets(ctx)
-		local aRoot = rootOf(ctx.attacker)
-		local travel = math.max(0.15, (ctx.timing.Impact or 0.54) - (ctx.timing.Release or 0.30))
-		genSound(ctx.fx, if cfg.heavy then SFX.ReleaseHeavy else SFX.Release, 0.36, cfg.pitch or 1.12)
-
-		local shotsCount = if cfg.variant == "wave" then 3 else 5
-		for i = 1, shotsCount do
-			task.delay((i - 1) * 0.045, function()
-				if not ctx.alive or not alive(ctx.attacker) then return end
-				local tModel = ts[((i - 1) % math.max(1, #ts)) + 1]
-				if not tModel or not alive(tModel) then return end
-				local fromPos = if i % 2 == 0 then leftHandPos(ctx.attacker) else handPos(ctx.attacker)
-				local toPos = targetCenter(tModel) + Vector3.new((math.random() - 0.5) * 1.4, (math.random() - 0.5) * 1.0, 0)
-				local segDur = math.max(0.12, travel - (i - 1) * 0.025)
-				genFluidSwarm(ctx, fromPos, toPos, segDur, cfg.c1, cfg.c2, {
-					strands = 1,
-					radius = 0.75 + (i % 2) * 0.55,
-					turns = 0.85,
-					phaseOffset = i * 1.25,
-					arcUp = 0.5 + (i % 3) * 0.45,
-					trailW = if cfg.variant == "wave" then 0.85 else 0.55,
-					flowTex = TEX.Fire,
-					flowRate = 48,
-					moteRate = 58,
-					flowSz = if cfg.variant == "flames" or cfg.variant == "wave" then 1.45 else 1.0,
-					moteSz = 0.42,
-				})
-			end)
-		end
-		if cfg.variant == "flames" then
-			genBurst(ctx.fx, aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 0.6, -1.8)), TEX.Fire, cfg.c1, cfg.c2, 18, 6, 16, 1.1, 2.5, 0.34)
-		end
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, if cfg.heavy then SFX.ImpactHeavy else SFX.Impact, if cfg.heavy then 0.44 else 0.36, cfg.pitch or 1.08)
-		springShake(if cfg.heavy then 0.34 else 0.22, 0.24, 44, 11, 0.9)
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			genFluidVortex(ctx, hitPos + Vector3.new(0, -1.5, 0), cfg.c1, cfg.c2, {
-				count = 2, radius = 2.4, height = 3.8, dur = 0.42, turns = 1.4, flowTex = TEX.Fire, trailW = 0.55,
-			})
-			genBurst(ctx.fx, hitPos, TEX.Fire, cfg.c1, cfg.c2, if cfg.heavy then 26 else 18, 6, 18, 1.2, 3.0, 0.42)
-			genBurst(ctx.fx, hitPos, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, if cfg.heavy then 30 else 20, 8, 24, 0.62, 0.04, 0.38, 180, 0, nil, 1.15)
-			genLight(ctx.fx, hitPos, cfg.c1, 3.0, 14)
-		end
-	end,
-	Duration = 0.95,
-}
-
--- 6. GenSkyStrike: raios celestes (Descarga) e meteoros arcanos (MeteoroArcano) 100% fluidos em enxames celestes
-PROC_HANDLERS.GenSkyStrike = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		local hp = handPos(ctx.attacker)
-		genSound(ctx.fx, SFX.Charge, 0.34, cfg.pitch or 0.95)
-		genBurst(ctx.fx, hp + Vector3.new(0, 1.2, 0), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 20, 3, 10, 0.60, 0.05, 0.32, 180, 0, nil, 0.9)
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local skyPos = targetCenter(tModel) + Vector3.new(0, 13.5, 0)
-			genFluidVortex(ctx, skyPos, cfg.c1, cfg.c2, {
-				count = 2, radius = 4.2, height = -1.2, dur = 0.42, turns = 1.5, flowTex = TEX.Fire, trailW = 0.75, taper = 0.45,
-			})
-		end
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local travel = math.max(0.15, (ctx.timing.Impact or 0.56) - (ctx.timing.Release or 0.32))
-		genSound(ctx.fx, SFX.ReleaseHeavy, 0.40, cfg.pitch or 0.95)
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			local skyPos = hitPos + Vector3.new(if cfg.variant == "meteor" then 5.2 else 0.8, 15.0, 0)
-			if cfg.variant == "meteor" then
-				genFluidSwarm(ctx, skyPos, hitPos, travel, cfg.c1, cfg.c2, {
-					strands = 3, radius = 1.15, turns = 1.8, arcUp = 0, trailW = 1.35, flowTex = TEX.Fire,
-					flowRate = 85, moteRate = 90, flowSz = 2.4, moteSz = 0.65, trailLife = 0.30,
-				})
-			else
-				genFluidSwarm(ctx, skyPos, hitPos, math.min(travel, 0.16), cfg.c1, cfg.c2, {
-					strands = 3, radius = 1.45, turns = 2.4, arcUp = 0, trailW = 0.52, flowTex = TEX.Fire,
-					flowRate = 55, moteRate = 95, flowSz = 1.1, moteSz = 0.52, trailLife = 0.22,
-				})
-			end
-		end
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.ImpactHeavy, 0.46, cfg.pitch or 0.90)
-		springShake(0.42, 0.30, 46, 10, 1.4)
-		fovPunch(-3.5, 0.055, 0.24)
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			local gy = groundY(tModel) + 0.25
-			genFluidVortex(ctx, Vector3.new(hitPos.X, gy, hitPos.Z), cfg.c1, cfg.c2, {
-				count = 3, radius = 3.4, height = 6.2, dur = 0.54, turns = 2.0, flowTex = TEX.Fire, trailW = 0.85,
-			})
-			genFluidRing(ctx.fx, CFrame.new(hitPos.X, gy + 0.3, hitPos.Z), cfg.c1, cfg.c2, 9.5, 0.44, cfg.variant == "meteor")
-			genBurst(ctx.fx, hitPos, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 38, 12, 32, 0.78, 0.05, 0.44, 180, 0, nil, 1.25)
-			genBurst(ctx.fx, hitPos, TEX.Fire, cfg.c1, cfg.c2, 28, 7, 22, 1.5, 4.2, 0.48)
-			genLight(ctx.fx, hitPos, cfg.c1, 3.6, 18)
-		end
-	end,
-	Duration = 1.00,
-}
-
--- 7. GenHex: maldicoes, selos de status, nevoas, fumaca e olhar intimidador (100% particulas fluidas)
-PROC_HANDLERS.GenHex = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		local hp = handPos(ctx.attacker)
-		genSound(ctx.fx, SFX.Charge, 0.26, cfg.pitch or 1.05)
-		genBurst(ctx.fx, hp, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 14, 2, 7, 0.50, 0.04, 0.28, 180, 0, nil, 0.7)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Release, 0.30, cfg.pitch or 1.0)
-		local fromPos = handPos(ctx.attacker)
-		local toPos = ctxCenterOfTargets(ctx)
-		local travel = math.max(0.14, (ctx.timing.Impact or 0.48) - (ctx.timing.Release or 0.28))
-		if cfg.variant == "glare" then
-			genBurst(ctx.fx, rootOf(ctx.attacker).Position + Vector3.new(0, 1.5, 0), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 22, 6, 18, 0.65, 0.04, 0.34, 180, 0, nil, 1.2)
-			return
-		end
-		local isCloud = cfg.variant == "smoke" or cfg.variant == "sleep" or cfg.variant == "poison"
-		genFluidSwarm(ctx, fromPos, toPos, travel, cfg.c1, cfg.c2, {
-			strands = 2, radius = 0.85, turns = 1.6, arcUp = 1.2, trailW = 0.62,
-			flowTex = if isCloud then TEX.Smoke else TEX.Fire,
-			flowRate = 52, moteRate = 58, flowSz = 1.45,
-		})
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Impact, 0.30, cfg.pitch or 1.05)
-		local isCloud = cfg.variant == "smoke" or cfg.variant == "sleep" or cfg.variant == "poison"
-		for _, tModel in ipairs(ctxTargets(ctx)) do
-			local hitPos = targetCenter(tModel)
-			local gy = groundY(tModel) + 0.25
-			genFluidVortex(ctx, Vector3.new(hitPos.X, gy, hitPos.Z), cfg.c1, cfg.c2, {
-				count = 2, radius = 2.6, height = 4.4, dur = 0.56, turns = 1.8,
-				flowTex = if isCloud then TEX.Smoke else TEX.Fire, trailW = 0.60,
-			})
-			genBurst(ctx.fx, hitPos, if isCloud then TEX.Smoke else TEX.Fire, cfg.c1, cfg.c2, if cfg.variant == "smoke" then 28 else 20, 4, 14, if cfg.variant == "smoke" then 2.2 else 1.2, 3.8, 0.54)
-			genBurst(ctx.fx, hitPos, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 24, 6, 18, 0.55, 0.04, 0.42, 180, 0, nil, 0.9)
-			genLight(ctx.fx, hitPos, cfg.c1, 2.4, 12)
-		end
-	end,
-	Duration = 0.92,
-}
-
--- 8. GenBuff: posturas, gritos de guerra, danca das espadas, corpo de ferro e agilidade (vortice ascendente fluido)
-PROC_HANDLERS.GenBuff = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		local aPos = rootOf(ctx.attacker).Position
-		genSound(ctx.fx, SFX.Charge, 0.30, cfg.pitch or 1.1)
-		genBurst(ctx.fx, aPos, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 18, 3, 9, 0.50, 0.04, 0.30, 180, 0, Vector3.new(0, 8, 0), 1.0)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Release, 0.32, cfg.pitch or 1.12)
-		local targets = if cfg.variant == "roar" then ctxTargets(ctx) else { ctx.attacker }
-		for _, m in ipairs(targets) do
-			if not alive(m) then continue end
-			local pos = targetCenter(m)
-			local gy = groundY(m) + 0.25
-			local strands = if cfg.variant == "swords" then 3 else 2
-			genFluidVortex(ctx, Vector3.new(pos.X, gy, pos.Z), cfg.c1, cfg.c2, {
-				count = strands, radius = if cfg.variant == "swords" then 3.0 else 2.5,
-				height = 4.8, dur = 0.58, turns = if cfg.variant == "swords" then 2.6 else 1.8,
-				flowTex = TEX.Fire, trailW = if cfg.variant == "swords" then 0.72 else 0.55,
-			})
-			genBurst(ctx.fx, Vector3.new(pos.X, gy + 0.6, pos.Z), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 28, 5, 14, 0.55, 0.04, 0.48, 55, 0, Vector3.new(0, 14, 0), 1.2)
-			genBurst(ctx.fx, Vector3.new(pos.X, gy + 0.8, pos.Z), TEX.Fire, cfg.c1, cfg.c2, 16, 3, 10, 0.9, 2.2, 0.42, 65, 90, Vector3.new(0, 8, 0))
-			genLight(ctx.fx, pos, cfg.c1, 2.6, 12)
-		end
-	end,
-	Impact = function() end,
-	Duration = 0.90,
-}
-
--- 9. GenShield: Proteger, Guarda Ampla e Barreira Arcana (barreira eterea 3D em particulas e fitas orbitais)
-PROC_HANDLERS.GenShield = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Charge, 0.28, cfg.pitch or 1.15)
-		genBurst(ctx.fx, targetCenter(ctx.attacker), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 16, 3, 8, 0.50, 0.04, 0.28, 180, 0, nil, 0.8)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local aRoot = rootOf(ctx.attacker)
-		genSound(ctx.fx, SFX.Release, 0.32, cfg.pitch or 1.15)
-		if cfg.variant == "dome" then
-			local gy = groundY(ctx.attacker) + 0.3
-			genFluidVortex(ctx, Vector3.new(aRoot.Position.X, gy, aRoot.Position.Z), cfg.c1, cfg.c2, {
-				count = 3, radius = 3.2, height = 4.6, dur = 0.56, turns = 2.2, flowTex = TEX.Fire, trailW = 0.68, taper = 0.15,
-			})
-			genBurst(ctx.fx, aRoot.Position, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 28, 6, 14, 0.62, 0.05, 0.48, 180, 0, nil, 0.6)
-			genLight(ctx.fx, aRoot.Position, cfg.c1, 2.8, 13)
-		else
-			-- Muralha fluida de energia na frente do time (particulas + 3 arcos horizontais de luz)
-			local wallCenter = aRoot.CFrame:PointToWorldSpace(Vector3.new(0, 0.8, -3.4))
-			local right = aRoot.CFrame.RightVector
-			for row = -1, 1 do
-				local fromP = wallCenter - right * 5.8 + Vector3.new(0, row * 1.4, 0)
-				local toP = wallCenter + right * 5.8 + Vector3.new(0, row * 1.4, 0)
-				genFluidSwarm(ctx, fromP, toP, 0.34, cfg.c1, cfg.c2, {
-					strands = 1, radius = 0.35, turns = 1.0, arcUp = 0.25, trailW = 0.95, flowTex = TEX.Fire, flowRate = 44, moteRate = 54, trailLife = 0.38,
-				})
-			end
-			genBurst(ctx.fx, wallCenter, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 28, 6, 16, 0.60, 0.05, 0.48, 140, 0, Vector3.new(0, 4, 0), 1.0)
-			genLight(ctx.fx, wallCenter, cfg.c1, 2.8, 14)
-		end
-	end,
-	Impact = function() end,
-	Duration = 0.90,
-}
-
--- 10. GenHazard: laminas, runas toxicas e rede pegajosa no campo inimigo (100% particulas e rastros fluidos)
-PROC_HANDLERS.GenHazard = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Charge, 0.26, cfg.pitch or 1.05)
-		genBurst(ctx.fx, handPos(ctx.attacker), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 14, 2, 7, 0.48, 0.04, 0.26, 180, 0, nil, 0.8)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local fromPos = handPos(ctx.attacker)
-		local center, gy = ctxCenterOfTargets(ctx)
-		local landCenter = Vector3.new(center.X, gy + 0.3, center.Z)
-		local travel = math.max(0.15, (ctx.timing.Impact or 0.48) - (ctx.timing.Release or 0.28))
-		genSound(ctx.fx, SFX.Release, 0.32, cfg.pitch or 1.05)
-		for i = 1, 3 do
-			local off = Vector3.new((i - 2) * 2.4, 0, ((i % 2) - 0.5) * 1.4)
-			genFluidSwarm(ctx, fromPos, landCenter + off, travel, cfg.c1, cfg.c2, {
-				strands = 1, radius = 0.45, turns = 0.8, arcUp = 2.8, trailW = 0.42,
-				flowTex = if cfg.variant == "toxic" then TEX.Smoke else TEX.Fire, flowRate = 36, moteRate = 52,
-			})
-		end
-	end,
-	Impact = function(ctx)
-		local cfg = ctx.cfg
-		local center, gy = ctxCenterOfTargets(ctx)
-		local floorCenter = Vector3.new(center.X, gy + 0.25, center.Z)
-		genSound(ctx.fx, SFX.Impact, 0.32, cfg.pitch or 1.02)
-		genFluidVortex(ctx, floorCenter, cfg.c1, cfg.c2, {
-			count = 2, radius = 4.2, height = 1.2, dur = 0.52, turns = 1.5,
-			flowTex = if cfg.variant == "toxic" then TEX.Smoke else TEX.Fire, trailW = 0.55, taper = -0.15,
-		})
-		if cfg.variant == "toxic" then
-			genBurst(ctx.fx, floorCenter + Vector3.new(0, 0.5, 0), TEX.Smoke, cfg.c1, cfg.c2, 26, 4, 14, 1.5, 3.8, 0.56, 80, 90, Vector3.new(0, 4, 0))
-		else
-			genBurst(ctx.fx, floorCenter + Vector3.new(0, 0.4, 0), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 30, 8, 22, 0.58, 0.04, 0.46, 85, 0, Vector3.new(0, 5, 0), 1.15)
-		end
-		genLight(ctx.fx, floorCenter + Vector3.new(0, 1.0, 0), cfg.c1, 2.5, 13)
-	end,
-	Duration = 0.92,
-}
-
--- 11. GenHeal: cura individual/em grupo e purificacao radiante (helice ascendente serena de luz e particulas)
-PROC_HANDLERS.GenHeal = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Charge, 0.28, cfg.pitch or 1.18)
-		genBurst(ctx.fx, targetCenter(ctx.attacker), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 18, 2, 7, 0.52, 0.04, 0.32, 180, 0, Vector3.new(0, 6, 0))
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Release, 0.30, cfg.pitch or 1.2)
-		local targets = ctxTargets(ctx)
-		for _, m in ipairs(targets) do
-			if not alive(m) then continue end
-			local pos = targetCenter(m)
-			local gy = groundY(m) + 0.20
-			genFluidVortex(ctx, Vector3.new(pos.X, gy, pos.Z), cfg.c1, cfg.c2, {
-				count = 2, radius = 2.5, height = 5.2, dur = 0.58, turns = 2.0, flowTex = TEX.Fire, trailW = 0.52,
-			})
-			genBurst(ctx.fx, Vector3.new(pos.X, gy + 0.6, pos.Z), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 30, 4, 11, 0.56, 0.05, 0.54, 55, 0, Vector3.new(0, 10, 0), 0.7)
-			genLight(ctx.fx, pos, cfg.c1, 2.6, 13)
-		end
-	end,
-	Impact = function() end,
-	Duration = 0.92,
-}
-
--- 12. GenWind: Vento a Favor e Desobstruir (ciclones 3D fluidos de ventania varrendo a arena)
-PROC_HANDLERS.GenWind = {
-	Charge = function(ctx)
-		local cfg = ctx.cfg
-		genSound(ctx.fx, SFX.Charge, 0.26, cfg.pitch or 1.2)
-		genBurst(ctx.fx, rootOf(ctx.attacker).Position, TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 16, 6, 14, 0.48, 0.04, 0.28, 180, 0, nil, 1.2)
-	end,
-	Release = function(ctx)
-		local cfg = ctx.cfg
-		local aRoot = rootOf(ctx.attacker)
-		genSound(ctx.fx, SFX.Release, 0.34, cfg.pitch or 1.2)
-		local gy = groundY(ctx.attacker) + 0.4
-		genFluidVortex(ctx, Vector3.new(aRoot.Position.X, gy, aRoot.Position.Z), cfg.c1, cfg.c2, {
-			count = 3, radius = 4.2, height = 5.5, dur = 0.56, turns = 2.2, flowTex = TEX.Smoke, trailW = 0.72, taper = -0.35,
-		})
-		genBurst(ctx.fx, aRoot.Position + Vector3.new(0, 1.0, 0), TEX.SoftGlow, cfg.c2 or Color3.new(1, 1, 1), cfg.c1, 32, 12, 28, 0.58, 0.04, 0.44, 120, 0, nil, 1.3)
-		genBurst(ctx.fx, aRoot.Position + Vector3.new(0, 0.8, 0), TEX.Smoke, cfg.c1, cfg.c2, 18, 8, 18, 1.3, 3.6, 0.46, 110, 120)
-		genLight(ctx.fx, aRoot.Position, cfg.c1, 2.6, 14)
-	end,
-	Impact = function() end,
-	Duration = 0.90,
-}
-
---------------------------------------------------------------------
--- Tecnicas Exclusivas AAA do SUKUNA (Jujutsu Kaisen — Secreto)
--- Delegadas integralmente ao pacote modular ReplicatedStorage/Sukuna/*
--- (ZERO cones, ZERO esferas, ZERO cilindros de Neon!)
---------------------------------------------------------------------
-PROC_HANDLERS.SukunaFortificacao = {
-	Charge = function(ctx)
-		SukunaVFX.PlayFortificacao(ctx.attacker, ctx.timing)
-	end,
-	Release = function() end,
-	Impact = function() end,
-	Duration = 1.10,
-}
-
-PROC_HANDLERS.SukunaDesmantelar = {
-	Charge = function(ctx)
-		SukunaVFX.PlayDesmantelar(ctx.attacker, ctx.target, ctx.timing)
-	end,
-	Release = function() end,
-	Impact = function() end,
-	Duration = 1.15,
-}
-
-PROC_HANDLERS.SukunaClivar = {
-	Charge = function(ctx)
-		SukunaVFX.PlayClivar(ctx.attacker, ctx.target, ctx.timing)
-	end,
-	Release = function() end,
-	Impact = function() end,
-	Duration = 1.25,
-}
-
-PROC_HANDLERS.SukunaSantuario = {
-	Charge = function(ctx)
-		SukunaVFX.PlaySantuario(ctx.attacker, ctx.target, ctxTargets(ctx), ctx.timing)
-	end,
-	Release = function() end,
-	Impact = function() end,
-	Duration = 1.45,
-}
-
-PROC_HANDLERS.SukunaFuga = {
-	Charge = function(ctx)
-		SukunaVFX.PlayFuga(ctx.attacker, ctx.target, ctxTargets(ctx), ctx.timing)
-	end,
-	Release = function() end,
-	Impact = function() end,
-	Duration = 4.85,
-}
-
-local function fallbackGenericStyle(moveId: string?)
-	local mv = moveId and Moves.Get(moveId)
-	local col = Color3.fromRGB(165, 224, 255)
-	if mv then
-		if mv.Type == "Espadachim" then col = Color3.fromRGB(165, 224, 255)
-		elseif mv.Type == "Lutador" then col = Color3.fromRGB(255, 170, 78)
-		elseif mv.Type == "Mago" then col = Color3.fromRGB(178, 112, 255)
-		elseif mv.Type == "Atirador" then col = Color3.fromRGB(115, 232, 255)
-		end
-	end
-	return { variant = "jab", c1 = col, c2 = Color3.new(1, 1, 1), pitch = 1.05 }
-end
+local ProcVfxMod = require(VfxKit:WaitForChild("ProcVfxHandlers"))
+local procPack = ProcVfxMod.Build({
+	pulseLight = pulseLight,
+	lowQuality = lowQuality,
+	rootOf = rootOf,
+	groundY = groundY,
+	handPos = handPos,
+	leftHandPos = leftHandPos,
+	targetCenter = targetCenter,
+	alive = alive,
+	flat = flat,
+	springShake = springShake,
+	fovPunch = fovPunch,
+	CombatAnimator = CombatAnimator,
+	SukunaVFX = SukunaVFX,
+	Moves = Moves,
+})
+local GENERIC_STYLES = procPack.GENERIC_STYLES
+local PROC_HANDLERS = procPack.PROC_HANDLERS
+local fallbackGenericStyle = procPack.fallbackGenericStyle
 
 --------------------------------------------------------------------
 -- API
@@ -4612,6 +4198,8 @@ local function runEffect(name: string, attacker: Model, target: Model, timing, t
 
 	local ctx = {
 		fx = fx,
+		vfxName = name,
+		moveId = moveId,
 		attacker = attacker,
 		target = target,
 		targets = targetModels,
@@ -4736,6 +4324,18 @@ function VfxController.Preload(model: Model, moveIds: { string }?)
 	end
 end
 
+-- Mapa de golpes corpo a corpo que executam Dash + Afterimages ate a frente do alvo
+local MELEE_DASH_VFX: { [string]: { Standoff: number?, Afterimages: number?, ReturnDelay: number?, Color: Color3? } } = {
+	GenMelee = { Standoff = 2.4, Afterimages = 3, ReturnDelay = 0.18 },
+	GenSlash = { Standoff = 3.0, Afterimages = 3, ReturnDelay = 0.20 },
+	CorteBasico = { Standoff = 3.0, Afterimages = 2, ReturnDelay = 0.18, Color = Color3.fromRGB(165, 224, 255) },
+	CorteCruzado = { Standoff = 3.1, Afterimages = 3, ReturnDelay = 0.22, Color = Color3.fromRGB(150, 228, 255) },
+	ComboMarcial = { Standoff = 2.5, Afterimages = 3, ReturnDelay = 0.22, Color = Color3.fromRGB(255, 186, 86) },
+	CorteMurakumo = { Standoff = 3.4, Afterimages = 3, ReturnDelay = 0.24, Color = Color3.fromRGB(145, 228, 255) },
+	Arranhao = { Standoff = 2.4, Afterimages = 2, ReturnDelay = 0.16, Color = Color3.fromRGB(255, 200, 130) },
+	SocoSismico = { Standoff = 2.8, Afterimages = 3, ReturnDelay = 0.26, Color = Color3.fromRGB(140, 228, 255) },
+}
+
 -- Toca animacao + efeito de um golpe. Retorna false se o golpe nao tem Anim/Vfx.
 -- speedMult opcional (< 1 deixa a animacao e timings mais lentos, usado na Raid para melhor foco visual).
 function VfxController.PlayMove(moveId: string, attacker: Model, target: Model?, targetModels: { Model }?, speedMult: number?)
@@ -4766,6 +4366,17 @@ function VfxController.PlayMove(moveId: string, attacker: Model, target: Model?,
 			usedProcedural = CombatAnimator.Play(attacker, "PunchHeavy", effTiming, target, spd)
 		end
 	end
+	local dashCfg = MELEE_DASH_VFX[move.Vfx]
+	if dashCfg and target and target ~= attacker then
+		local style = GENERIC_STYLES[moveId]
+		local dashCol = (style and style.c1) or dashCfg.Color or Color3.fromRGB(165, 224, 255)
+		ImpactJuice.PlayMeleeDash(attacker, target, effTiming, {
+			Color = dashCol,
+			Standoff = dashCfg.Standoff,
+			Afterimages = dashCfg.Afterimages,
+			ReturnDelay = dashCfg.ReturnDelay,
+		})
+	end
 	if move.CutIn then
 		playCutIn(move, attacker, effTiming)
 	end
@@ -4775,16 +4386,20 @@ function VfxController.PlayMove(moveId: string, attacker: Model, target: Model?,
 	return runEffect(move.Vfx, attacker, target, effTiming, track, move.AnimSpeed ~= nil or usedProcedural or spd ~= 1, moveId, targetModels)
 end
 
--- Flash de ColorCorrection so em golpe critico
+-- Hitflash + Knockback/Stagger elastico no alvo ao receber dano
+function VfxController.PlayHitReaction(target: Model?, attackerOrPos: (Model | Vector3)?, isCrit: boolean?, isHeavy: boolean?, color: Color3?)
+	ImpactJuice.PlayHitReaction(target, attackerOrPos, {
+		Crit = isCrit == true,
+		Heavy = isHeavy == true,
+		Color = color,
+	})
+end
+
+-- Flash de Impact Frame + FOV punch em golpe critico
 function VfxController.CritFlash()
-	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Name = "CritFlash"
-	cc.Brightness = 0.08
-	cc.Contrast = 0.10
-	cc.Parent = Lighting
-	tween(cc, 0.25, { Brightness = 0, Contrast = 0 }).Completed:Once(function()
-		cc:Destroy()
-	end)
+	ImpactJuice.PlayImpactFrame("Crit", Color3.fromRGB(255, 220, 96))
+	fovPunch(-3.0, 0.04, 0.18)
+	springShake(0.32, 0.22, 46, 12, 1.0)
 end
 
 function VfxController.PlayDomainSlash(targets: { Model })
@@ -4797,6 +4412,7 @@ end
 
 -- Limpa tudo no fim da batalha
 function VfxController.Cleanup()
+	ImpactJuice.Cleanup()
 	SukunaVFX.Cleanup()
 	pcall(function()
 		local hpFolder = ReplicatedStorage:FindFirstChild("HollowPurple")

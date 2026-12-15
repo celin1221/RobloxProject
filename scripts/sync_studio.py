@@ -2091,7 +2091,56 @@ assert(destroyPos37 and pausePos37 and pausePos37 > destroyPos37,
 assert(bsSrc37:find("ev.Delay", 1, true) and bsSrc37:find("SummaryMaxTotal", 1, true) and bsSrc37:find("CloseDelay = waitSecs", 1, true),
     "BattleService must apply capped summary delays, custom EndWait and CloseDelay")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + %d Animated Moves + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, totalMoves)
+-- Test 38: VfxOverhaul (VfxKit modules, 12 elemental SFX, 102/102 HasVfx, 11 SpecialCamera Presets, Battle Bloom, HitReaction & zero-leak Cleanup)
+local vkFolder38 = rs:FindFirstChild("VfxKit")
+assert(vkFolder38 and vkFolder38:IsA("Folder"), "Missing ReplicatedStorage.VfxKit folder")
+for _, modName in ipairs({ "VfxAssets", "ImpactJuice", "MeshVfx", "ProcVfxHandlers" }) do
+    local m = vkFolder38:FindFirstChild(modName)
+    assert(m and m:IsA("ModuleScript"), "Missing ReplicatedStorage.VfxKit." .. modName)
+end
+local VfxAssets38 = require(vkFolder38.VfxAssets:Clone())
+for _, texKey in ipairs({ "Explosion4x4", "Smoke4x4", "SlashArc4x4", "ImpactStar4x4", "Electric4x4", "WaterSplash4x4", "PetalSwirl4x4", "EnergyPulse4x4", "BeamEnergy", "BeamWind" }) do
+    local url = VfxAssets38.ResolveTexture(texKey)
+    assert(typeof(url) == "string" and #url > 5, "VfxAssets.ResolveTexture failed for " .. texKey)
+end
+for _, prof in ipairs({ "Blade", "Punch", "Fire", "Water", "Lightning", "Wind", "Earth", "Ki", "Dark", "Shatter", "Buff", "Heal" }) do
+    assert(VfxAssets38.SfxProfiles[prof] ~= nil, "Missing VfxAssets.SfxProfiles." .. prof)
+end
+local Bcd38 = require(rs.BattleCameraDirector:Clone())
+for _, spMoveId in ipairs({
+    "Kamehameha", "GenkiDama", "SocoSismico", "CeuETerra",
+    "Senbonzakura", "SenbonzakuraKageyoshi",
+    "DotonMuralhaTerrestre", "KatonDragaoDeFogo", "SuitonDragaoDeAgua", "FutonTempestadeCeleste",
+    "HakiDoConquistador",
+}) do
+    local mv38 = Moves.Get(spMoveId)
+    assert(mv38 and typeof(mv38.SpecialCamera) == "table" and mv38.SpecialCamera.AllowInRaid == true,
+        "Expected SpecialCamera with AllowInRaid=true on " .. spMoveId)
+    assert(Bcd38.HasPreset(mv38.SpecialCamera.Preset),
+        "Invalid SpecialCamera.Preset on " .. spMoveId .. ": " .. tostring(mv38.SpecialCamera.Preset))
+end
+local moveVfxOk38 = 0
+for mId, mDef in pairs(Moves.List) do
+    assert(VfxCtrl33.HasVfx(mDef.Vfx), "Move " .. tostring(mId) .. " has unresolved Vfx=" .. tostring(mDef.Vfx))
+    moveVfxOk38 += 1
+end
+assert(moveVfxOk38 >= 102, "Expected >= 102 moves passing HasVfx, got " .. tostring(moveVfxOk38))
+assert(bcSrc37:find("Threshold = 1.25", 1, true) and bcSrc37:find("Intensity = 0.52", 1, true) and bcSrc37:find("PlayHitReaction", 1, true),
+    "BattleClient must configure Battle Bloom (Threshold=1.25, Intensity=0.52) and PlayHitReaction")
+assert(raidCliSrc29:find("PlayHitReaction", 1, true), "RaidClient must trigger VfxController.PlayHitReaction on Damage")
+assert(vfxSrc33:find("MELEE_DASH_VFX", 1, true) and vfxSrc33:find("MeshVfx.SpawnAirCrack", 1, true) and vfxSrc33:find("MeshVfx.SpawnMultiBeam", 1, true) and vfxSrc33:find("BattleCameraDirector.IsOverrideActive()", 1, true),
+    "VfxController must integrate MELEE_DASH_VFX, SpawnAirCrack, SpawnMultiBeam and BattleCameraDirector override guards")
+local ImpactJuice38 = require(vkFolder38.ImpactJuice:Clone())
+ImpactJuice38.PlayImpactFrame("Crit", Color3.fromRGB(255, 220, 96))
+ImpactJuice38.PlayArenaDarken(0.5, Color3.fromRGB(30, 120, 255), 0.4)
+ImpactJuice38.Cleanup()
+local lighting38 = game:GetService("Lighting")
+for _, ch in ipairs(lighting38:GetChildren()) do
+    assert(ch.Name:sub(1, 7) ~= "VfxKit_",
+        "ImpactJuice.Cleanup leaked Lighting child: " .. ch.Name)
+end
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

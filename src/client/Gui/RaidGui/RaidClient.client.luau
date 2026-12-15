@@ -2239,9 +2239,17 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 				if ev.Crit then
 					pcall(VfxController.CritFlash)
 				end
+				if activeRaid.BossModel then
+					local aM = ev.AttackerSlot and activeRaid.AllyModels and activeRaid.AllyModels["Slot" .. tostring(ev.AttackerSlot)]
+					pcall(VfxController.PlayHitReaction, activeRaid.BossModel, aM, ev.Crit == true, ev.Crit == true or (ev.Eff or 1) > 1)
+				end
 			elseif ev.TargetKind == "Ally" and ev.Slot and activeRaid.State.Slots[ev.Slot] then
 				activeRaid.State.Slots[ev.Slot].Hp = ev.Hp
 				logText.Text = string.format("%s sofreu %d de dano!", activeRaid.State.Slots[ev.Slot].Name, ev.Amount or 0)
+				local allyM = activeRaid.AllyModels and activeRaid.AllyModels["Slot" .. tostring(ev.Slot)]
+				if allyM then
+					pcall(VfxController.PlayHitReaction, allyM, activeRaid.BossModel, ev.Crit == true, true)
+				end
 			end
 			refreshBattleHud()
 		elseif ev.Kind == "ShieldUp" then
