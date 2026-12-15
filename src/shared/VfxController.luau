@@ -157,6 +157,16 @@ local function acquire(name: string): Model?
 			return nil
 		end
 		m = template:Clone()
+		-- Normaliza brilho/emissao dos templates legados para manter nitidez anime em batalha sem estourar o Bloom
+		for _, d in ipairs(m:GetDescendants()) do
+			if d:IsA("ParticleEmitter") then
+				d.Brightness = math.min(d.Brightness, 2.2)
+				d.LightEmission = math.min(d.LightEmission, 0.72)
+			elseif d:IsA("Beam") or d:IsA("Trail") then
+				d.Brightness = math.min(d.Brightness, 2.2)
+				d.LightEmission = math.min(d.LightEmission, 0.78)
+			end
+		end
 	end
 	m.Parent = container()
 	active[m] = name
@@ -200,12 +210,12 @@ local function tween(obj: Instance, time: number, props, style, dir)
 	return t
 end
 
--- Luz de impacto: sobe rapido e cai em 0,3 s (com teto para nao clarear a tela)
+-- Luz de impacto: sobe rapido e cai em 0,3 s (com teto contido para preservar a nitidez dos golpes)
 local function pulseLight(light: PointLight?, peak: number, range: number?)
 	if not light then
 		return
 	end
-	local capped = math.min(peak or 3.5, 4.0)
+	local capped = math.min(peak or 2.0, 2.2)
 	light.Range = range or 14
 	light.Brightness = 0
 	tween(light, 0.06, { Brightness = capped }).Completed:Once(function()
@@ -1827,27 +1837,25 @@ HANDLERS.SocoSismico = {
 		local t0 = os.clock()
 		local chargeDur = math.max(0.5, (ctx.timing.Release or 1.28) - (ctx.timing.Charge or 0.20))
 
-		ImpactJuice.PlayArenaDarken(1.25, Color3.fromRGB(40, 132, 198), 0.42)
+		ImpactJuice.PlayArenaDarken(1.25, Color3.fromRGB(28, 92, 160), 0.36)
 		local aRoot = rootOf(ctx.attacker)
 		MeshVfx.SpawnLevitatingRocks(worldVfx, Vector3.new(aRoot.Position.X, groundY(ctx.attacker) + 0.08, aRoot.Position.Z), 5.6, 6, chargeDur)
-		MeshVfx.SpawnAnimatedMesh(worldVfx, "AuraShell", CFrame.new(handPos(ctx.attacker)), {
-			Color = cEdge, Color2 = Color3.new(1, 1, 1), ScaleStart = Vector3.new(0.8, 0.8, 0.8), ScaleEnd = Vector3.new(3.4, 3.4, 3.4), SpinRate = Vector3.new(5, 8, 2), Duration = chargeDur * 0.85, StartTrans = 0.24, EndTrans = 0.88,
-		})
 
-		fx.QuakeCore.Size = Vector3.new(0.25, 0.25, 0.25)
-		fx.QuakeBubble.Size = Vector3.new(0.55, 0.55, 0.55)
-		fx.QuakeCore.Transparency = 0.05
-		fx.QuakeBubble.Transparency = 0.28
-		tween(fx.QuakeCore, chargeDur * 0.85, { Size = Vector3.new(1.3, 1.3, 1.3) }, Enum.EasingStyle.Back)
-		tween(fx.QuakeBubble, chargeDur * 0.85, { Size = Vector3.new(2.7, 2.7, 2.7) }, Enum.EasingStyle.Back)
-		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.45, { Brightness = 3.8 })
+		-- Bolha Gura-Gura nitida e translúcida concentrada no punho (sem bola opaca tampando o Barba Alva!)
+		fx.QuakeCore.Size = Vector3.new(0.22, 0.22, 0.22)
+		fx.QuakeBubble.Size = Vector3.new(0.45, 0.45, 0.45)
+		fx.QuakeCore.Transparency = 0.24
+		fx.QuakeBubble.Transparency = 0.48
+		tween(fx.QuakeCore, chargeDur * 0.85, { Size = Vector3.new(0.90, 0.90, 0.90) }, Enum.EasingStyle.Back)
+		tween(fx.QuakeBubble, chargeDur * 0.85, { Size = Vector3.new(1.85, 1.85, 1.85) }, Enum.EasingStyle.Back)
+		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.45, { Brightness = 1.8 })
 
-		emit(fx.Origin, "TremorCompress", 24)
+		emit(fx.Origin, "TremorCompress", 18)
 		task.delay(chargeDur * 0.5, function()
 			if not ctx.alive or not alive(ctx.attacker) then return end
-			emit(fx.Origin, "TremorCompress", 26)
+			emit(fx.Origin, "TremorCompress", 20)
 			MeshVfx.EmitFlipbook(worldVfx, handPos(ctx.attacker), "EnergyPulse4x4", {
-				Color1 = Color3.new(1, 1, 1), Color2 = cIce, Count = 6, SizeStart = 1.6, SizeEnd = 3.6, Life = 0.34, Brightness = 4.6,
+				Color1 = cIce, Color2 = cEdge, Count = 3, SizeStart = 1.2, SizeEnd = 2.6, Life = 0.32, Brightness = 1.65, LightEmission = 0.45,
 			})
 		end)
 
@@ -1883,17 +1891,17 @@ HANDLERS.SocoSismico = {
 		local crackPos = punchPos + dir * 1.15
 		local crackLook = CFrame.lookAt(crackPos, endPos)
 
-		-- Bolha explode no punho + TRINCA ESPACIAL 3D Gura-Gura rasgando o ar!
-		tween(fx.QuakeCore, 0.14, { Size = Vector3.new(3.0, 3.0, 3.0), Transparency = 1 })
-		tween(fx.QuakeBubble, 0.16, { Size = Vector3.new(4.8, 4.8, 4.8), Transparency = 1 })
+		-- Bolha explode no punho + TRINCA ESPACIAL 3D Gura-Gura rasgando o ar com nitidez de vidro estilhacado!
+		tween(fx.QuakeCore, 0.14, { Size = Vector3.new(1.8, 1.8, 1.8), Transparency = 1 })
+		tween(fx.QuakeBubble, 0.16, { Size = Vector3.new(3.2, 3.2, 3.2), Transparency = 1 })
 		fx.Origin.CFrame = CFrame.new(crackPos)
-		emit(fx.Origin, "CrackSparks", 34)
-		pulseLight(fx.Origin:FindFirstChild("QuakeLight"), 4.0, 20)
-		shake(0.20, 0.42)
+		emit(fx.Origin, "CrackSparks", 24)
+		pulseLight(fx.Origin:FindFirstChild("QuakeLight"), 2.0, 16)
+		shake(0.20, 0.40)
 
-		MeshVfx.SpawnAirCrack(worldVfx, crackPos, dir, 6.2, 0.58, cIce, cEdge)
+		MeshVfx.SpawnAirCrack(worldVfx, crackPos, dir, 6.6, 0.72, cIce, cEdge)
 		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", crackLook * CFrame.Angles(math.pi / 2, 0, 0), {
-			Color = cIce, Color2 = cEdge, ScaleStart = Vector3.new(1.8, 0.7, 1.8), ScaleEnd = Vector3.new(10.8, 1.6, 10.8), Duration = 0.34,
+			Color = cEdge, Color2 = cIce, ScaleStart = Vector3.new(1.8, 0.5, 1.8), ScaleEnd = Vector3.new(10.5, 1.2, 10.5), StartTrans = 0.52, Duration = 0.34,
 		})
 
 		setDisc(fx.AirCrackMain, crackLook * CFrame.Angles(math.pi / 2, 0, 0.18), 1.8, 0)
@@ -1938,17 +1946,17 @@ HANDLERS.SocoSismico = {
 		ImpactJuice.PlayImpactFrame("Special", cIce)
 		hitAllTargets(ctx, { Heavy = true, Color = cEdge })
 
-		MeshVfx.SpawnAirCrack(worldVfx, hitPos, hitLook.LookVector, 7.6, 0.62, cIce, cEdge)
+		MeshVfx.SpawnAirCrack(worldVfx, hitPos, hitLook.LookVector, 8.2, 0.78, cIce, cEdge)
 		MeshVfx.SpawnGroundImpact(worldVfx, floorHit, { Radius = 9.0, RockCount = 12, Duration = 1.35, DustColor = cIce })
 		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
-			Color1 = Color3.new(1, 1, 1), Color2 = cEdge, Count = 8, SizeStart = 3.0, SizeEnd = 7.6, SpeedMin = 4, SpeedMax = 15, Life = 0.42, Brightness = 4.8,
+			Color1 = cEdge, Color2 = Color3.fromRGB(28, 104, 185), Count = 5, SizeStart = 2.4, SizeEnd = 6.2, SpeedMin = 4, SpeedMax = 14, Life = 0.40, Brightness = 1.75, LightEmission = 0.45,
 		})
 
-		emit(fx.Hit, "ShatterBurst", 6)
-		emit(fx.Hit, "QuakeShards", 42)
-		emit(fx.Hit, "SeaMist", 24)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 24)
-		shake(0.26, 0.56)
+		emit(fx.Hit, "ShatterBurst", 4)
+		emit(fx.Hit, "QuakeShards", 34)
+		emit(fx.Hit, "SeaMist", 20)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 2.0, 18)
+		shake(0.24, 0.50)
 
 		setDisc(fx.ImpactCrack, hitLook * CFrame.Angles(math.pi / 2, 0, -0.22), 2.4, 0)
 		tween(fx.ImpactCrack, 0.09, { Size = Vector3.new(10.2, 0.05, 10.2) }, Enum.EasingStyle.Back)
@@ -1958,8 +1966,8 @@ HANDLERS.SocoSismico = {
 
 		fx.HitDome.CFrame = CFrame.new(hitPos)
 		fx.HitDome.Size = Vector3.new(2.2, 2.2, 2.2)
-		fx.HitDome.Transparency = 0.20
-		tween(fx.HitDome, 0.36, { Size = Vector3.new(9.6, 9.6, 9.6), Transparency = 1 })
+		fx.HitDome.Transparency = 0.62
+		tween(fx.HitDome, 0.34, { Size = Vector3.new(8.5, 8.5, 8.5), Transparency = 1 })
 
 		setDisc(fx.HitShockRing, CFrame.new(hitPos) * CFrame.Angles(0.25, 0, 0.18), 2.6, 0.05)
 		tweenDisc(fx.HitShockRing, 0.42, 14.0, 1)
@@ -2000,14 +2008,14 @@ HANDLERS.CeuETerra = {
 			local core = fx[side .. "Core"]
 			local bub = fx[side .. "Bubble"]
 			local crk = fx[side .. "SkyCrack"]
-			core.Size = Vector3.new(0.3, 0.3, 0.3); core.Transparency = 0.04
-			bub.Size = Vector3.new(0.6, 0.6, 0.6); bub.Transparency = 0.26
-			tween(core, chargeDur * 0.75, { Size = Vector3.new(1.3, 1.3, 1.3) }, Enum.EasingStyle.Back)
-			tween(bub, chargeDur * 0.75, { Size = Vector3.new(2.6, 2.6, 2.6) }, Enum.EasingStyle.Back)
+			core.Size = Vector3.new(0.24, 0.24, 0.24); core.Transparency = 0.26
+			bub.Size = Vector3.new(0.48, 0.48, 0.48); bub.Transparency = 0.52
+			tween(core, chargeDur * 0.75, { Size = Vector3.new(0.92, 0.92, 0.92) }, Enum.EasingStyle.Back)
+			tween(bub, chargeDur * 0.75, { Size = Vector3.new(1.85, 1.85, 1.85) }, Enum.EasingStyle.Back)
 			setDisc(crk, CFrame.new(aRoot.Position), 1.2, 0.05)
 			tween(crk, chargeDur * 0.75, { Size = Vector3.new(6.8, 0.05, 6.8) }, Enum.EasingStyle.Back)
 		end
-		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.5, { Brightness = 4.0 })
+		tween(fx.Origin:FindFirstChild("QuakeLight"), 0.5, { Brightness = 1.8 })
 
 		local t0 = os.clock()
 		ctx.follow = RunService.RenderStepped:Connect(function()
@@ -2058,19 +2066,19 @@ HANDLERS.CeuETerra = {
 		local right = dir:Cross(Vector3.yAxis)
 		local travel = math.max(0.20, (ctx.timing.Impact or 1.72) - (ctx.timing.Release or 1.38))
 
-		-- Duas trincas espaciais gigantes rasgando o ceu nos flancos + estacas sismicas subindo pelo caminho!
-		MeshVfx.SpawnAirCrack(worldVfx, midFloor - right * 5.2 + Vector3.new(0, 4.2, 0), dir, 8.2, 0.65, cIce, cSea)
-		MeshVfx.SpawnAirCrack(worldVfx, midFloor + right * 5.2 + Vector3.new(0, 4.2, 0), dir, 8.2, 0.65, cIce, cSea)
+		-- Duas trincas espaciais gigantes ultra nitidas rasgando o ceu nos flancos + estacas estilizadas em SmoothPlastic!
+		MeshVfx.SpawnAirCrack(worldVfx, midFloor - right * 5.4 + Vector3.new(0, 4.4, 0), dir, 8.6, 0.85, cIce, cSea)
+		MeshVfx.SpawnAirCrack(worldVfx, midFloor + right * 5.4 + Vector3.new(0, 4.4, 0), dir, 8.6, 0.85, cIce, cSea)
 		for k = 1, 3 do
 			local u = k / 3.5
 			local sp = sFloor:Lerp(eFloor, u)
 			task.delay((k - 1) * (travel * 0.28), function()
 				if not ctx.alive then return end
 				MeshVfx.SpawnAnimatedMesh(worldVfx, "RockSpike", CFrame.new(sp + Vector3.new(0, 1.4, 0)) * CFrame.Angles(0, k * 1.4, 0), {
-					Color = Color3.fromRGB(142, 224, 255), Color2 = cIce, ScaleStart = Vector3.new(1.8, 0.6, 1.8), ScaleEnd = Vector3.new(3.6, 6.2, 3.6), Duration = 0.45, StartTrans = 0.12, EndTrans = 1,
+					Color = Color3.fromRGB(68, 134, 198), Color2 = cIce, Material = Enum.Material.SmoothPlastic, ScaleStart = Vector3.new(1.8, 0.6, 1.8), ScaleEnd = Vector3.new(3.6, 6.2, 3.6), Duration = 0.48, StartTrans = 0.08, EndTrans = 1,
 				})
 				MeshVfx.EmitFlipbook(worldVfx, sp + Vector3.new(0, 1.6, 0), "WaterSplash4x4", {
-					Color1 = cIce, Color2 = cSea, Count = 7, SizeStart = 2.4, SizeEnd = 5.8, SpeedMin = 5, SpeedMax = 14, Life = 0.42, Brightness = 4.2,
+					Color1 = cSea, Color2 = Color3.fromRGB(24, 96, 174), Count = 5, SizeStart = 2.2, SizeEnd = 5.2, SpeedMin = 5, SpeedMax = 14, Life = 0.42, Brightness = 1.65, LightEmission = 0.42,
 				})
 			end)
 		end
@@ -2118,34 +2126,31 @@ HANDLERS.CeuETerra = {
 		ImpactJuice.PlayImpactFrame("Signature", cIce)
 		hitAllTargets(ctx, { Heavy = true, Crit = true, Color = cSea })
 
-		-- Cataclisma duplo: ShockDome + AirCrack + 4 RockSpikes + cratera gigante + WaterSplash!
-		MeshVfx.SpawnAirCrack(worldVfx, hitPos + Vector3.new(0, 1.5, 0), Vector3.new(1, 0.15, 0), 9.5, 0.72, cIce, cSea)
-		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.8, 0)), {
-			Color = cSea, Color2 = cIce, ScaleStart = Vector3.new(4.2, 3.6, 4.2), ScaleEnd = Vector3.new(23.0, 17.0, 23.0), Duration = 0.56,
-		})
-		MeshVfx.SpawnAnimatedMesh(worldVfx, "ShockDome", CFrame.new(floorCenter + Vector3.new(0, 0.5, 0)), {
-			Color = cIce, Color2 = cSea, ScaleStart = Vector3.new(2.8, 2.4, 2.8), ScaleEnd = Vector3.new(16.5, 13.0, 16.5), Duration = 0.44,
+		-- Cataclisma nitido: gigantesca rachadura no ar de vidro estilhacado 100% visivel (sem domos brancos cegantes por cima!), estacas SmoothPlastic e maremoto!
+		MeshVfx.SpawnAirCrack(worldVfx, hitPos + Vector3.new(0, 1.8, 0), Vector3.new(1, 0.12, 0), 10.6, 0.95, cIce, cSea)
+		MeshVfx.SpawnAnimatedMesh(worldVfx, "ImpactRing", CFrame.new(floorCenter + Vector3.new(0, 0.5, 0)), {
+			Color = cSea, Color2 = cIce, ScaleStart = Vector3.new(3.2, 0.8, 3.2), ScaleEnd = Vector3.new(22.0, 2.0, 22.0), SpinRate = Vector3.new(0, 6, 0), StartTrans = 0.52, Duration = 0.56,
 		})
 		for i = 1, 4 do
 			local ang = (i - 1) * (math.pi * 0.5) + 0.35
 			local sp = floorCenter + Vector3.new(math.cos(ang) * 5.2, 1.4, math.sin(ang) * 5.2)
 			MeshVfx.SpawnAnimatedMesh(worldVfx, "RockSpike", CFrame.new(sp) * CFrame.Angles(0, ang, math.rad(14)), {
-				Color = cSea, Color2 = cIce, ScaleStart = Vector3.new(2.0, 0.8, 2.0), ScaleEnd = Vector3.new(4.4, 7.8, 4.4), Duration = 0.58, StartTrans = 0.14, EndTrans = 1,
+				Color = Color3.fromRGB(64, 130, 198), Color2 = cIce, Material = Enum.Material.SmoothPlastic, ScaleStart = Vector3.new(2.0, 0.8, 2.0), ScaleEnd = Vector3.new(4.4, 7.8, 4.4), Duration = 0.60, StartTrans = 0.08, EndTrans = 1,
 			})
 		end
-		MeshVfx.SpawnGroundImpact(worldVfx, floorCenter, { Radius = 13.5, RockCount = 18, Duration = 1.6, DustColor = cIce })
+		MeshVfx.SpawnGroundImpact(worldVfx, floorCenter, { Radius = 13.5, RockCount = 18, Duration = 1.6, DustColor = cSea })
 		MeshVfx.EmitFlipbook(worldVfx, hitPos, "WaterSplash4x4", {
-			Color1 = cIce, Color2 = cSea, Count = 12, SizeStart = 4.2, SizeEnd = 10.5, SpeedMin = 6, SpeedMax = 20, Life = 0.54, Brightness = 4.6,
+			Color1 = cSea, Color2 = Color3.fromRGB(22, 92, 172), Count = 8, SizeStart = 3.4, SizeEnd = 8.4, SpeedMin = 6, SpeedMax = 18, Life = 0.52, Brightness = 1.75, LightEmission = 0.42,
 		})
 		MeshVfx.EmitFlipbook(worldVfx, hitPos, "Explosion4x4", {
-			Color1 = Color3.new(1, 1, 1), Color2 = cSea, Count = 10, SizeStart = 3.8, SizeEnd = 9.5, SpeedMin = 5, SpeedMax = 18, Life = 0.50, Brightness = 5.0,
+			Color1 = cSea, Color2 = Color3.fromRGB(20, 76, 152), Count = 6, SizeStart = 2.8, SizeEnd = 7.2, SpeedMin = 5, SpeedMax = 16, Life = 0.46, Brightness = 1.80, LightEmission = 0.45,
 		})
 
-		emit(fx.Hit, "CrackFlash", 8)
-		emit(fx.Hit, "EruptShards", 46)
-		emit(fx.Hit, "GeyserMist", 32)
-		pulseLight(fx.Hit:FindFirstChild("HitLight"), 4.0, 30)
-		shake(0.30, 0.68)
+		emit(fx.Hit, "CrackFlash", 4)
+		emit(fx.Hit, "EruptShards", 40)
+		emit(fx.Hit, "GeyserMist", 24)
+		pulseLight(fx.Hit:FindFirstChild("HitLight"), 2.0, 22)
+		shake(0.28, 0.62)
 
 		setDisc(fx.CraterCrack1, CFrame.new(floorCenter), 3.0, 0)
 		setDisc(fx.CraterCrack2, CFrame.new(floorCenter + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, 0.9, 0), 2.8, 0.05)
@@ -2157,9 +2162,9 @@ HANDLERS.CeuETerra = {
 		end)
 
 		fx.QuakeGeyserShell.CFrame = CFrame.new(floorCenter + Vector3.new(0, 1.5, 0))
-		fx.QuakeGeyserShell.Size = Vector3.new(4.2, 4.2, 4.2)
-		fx.QuakeGeyserShell.Transparency = 0.18
-		tween(fx.QuakeGeyserShell, 0.50, { Size = Vector3.new(15.0, 13.5, 15.0), Transparency = 1 })
+		fx.QuakeGeyserShell.Size = Vector3.new(3.8, 3.8, 3.8)
+		fx.QuakeGeyserShell.Transparency = 0.68
+		tween(fx.QuakeGeyserShell, 0.46, { Size = Vector3.new(13.5, 12.0, 13.5), Transparency = 1 })
 
 		setDisc(fx.MegaShock1, CFrame.new(floorCenter + Vector3.new(0, 0.12, 0)), 3.2, 0.02)
 		setDisc(fx.MegaShock2, CFrame.new(hitPos) * CFrame.Angles(0.22, 0.5, -0.18), 2.5, 0.08)
@@ -4453,7 +4458,7 @@ local MELEE_DASH_VFX: { [string]: { Standoff: number?, Afterimages: number?, Ret
 	ComboMarcial = { Standoff = 2.5, Afterimages = 3, ReturnDelay = 0.22, Color = Color3.fromRGB(255, 186, 86) },
 	CorteMurakumo = { Standoff = 3.4, Afterimages = 3, ReturnDelay = 0.24, Color = Color3.fromRGB(145, 228, 255) },
 	Arranhao = { Standoff = 2.4, Afterimages = 2, ReturnDelay = 0.16, Color = Color3.fromRGB(255, 200, 130) },
-	SocoSismico = { Standoff = 2.8, Afterimages = 3, ReturnDelay = 0.26, Color = Color3.fromRGB(140, 228, 255) },
+	-- Nota: SocoSismico NAO usa MeleeDash (e golpe de choque no ar do proprio altar; dash tirava o Barba Alva da camera!)
 }
 
 -- Toca animacao + efeito de um golpe. Retorna false se o golpe nao tem Anim/Vfx.

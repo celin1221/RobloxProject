@@ -2136,8 +2136,8 @@ for mId, mDef in pairs(Moves.List) do
     moveVfxOk38 += 1
 end
 assert(moveVfxOk38 >= 102, "Expected >= 102 moves passing HasVfx, got " .. tostring(moveVfxOk38))
-assert(bcSrc37:find("Threshold = 1.25", 1, true) and bcSrc37:find("Intensity = 0.52", 1, true) and bcSrc37:find("PlayHitReaction", 1, true),
-    "BattleClient must configure Battle Bloom (Threshold=1.25, Intensity=0.52) and PlayHitReaction")
+assert(bcSrc37:find("Threshold = 1.95", 1, true) and bcSrc37:find("Intensity = 0.22", 1, true) and bcSrc37:find("PlayHitReaction", 1, true),
+    "BattleClient must configure crisp Battle Bloom (Threshold=1.95, Intensity=0.22) and PlayHitReaction")
 assert(raidCliSrc29:find("PlayHitReaction", 1, true), "RaidClient must trigger VfxController.PlayHitReaction on Damage")
 assert(vfxSrc33:find("MELEE_DASH_VFX", 1, true) and vfxSrc33:find("MeshVfx.SpawnAirCrack", 1, true) and vfxSrc33:find("MeshVfx.SpawnMultiBeam", 1, true) and vfxSrc33:find("BattleCameraDirector.IsOverrideActive()", 1, true),
     "VfxController must integrate MELEE_DASH_VFX, SpawnAirCrack, SpawnMultiBeam and BattleCameraDirector override guards")
@@ -2211,16 +2211,26 @@ local tsSrc39 = sss.Tower.TowerService.Source
 assert(tsSrc39:find("extractActiveUids", 1, true) and tsSrc39:find("PlayerStartActiveSlots", 1, true) and tsSrc39:find("WillReturnToPlaza", 1, true),
     "TowerService must persist/forward ActiveUids -> PlayerStartActiveSlots and WillReturnToPlaza")
 local amSrc39 = sss.Battle.ArenaManager.Source
-assert(amSrc39:find("RequestStreamAroundAsync(target.Position", 1, true),
-    "ArenaManager.ReturnToPlaza must stream Plaza lights/geometry via RequestStreamAroundAsync before releasing player")
-assert(bcSrc37:find("PLAZA_LIGHTING_FALLBACK", 1, true) and bcSrc37:find("RETORNANDO", 1, true) and bcSrc37:find("FitWithinMaxSize", 1, true) and bcSrc37:find("0.968, 0.10", 1, true),
-    "BattleClient must include PLAZA_LIGHTING_FALLBACK, Plaza exit curtain, FitWithinMaxSize circle actions, and inset PauseBattleBtn")
-assert(tcSrc37:find('Role = "Heading"', 1, true) and tcSrc37:find("RowMax = 52", 1, true),
-    "TowerClient must use enlarged Heading token pills and RowMax=52 Body Shop item buttons")
+assert(amSrc39:find("RequestStreamAroundAsync(target.Position", 1, true) and amSrc39:find('"PlazaReadyAt"', 1, true),
+    "ArenaManager.ReturnToPlaza must stream Plaza lights/geometry via RequestStreamAroundAsync and stamp PlazaReadyAt")
+local baseSvc39 = sss.Economy.BaseService.Source
+assert(baseSvc39:find('"HomeSpawned"', 1, true) and baseSvc39:find('"PlazaReadyAt"', 1, true),
+    "BaseService must set HomeSpawned and PlazaReadyAt after initial TeleportHome + streaming")
+assert(bcSrc37:find("PLAZA_LIGHTING_FALLBACK", 1, true) and bcSrc37:find("runPlazaReturnCurtain", 1, true) and bcSrc37:find("PlazaCurtainTrigger", 1, true) and bcSrc37:find("FitWithinMaxSize", 1, true) and bcSrc37:find("0.968, 0.10", 1, true),
+    "BattleClient must include PLAZA_LIGHTING_FALLBACK, runPlazaReturnCurtain, PlazaCurtainTrigger, FitWithinMaxSize circle actions, and inset PauseBattleBtn")
+assert(tcSrc37:find('Role = "Heading"', 1, true) and tcSrc37:find("RowMax = 52", 1, true) and tcSrc37:find("triggerPlazaCurtain", 1, true),
+    "TowerClient must use enlarged Heading token pills, RowMax=52 Shop buttons, and triggerPlazaCurtain on Pause/Abandon")
+assert(not vfxSrc33:find("SocoSismico = { Standoff", 1, true),
+    "SocoSismico must NOT be in MELEE_DASH_VFX (keeps Barba Alva framed on his altar!)")
+assert(mvSrc39:find("ringInner", 1, true) and mvSrc39:find("ringOuter", 1, true) and mvSrc39:find("math.clamp(o.Brightness or 1.85, 0.6, 2.25)", 1, true),
+    "MeshVfx must render high-contrast spiderweb AirCracks and cap flipbook brightness <= 2.25")
+local ijSrc39 = vkFolder38.ImpactJuice.Source
+assert(ijSrc39:find("n.Threshold = 1.90", 1, true) and not ijSrc39:find("else 3.0", 1, true),
+    "ImpactJuice must keep ImpactBloom Threshold=1.90 and non-blinding bloom peaks")
 local rf = game:GetService("ReplicatedFirst")
 local lsScr39 = rf:FindFirstChild("LoadingScreen")
-assert(lsScr39 and lsScr39.Source:find("RequestStreamAroundAsync", 1, true) and lsScr39.Source:find("BloomEffect", 1, true),
-    "LoadingScreen must preload Lighting/BloomEffect and stream Plaza/Base via RequestStreamAroundAsync before closing")
+assert(lsScr39 and lsScr39.Source:find('"HomeSpawned"', 1, true) and lsScr39.Source:find("BloomEffect", 1, true) and not lsScr39.Source:find("RequestStreamAroundAsync", 1, true),
+    "LoadingScreen must wait for server HomeSpawned + bake Lighting/Bloom without calling server-only RequestStreamAroundAsync on client")
 
 return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + PlaytestPolishBatch (Test 39) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
 end)

@@ -111,8 +111,9 @@ function MeshVfx.EmitFlipbook(parent: Instance, pos: Vector3, texKey: string, op
 	pe.SpreadAngle = Vector2.new(o.Spread or 180, o.Spread or 180)
 	pe.Rotation = NumberRange.new(0, 360)
 	pe.RotSpeed = NumberRange.new(-90, 90)
-	pe.LightEmission = if o.LightEmission ~= nil then o.LightEmission else 0.92
-	pe.Brightness = o.Brightness or 3.6
+	-- Mantem brilho/emissao equilibrados para preservar toda a nitidez das texturas 4x4 sem estourar em branco
+	pe.LightEmission = if o.LightEmission ~= nil then math.clamp(o.LightEmission, 0, 0.72) else 0.55
+	pe.Brightness = math.clamp(o.Brightness or 1.85, 0.6, 2.25)
 	pe.Drag = o.Drag or 3.5
 	pe.ZOffset = o.ZOffset or 0.5
 	if o.Stretch and o.Stretch > 0 then
@@ -143,6 +144,7 @@ function MeshVfx.SpawnAnimatedMesh(parent: Instance, meshKey: string, cf: CFrame
 	StartTrans: number?,
 	EndTrans: number?,
 	Style: Enum.EasingStyle?,
+	Material: Enum.Material?,
 }?)
 	if not parent or not parent.Parent then
 		return nil
@@ -164,9 +166,10 @@ function MeshVfx.SpawnAnimatedMesh(parent: Instance, meshKey: string, cf: CFrame
 		mesh.CanTouch = false
 		mesh.CastShadow = false
 		mesh.Massless = true
-		mesh.Material = Enum.Material.Neon
+		mesh.Material = o.Material or (if meshKey == "RockSpike" or meshKey == "RockChunk" then Enum.Material.SmoothPlastic else Enum.Material.Neon)
 		mesh.Color = col
-		mesh.Transparency = o.StartTrans or 0.08
+		local minTrans = if (meshKey == "ShockDome" or meshKey == "AuraShell") and mesh.Material == Enum.Material.Neon then 0.38 else 0.08
+		mesh.Transparency = math.max(o.StartTrans or minTrans, minTrans)
 		mesh.Size = s0
 		mesh.CFrame = cf
 		mesh.Parent = parent
@@ -446,61 +449,102 @@ function MeshVfx.SpawnLightning(parent: Instance, p0: Vector3, p1: Vector3, cCor
 	end
 end
 
--- Trincas de ar (Gura-Gura / Barba Branca): fissuras brancas-cianas irradiando de um ponto no ar!
+-- Trincas de ar (Gura-Gura / Barba Branca): vidro espacial estilhacado ultra nitido (linhas brancas + borda azul-escuro contrastada + teia poligonal, ZERO bola de brilho por cima!)
 function MeshVfx.SpawnAirCrack(parent: Instance, center: Vector3, lookDir: Vector3, radius: number?, duration: number?, cCore: Color3?, cEdge: Color3?)
 	if not parent or not parent.Parent then
 		return
 	end
 	local rad = radius or 6.5
-	local dur = duration or 0.48
-	local core = cCore or Color3.fromRGB(245, 252, 255)
-	local edge = cEdge or Color3.fromRGB(120, 220, 255)
+	local dur = duration or 0.65
+	local core = cCore or Color3.fromRGB(242, 250, 255)
+	-- Borda azul-marinho/safira escura garante alto contraste para todas as rachaduras ficarem 100% visiveis mesmo sob Bloom!
+	local darkEdge = if cEdge
+		then Color3.new(cEdge.R * 0.24, cEdge.G * 0.34, cEdge.B * 0.56)
+		else Color3.fromRGB(14, 42, 96)
 
 	local fwd = if lookDir.Magnitude > 0.05 then lookDir.Unit else Vector3.zAxis
 	local ref = if math.abs(fwd.Y) < 0.92 then Vector3.yAxis else Vector3.xAxis
 	local right = fwd:Cross(ref).Unit
 	local up = right:Cross(fwd).Unit
 
-	-- 7 a 10 fendas radiais no plano perpendicular ao golpe (cara de vidro espacial rachado!)
-	local rays = if lowQuality() then 5 else 9
+	-- 1) Raios principais de fratura radial (vidro rachado) + pontos para a teia poligonal concentrica
+	local rays = if lowQuality() then 6 else 10
+	local ringInner: { Vector3 } = {}
+	local ringOuter: { Vector3 } = {}
 	for i = 1, rays do
-		local baseAng = ((i - 1) / rays) * math.pi * 2 + (math.random() - 0.5) * 0.32
-		local rLen = rad * (0.68 + math.random() * 0.45)
-		local p1 = center + (right * math.cos(baseAng) + up * math.sin(baseAng)) * rLen + fwd * ((math.random() - 0.5) * 0.6)
+		local baseAng = ((i - 1) / rays) * math.pi * 2 + (math.random() - 0.5) * 0.24
+		local rLen = rad * (0.76 + math.random() * 0.34)
+		local dir2D = right * math.cos(baseAng) + up * math.sin(baseAng)
+		local zOff = fwd * ((math.random() - 0.5) * 0.35)
+		local p1 = center + dir2D * rLen + zOff
+		ringInner[i] = center + dir2D * (rLen * 0.38) + zOff * 0.5
+		ringOuter[i] = center + dir2D * (rLen * 0.72) + zOff * 0.8
 		if LightningModule and LightningModule.DrawBolt then
 			LightningModule.DrawBolt(parent, center, p1, {
 				InnerColor = core,
-				OuterColor = edge,
-				Thickness = 0.14,
+				OuterColor = darkEdge,
+				Thickness = 0.16,
 				Subdivisions = 3,
-				Jitter = rad * 0.12,
-				BranchChance = 0.48,
-				BranchScale = 0.42,
+				Jitter = rad * 0.09,
+				BranchChance = 0.52,
+				BranchScale = 0.36,
 				Duration = dur,
-				OuterTransparency = 0.22,
+				OuterTransparency = 0.14,
 			})
 		end
 	end
 
-	-- Flash de fratura central + cúpula refrataria
+	-- 2) Fraturas transversais (teia poligonal de vidro estilhacado conectando os raios!)
+	if LightningModule and LightningModule.DrawBolt and not lowQuality() then
+		for i = 1, rays do
+			local nxt = (i % rays) + 1
+			if i % 2 == 1 then
+				LightningModule.DrawBolt(parent, ringInner[i], ringInner[nxt], {
+					InnerColor = core,
+					OuterColor = darkEdge,
+					Thickness = 0.10,
+					Subdivisions = 2,
+					Jitter = rad * 0.04,
+					BranchChance = 0,
+					Duration = dur * 0.92,
+					OuterTransparency = 0.18,
+				})
+			end
+			if (i + 1) % 2 == 1 then
+				LightningModule.DrawBolt(parent, ringOuter[i], ringOuter[nxt], {
+					InnerColor = core,
+					OuterColor = darkEdge,
+					Thickness = 0.11,
+					Subdivisions = 2,
+					Jitter = rad * 0.05,
+					BranchChance = 0,
+					Duration = dur * 0.88,
+					OuterTransparency = 0.20,
+				})
+			end
+		end
+	end
+
+	-- 3) Apenas um brilho refratario sutil no foco central + anel fino (SEM ShockDome opaco tampando as rachaduras!)
 	MeshVfx.EmitFlipbook(parent, center, "ImpactStar4x4", {
 		Color1 = core,
-		Color2 = edge,
-		Count = 8,
-		SizeStart = rad * 0.28,
-		SizeEnd = rad * 0.72,
-		SpeedMin = 2,
-		SpeedMax = 10,
-		Life = dur * 0.75,
-		Brightness = 4.6,
+		Color2 = cEdge or Color3.fromRGB(90, 195, 255),
+		Count = 2,
+		SizeStart = rad * 0.14,
+		SizeEnd = rad * 0.28,
+		SpeedMin = 1,
+		SpeedMax = 4,
+		Life = dur * 0.45,
+		Brightness = 1.5,
+		LightEmission = 0.45,
 	})
-	MeshVfx.SpawnAnimatedMesh(parent, "ShockDome", CFrame.lookAt(center, center + fwd), {
-		Color = edge,
+	MeshVfx.SpawnAnimatedMesh(parent, "ImpactRing", CFrame.lookAt(center, center + fwd) * CFrame.Angles(math.pi / 2, 0, 0), {
+		Color = cEdge or Color3.fromRGB(85, 192, 255),
 		Color2 = core,
-		ScaleStart = Vector3.new(1.5, 1.5, 1.5),
-		ScaleEnd = Vector3.new(rad * 1.9, rad * 1.9, rad * 1.9),
-		Duration = dur * 0.85,
-		StartTrans = 0.18,
+		ScaleStart = Vector3.new(1.2, 0.35, 1.2),
+		ScaleEnd = Vector3.new(rad * 1.45, 0.6, rad * 1.45),
+		Duration = dur * 0.65,
+		StartTrans = 0.62,
 		EndTrans = 1,
 	})
 end

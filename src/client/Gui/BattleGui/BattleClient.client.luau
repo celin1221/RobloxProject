@@ -2194,10 +2194,11 @@ local function setInBattle(on: boolean)
 			atmos.Haze = 0
 		end
 		if bloom then
+			-- Battle Bloom contido: preserva 100% da nitidez das rachaduras de ar, golpes e flipbooks sem estourar em branco
 			bloom.Enabled = true
-			bloom.Intensity = 0.52
-			bloom.Size = 20
-			bloom.Threshold = 1.25
+			bloom.Intensity = 0.22
+			bloom.Size = 14
+			bloom.Threshold = 1.95
 		end
 		if sunRays then
 			sunRays.Enabled = false
@@ -2372,15 +2373,104 @@ local function fadeOutStageTransition()
 	end)
 end
 
-local function closeBattle(returningToPlaza: boolean?)
+local function applyPlazaLightingBaseline()
+	local lighting = game:GetService("Lighting")
+	local atmos = lighting:FindFirstChildOfClass("Atmosphere")
+	local bloom = lighting:FindFirstChildOfClass("BloomEffect")
+	local sunRays = lighting:FindFirstChildOfClass("SunRaysEffect")
+	local cc = lighting:FindFirstChildOfClass("ColorCorrectionEffect")
+	lighting.Brightness = PLAZA_LIGHTING_FALLBACK.Brightness
+	lighting.ExposureCompensation = PLAZA_LIGHTING_FALLBACK.Exposure
+	if atmos then
+		atmos.Color = PLAZA_LIGHTING_FALLBACK.Atmos.Color
+		atmos.Decay = PLAZA_LIGHTING_FALLBACK.Atmos.Decay
+		atmos.Glare = PLAZA_LIGHTING_FALLBACK.Atmos.Glare
+		atmos.Haze = PLAZA_LIGHTING_FALLBACK.Atmos.Haze
+	end
+	if bloom then
+		bloom.Enabled = true
+		bloom.Intensity = PLAZA_LIGHTING_FALLBACK.Bloom.Intensity
+		bloom.Size = PLAZA_LIGHTING_FALLBACK.Bloom.Size
+		bloom.Threshold = PLAZA_LIGHTING_FALLBACK.Bloom.Threshold
+	end
+	if cc then
+		cc.Enabled = true
+	end
+	if sunRays then
+		sunRays.Enabled = PLAZA_LIGHTING_FALLBACK.SunRays.Enabled
+	end
+end
+
+-- Cortina sincronizada com o servidor: aguarda o jogador realmente chegar a Praca (PlazaReadyAt / posicao) + aquecimento do grid de iluminacao/Bloom antes de abrir!
+local function runPlazaReturnCurtain(prevReadyAt: number)
+	showStageTransition({
+		Badge = "RETORNANDO \u{c0} PRA\u{c7}A",
+		Title = "CARREGANDO ILUMINA\u{c7}\u{c3}O",
+		Subtitle = "Aguardando luzes, lanternas e brilho da Pra\u{e7}a...",
+	})
+	-- Forca opacidade imediata para esconder qualquer frame escuro no teleporte
+	transitionOverlay.BackgroundTransparency = 0
+	local myTok = transitionToken
+	task.spawn(function()
+		-- 1) Aguarda o servidor terminar RequestStreamAroundAsync + PivotTo na Praca (ate 4.5s de seguranca)
+		local arriveDeadline = os.clock() + 4.5
+		while transitionToken == myTok and os.clock() < arriveDeadline do
+			local readyAt = tonumber(player:GetAttribute("PlazaReadyAt")) or 0
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local inPlaza = hrp ~= nil and hrp:IsA("BasePart") and math.abs(hrp.Position.X) < 350 and math.abs(hrp.Position.Z) < 350
+			if readyAt > prevReadyAt and inPlaza then
+				break
+			end
+			if inPlaza and (os.clock() - (arriveDeadline - 4.5)) > 0.8 then
+				break
+			end
+			RunService.RenderStepped:Wait()
+		end
+		if transitionToken ~= myTok then
+			return
+		end
+		-- 2) Restaura iluminacao/Bloom da Praca + camera ja posicionada na Praca e garante luzes MapFx ativas
+		applyPlazaLightingBaseline()
+		if not current then
+			restoreCamera()
+			setControls(true)
+		end
+		pcall(function()
+			local cs = require(ReplicatedStorage:WaitForChild("ClientSettings"))
+			if cs and cs.applyMapFx then
+				cs.applyMapFx()
+			end
+		end)
+		-- 3) Aguarda 1.4s de frames reais na Praca para o Future Lighting / Auto-Exposure / PointLights estabilizarem 100% atras da cortina
+		local bakeEnd = os.clock() + 1.40
+		while transitionToken == myTok and os.clock() < bakeEnd do
+			RunService.RenderStepped:Wait()
+		end
+		if transitionToken == myTok then
+			fadeOutStageTransition()
+		end
+	end)
+end
+
+-- Permite que TowerClient e RaidClient acionem a mesma cortina sincronizada ao retornar para a Praca
+do
+	local pgRef = player:WaitForChild("PlayerGui", 10)
+	if pgRef then
+		pgRef:GetAttributeChangedSignal("PlazaCurtainTrigger"):Connect(function()
+			if current then
+				return
+			end
+			local prevReadyAt = tonumber(pgRef:GetAttribute("PlazaCurtainPrevReadyAt")) or (tonumber(player:GetAttribute("PlazaReadyAt")) or 0)
+			runPlazaReturnCurtain(prevReadyAt)
+		end)
+	end
+end
+
+local function closeBattle(returningToPlaza: boolean?, prevReadyAtOverride: number?)
 	local useCurtain = returningToPlaza == true
-	if useCurtain then
-		showStageTransition({
-			Badge = "RETORNANDO \u{c0} PRA\u{c7}A",
-			Title = "CARREGANDO ILUMINA\u{c7}\u{c3}O",
-			Subtitle = "Preparando a Pra\u{e7}a e o brilho do cen\u{e1}rio...",
-		})
-	else
+	local prevReadyAt = prevReadyAtOverride or (tonumber(player:GetAttribute("PlazaReadyAt")) or 0)
+	if not useCurtain then
 		transitionToken += 1
 		transitionActive = false
 		transitionOverlay.Visible = false
@@ -2409,23 +2499,7 @@ local function closeBattle(returningToPlaza: boolean?)
 	restoreCamera()
 	setControls(true)
 	if useCurtain then
-		local myTok = transitionToken
-		task.spawn(function()
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			local pos = if hrp and hrp:IsA("BasePart") then hrp.Position else Vector3.new(40, 8, 0)
-			pcall(function()
-				player:RequestStreamAroundAsync(pos, 2.5)
-			end)
-			-- Aguarda estabilizacao das luzes/Bloom da Praca atras da cortina antes de revelar
-			local tEnd = os.clock() + 0.55
-			while transitionToken == myTok and os.clock() < tEnd do
-				RunService.RenderStepped:Wait()
-			end
-			if transitionToken == myTok then
-				fadeOutStageTransition()
-			end
-		end)
+		runPlazaReturnCurtain(prevReadyAt)
 	end
 end
 
@@ -3052,8 +3126,9 @@ BattleEnd.OnClientEvent:Connect(function(battleId, data)
 	current.Deadline = nil
 	showPage(nil)
 	waitingHolder.Visible = false
+	local endPrevReadyAt = tonumber(player:GetAttribute("PlazaReadyAt")) or 0
 	if data.Result == "Cancelled" then
-		closeBattle(data.ReturningToPlaza ~= false)
+		closeBattle(data.ReturningToPlaza ~= false, endPrevReadyAt)
 		return
 	end
 	local text = if data.Result == "Win" then "VIT\u{d3}RIA!" elseif data.Result == "Lose" then "DERROTA..." else "FIM DA BATALHA"
@@ -3083,7 +3158,7 @@ BattleEnd.OnClientEvent:Connect(function(battleId, data)
 		local willReturn = data.ReturningToPlaza == true
 		task.delay(closeDelay, function()
 			if current and current.Id == id then
-				closeBattle(willReturn)
+				closeBattle(willReturn, endPrevReadyAt)
 			end
 		end)
 	end

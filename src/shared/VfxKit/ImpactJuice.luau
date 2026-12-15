@@ -118,8 +118,8 @@ local function getOrCreateImpactStack(): (ColorCorrectionEffect, BloomEffect, Bl
 		local n = Instance.new("BloomEffect")
 		n.Name = BLOOM_NAME
 		n.Intensity = 0
-		n.Size = 22
-		n.Threshold = 0.85
+		n.Size = 14
+		n.Threshold = 1.90
 		n.Enabled = true
 		n.Parent = Lighting
 		bloom = n
@@ -147,103 +147,103 @@ function ImpactJuice.PlayImpactFrame(tier: "Crit" | "Special" | "Signature", tin
 	local tint = tintColor or Color3.fromRGB(255, 224, 120)
 
 	if tier == "Crit" then
-		cc.Brightness = 0.14
-		cc.Contrast = 0.55
-		cc.Saturation = if low then 0 else -0.25
-		cc.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.35)
-		bloom.Intensity = if low then 0.35 else 1.15
-		blur.Size = if low then 0 else 2.5
+		cc.Brightness = 0.05
+		cc.Contrast = 0.28
+		cc.Saturation = if low then 0 else -0.15
+		cc.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.22)
+		bloom.Intensity = if low then 0.14 else 0.28
+		blur.Size = 0
 
 		task.delay(0.045, function()
 			if impactToken ~= myTok or not cc.Parent then
 				return
 			end
-			TweenService:Create(cc, TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			TweenService:Create(cc, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 				Brightness = 0,
 				Contrast = 0,
 				Saturation = 0,
 				TintColor = Color3.new(1, 1, 1),
 			}):Play()
-			TweenService:Create(bloom, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Intensity = 0 }):Play()
-			TweenService:Create(blur, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 }):Play()
+			TweenService:Create(bloom, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Intensity = 0 }):Play()
+			TweenService:Create(blur, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 }):Play()
 		end)
 		return
 	end
 
 	if tier == "Special" then
-		-- 1 frame manga P&B alto contraste (0.048s) -> flash colorido (0.06s) -> retorno suave
-		cc.Saturation = if low then -0.4 else -1.0
-		cc.Contrast = if low then 0.8 else 2.25
-		cc.Brightness = 0.18
+		-- Beat manga rapido e nitido sem estourar o brilho dos detalhes/rachaduras
+		cc.Saturation = if low then -0.25 else -0.65
+		cc.Contrast = if low then 0.40 else 0.95
+		cc.Brightness = 0.06
 		cc.TintColor = Color3.new(1, 1, 1)
-		bloom.Intensity = if low then 0.5 else 2.1
-		blur.Size = if low then 0 else 5.0
+		bloom.Intensity = if low then 0.20 else 0.42
+		blur.Size = if low then 0 else 1.2
 
-		task.delay(0.048, function()
+		task.delay(0.044, function()
 			if impactToken ~= myTok or not cc.Parent then
 				return
 			end
-			cc.Saturation = 0.18
-			cc.Contrast = 0.50
-			cc.Brightness = 0.12
-			cc.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.48)
-			blur.Size = if low then 0 else 2.0
+			cc.Saturation = 0.12
+			cc.Contrast = 0.26
+			cc.Brightness = 0.04
+			cc.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.28)
+			blur.Size = 0
 
-			task.delay(0.06, function()
+			task.delay(0.055, function()
 				if impactToken ~= myTok or not cc.Parent then
 					return
 				end
-				TweenService:Create(cc, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+				TweenService:Create(cc, TweenInfo.new(0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
 					Brightness = 0,
 					Contrast = 0,
 					Saturation = 0,
 					TintColor = Color3.new(1, 1, 1),
 				}):Play()
-				TweenService:Create(bloom, TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Intensity = 0 }):Play()
-				TweenService:Create(blur, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 }):Play()
+				TweenService:Create(bloom, TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Intensity = 0 }):Play()
+				TweenService:Create(blur, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 }):Play()
 			end)
 		end)
 		return
 	end
 
-	-- "Signature": 2 beats (invertido 0.024s + P&B alto contraste 0.046s) -> flash colorido -> fade cinematografico
-	cc.Saturation = if low then -0.5 else -1.0
-	cc.Contrast = if low then 1.0 else -2.1
-	cc.Brightness = 0.22
+	-- "Signature": 2 beats curtos e contrastados com Bloom controlado (nunca apaga rachaduras/detalhes)
+	cc.Saturation = if low then -0.35 else -0.80
+	cc.Contrast = if low then 0.55 else -1.20
+	cc.Brightness = 0.08
 	cc.TintColor = Color3.new(1, 1, 1)
-	bloom.Intensity = if low then 0.6 else 3.0
-	blur.Size = if low then 0 else 7.5
+	bloom.Intensity = if low then 0.26 else 0.58
+	blur.Size = if low then 0 else 2.0
 
-	task.delay(0.024, function()
+	task.delay(0.022, function()
 		if impactToken ~= myTok or not cc.Parent then
 			return
 		end
-		cc.Contrast = if low then 1.1 else 2.65
-		cc.Brightness = 0.24
+		cc.Contrast = if low then 0.60 else 1.25
+		cc.Brightness = 0.08
 	end)
 
-	task.delay(0.070, function()
+	task.delay(0.064, function()
 		if impactToken ~= myTok or not cc.Parent then
 			return
 		end
-		cc.Saturation = 0.22
-		cc.Contrast = 0.60
-		cc.Brightness = 0.14
-		cc.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.55)
-		blur.Size = if low then 0 else 3.0
+		cc.Saturation = 0.14
+		cc.Contrast = 0.30
+		cc.Brightness = 0.05
+		cc.TintColor = Color3.new(1, 1, 1):Lerp(tint, 0.32)
+		blur.Size = 0
 
-		task.delay(0.075, function()
+		task.delay(0.065, function()
 			if impactToken ~= myTok or not cc.Parent then
 				return
 			end
-			TweenService:Create(cc, TweenInfo.new(0.36, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+			TweenService:Create(cc, TweenInfo.new(0.28, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
 				Brightness = 0,
 				Contrast = 0,
 				Saturation = 0,
 				TintColor = Color3.new(1, 1, 1),
 			}):Play()
-			TweenService:Create(bloom, TweenInfo.new(0.42, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Intensity = 0 }):Play()
-			TweenService:Create(blur, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 }):Play()
+			TweenService:Create(bloom, TweenInfo.new(0.30, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Intensity = 0 }):Play()
+			TweenService:Create(blur, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = 0 }):Play()
 		end)
 	end)
 end
@@ -354,7 +354,7 @@ function ImpactJuice.PlayHitReaction(target: Model?, attackerOrPos: (Model | Vec
 		anchor.CFrame = CFrame.new(hrp.Position + Vector3.new(0, 0.4, 0))
 		anchor.Parent = getVfxFolder()
 
-		local tex = VfxAssets.ResolveTexture("ImpactStar4x4")
+		local tex = VfxAssets.ResolveTexture("Spark")
 		local pe = Instance.new("ParticleEmitter")
 		pe.Texture = tex
 		pe.Color = ColorSequence.new(Color3.new(1, 1, 1), flashColor)
@@ -371,8 +371,8 @@ function ImpactJuice.PlayHitReaction(target: Model?, attackerOrPos: (Model | Vec
 		pe.SpreadAngle = Vector2.new(180, 180)
 		pe.Orientation = Enum.ParticleOrientation.VelocityParallel
 		pe.Squash = NumberSequence.new(0.85)
-		pe.LightEmission = 1
-		pe.Brightness = if isCrit then 4.5 else 3.2
+		pe.LightEmission = 0.65
+		pe.Brightness = if isCrit then 2.2 else 1.8
 		pe.Drag = 4.5
 		pe.Rate = 0
 		pe.Parent = anchor

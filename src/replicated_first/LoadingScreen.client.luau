@@ -494,24 +494,38 @@ task.spawn(function()
 		return
 	end
 
-	-- 3) Aguarda o teleporte da Base (PlotId), faz streaming da iluminacao/lanternas ao redor e aquece o Bloom antes de revelar o mundo
-	setProgress(0.92, "Iluminando a Pra\u{e7}a e sua Base...")
+	-- 3) Aguarda o servidor concluir TeleportHome + streaming da Base/Praca (HomeSpawned) e aquece o grid de iluminacao/Bloom atras da tela
+	setProgress(0.90, "Preparando sua Base e a Pra\u{e7}a...")
 	local waitStart = os.clock()
-	while not skipped and not closed and (os.clock() - waitStart) < 1.8 do
-		if player:GetAttribute("PlotId") ~= nil and player.Character ~= nil then
-			break
-		end
-		task.wait(0.1)
-	end
-	if not skipped and not closed then
+	while not skipped and not closed and (os.clock() - waitStart) < 4.2 do
 		local char = player.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local streamPos = if hrp and hrp:IsA("BasePart") then hrp.Position else Vector3.new(40, 8, 0)
+		if player:GetAttribute("HomeSpawned") == true and hrp and hrp:IsA("BasePart") and math.abs(hrp.Position.X) < 350 then
+			break
+		end
+		task.wait(0.08)
+	end
+	if not skipped and not closed then
+		setProgress(0.95, "Carregando ilumina\u{e7}\u{e3}o e brilho do cen\u{e1}rio...")
 		pcall(function()
-			player:RequestStreamAroundAsync(streamPos, 3.0)
+			Lighting.Brightness = 1.32
+			Lighting.ExposureCompensation = 0.02
+			local bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+			if bloom then
+				bloom.Enabled = true
+				bloom.Intensity = 0.42
+				bloom.Size = 24
+				bloom.Threshold = 1.25
+			end
+			local atmos = Lighting:FindFirstChildOfClass("Atmosphere")
+			if atmos then
+				atmos.Color = Color3.fromRGB(58, 72, 138)
+				atmos.Decay = Color3.fromRGB(24, 28, 66)
+				atmos.Haze = 0.65
+			end
 		end)
-		-- Aguarda alguns frames reais para o pipeline de Lighting/Bloom/PointLights da Praca estabilizar atras da tela de loading
-		local settleEnd = os.clock() + 0.55
+		-- Aguarda frames reais ja na Base/Praca para o grid de Future Lighting, lanternas e Bloom estabilizarem 100% atras do loading
+		local settleEnd = os.clock() + 1.45
 		while not skipped and not closed and os.clock() < settleEnd do
 			RunService.RenderStepped:Wait()
 		end
@@ -519,7 +533,7 @@ task.spawn(function()
 
 	if not closed then
 		setProgress(1.0, "Pronto!")
-		task.wait(0.18)
+		task.wait(0.15)
 		finishLoading()
 	end
 end)

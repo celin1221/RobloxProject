@@ -890,9 +890,14 @@ function BaseService.TeleportHome(player: Player)
 	local from = gate and gate:GetPivot().Position or plot:GetPivot().Position
 	local to = center and center.Position or plot:GetPivot().Position
 	pcall(function()
-		player:RequestStreamAroundAsync(to, 3)
+		player:RequestStreamAroundAsync(to, 4)
+		player:RequestStreamAroundAsync(Vector3.new(40, 8, 0), 3)
 	end)
+	if not char.Parent or not char:FindFirstChild("HumanoidRootPart") then
+		return false, "Personagem indispon\u{ed}vel."
+	end
 	char:PivotTo(CFrame.lookAt(from + (to - from).Unit * 6 + Vector3.new(0, 3, 0), to + Vector3.new(0, 3, 0)))
+	player:SetAttribute("PlazaReadyAt", workspace:GetServerTimeNow())
 	return true
 end
 
@@ -943,10 +948,13 @@ local function onLoaded(player: Player)
 	task.spawn(function()
 		local char = player.Character or player.CharacterAdded:Wait()
 		char:WaitForChild("HumanoidRootPart", 10)
-		-- espera o cliente assumir o personagem (senao a posicao volta para o spawn)
-		task.wait(1)
+		-- aguarda o cliente assumir o personagem, faz streaming da Base+Praca e sinaliza HomeSpawned para a LoadingScreen
+		task.wait(0.45)
 		if player.Parent and plotOf[player] then
 			BaseService.TeleportHome(player)
+		end
+		if player.Parent then
+			player:SetAttribute("HomeSpawned", true)
 		end
 	end)
 	player.CharacterAdded:Connect(function(char)

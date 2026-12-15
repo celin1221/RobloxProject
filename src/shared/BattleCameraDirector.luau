@@ -668,6 +668,13 @@ function BattleCameraDirector.PlaySpecialMove(
 		local liveBase, liveFov = BattleCameraDirector.GetBasePose()
 		presetCtx.baseCF = liveBase or startCF
 		presetCtx.baseFov = liveFov
+		-- Acompanha a posicao viva do atacante para nenhum movimento/dash tirar o personagem do quadro!
+		if attacker and attacker.Parent then
+			local liveA = modelBounds(attacker)
+			if liveA then
+				presetCtx.aCenter = presetCtx.aCenter:Lerp(liveA, math.min(1, stepDt * 14))
+			end
+		end
 
 		local poseCF, fov, dutchDeg = presetFn(elapsed, presetCtx)
 		local dutchCF = if math.abs(dutchDeg) > 0.01 then CFrame.Angles(0, 0, math.rad(dutchDeg)) else CFrame.identity

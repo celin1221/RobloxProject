@@ -2445,17 +2445,7 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		resultWin.Open()
 		UI.play("error")
 	elseif kind == "RaidClosed" then
-		-- Cortina breve para carregar iluminacao e Bloom da Praca ao sair da Raid
-		local exitCurtain = Instance.new("Frame")
-		exitCurtain.Name = "RaidExitCurtain"
-		exitCurtain.Size = UDim2.fromScale(1.2, 1.2)
-		exitCurtain.Position = UDim2.fromScale(0.5, 0.5)
-		exitCurtain.AnchorPoint = Vector2.new(0.5, 0.5)
-		exitCurtain.BackgroundColor3 = Color3.fromRGB(16, 21, 52)
-		exitCurtain.BackgroundTransparency = 0.04
-		exitCurtain.BorderSizePixel = 0
-		exitCurtain.ZIndex = 95
-		exitCurtain.Parent = gui
+		local prevReadyAt = tonumber(player:GetAttribute("PlazaReadyAt")) or 0
 		battleRoot.Visible = false
 		raidAlertHolder.Visible = false
 		resultWin.Close()
@@ -2465,38 +2455,10 @@ RaidStateRE.OnClientEvent:Connect(function(kind: string, payload: any)
 		pcall(StatusVfx.Cleanup)
 		setBattleCamera(nil)
 		setInRaidBattle(false)
-		-- Garante iluminacao e Bloom da Praca ativos + streaming ao redor do personagem
-		pcall(function()
-			local lighting = game:GetService("Lighting")
-			lighting.Brightness = 1.32
-			lighting.ExposureCompensation = 0.02
-			local bloom = lighting:FindFirstChildOfClass("BloomEffect")
-			if bloom then
-				bloom.Enabled = true
-				bloom.Intensity = 0.42
-				bloom.Size = 24
-				bloom.Threshold = 1.25
-			end
-		end)
 		refreshHudBanner()
-		task.spawn(function()
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			local pos = if hrp and hrp:IsA("BasePart") then hrp.Position else Vector3.new(40, 8, 0)
-			pcall(function()
-				player:RequestStreamAroundAsync(pos, 2.5)
-			end)
-			task.wait(0.50)
-			if exitCurtain.Parent then
-				local tw = TweenService:Create(exitCurtain, TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundTransparency = 1 })
-				tw:Play()
-				tw.Completed:Connect(function()
-					if exitCurtain.Parent then
-						exitCurtain:Destroy()
-					end
-				end)
-			end
-		end)
+		-- Aciona a cortina sincronizada de iluminacao da Praca (aguarda chegada + bake de luzes/Bloom)
+		pg:SetAttribute("PlazaCurtainPrevReadyAt", prevReadyAt)
+		pg:SetAttribute("PlazaCurtainTrigger", (tonumber(pg:GetAttribute("PlazaCurtainTrigger")) or 0) + 1)
 	end
 end)
 

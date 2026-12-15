@@ -1572,13 +1572,23 @@ cRerollBtn.Activated:Connect(function()
 	end
 end)
 
+local function triggerPlazaCurtain(prevReadyAt: number?)
+	local pgRef = player:FindFirstChildOfClass("PlayerGui")
+	if pgRef then
+		pgRef:SetAttribute("PlazaCurtainPrevReadyAt", prevReadyAt or (tonumber(player:GetAttribute("PlazaReadyAt")) or 0))
+		pgRef:SetAttribute("PlazaCurtainTrigger", (tonumber(pgRef:GetAttribute("PlazaCurtainTrigger")) or 0) + 1)
+	end
+end
+
 cPauseBtn.Activated:Connect(function()
 	if not currentChoiceState then
 		return
 	end
+	local prevReadyAt = tonumber(player:GetAttribute("PlazaReadyAt")) or 0
 	local res = invokeChoiceAction({ Action = "Pause", Format = currentChoiceState.Format })
 	if res then
 		choiceWin.Close(true)
+		triggerPlazaCurtain(prevReadyAt)
 	end
 end)
 
@@ -1586,9 +1596,11 @@ cAbandonBtn.Activated:Connect(function()
 	if not currentChoiceState then
 		return
 	end
+	local prevReadyAt = tonumber(player:GetAttribute("PlazaReadyAt")) or 0
 	local res = invokeChoiceAction({ Action = "Abandon", Format = currentChoiceState.Format })
 	if res then
 		choiceWin.Close(true)
+		triggerPlazaCurtain(prevReadyAt)
 		showRunSummary(res)
 	end
 end)
@@ -1708,9 +1720,11 @@ evPauseBtn.Activated:Connect(function()
 	if not currentEventPayload then
 		return
 	end
+	local prevReadyAt = tonumber(player:GetAttribute("PlazaReadyAt")) or 0
 	local res = invokeEventAction({ Action = "Pause", Format = currentEventPayload.Format })
 	if res then
 		eventWin.Close(true)
+		triggerPlazaCurtain(prevReadyAt)
 	end
 end)
 
