@@ -23,52 +23,52 @@ export type TextureSlot = {
 
 VfxAssets.Textures = {
 	Explosion4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://117814752325150",
 		Fallback = "rbxassetid://79477996185324", -- Flame verificado
 		Grid = 4,
 	},
 	Smoke4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://122982669959373",
 		Fallback = "rbxassetid://82305102124278", -- Puff verificado
 		Grid = 4,
 	},
 	SlashArc4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://87823325959409",
 		Fallback = "rbxassetid://122479098668481", -- Streak verificado
 		Grid = 4,
 	},
 	ImpactStar4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://135525746366309",
 		Fallback = "rbxassetid://77032248103074", -- Star verificado
 		Grid = 4,
 	},
 	Electric4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://106867130830962",
 		Fallback = "rbxassetid://78119176408303", -- Bolt verificado
 		Grid = 4,
 	},
 	WaterSplash4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://120422946199783",
 		Fallback = "rbxassetid://83043634785289", -- Shock verificado
 		Grid = 4,
 	},
 	PetalSwirl4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://97836890757763",
 		Fallback = "rbxassetid://134973377891827", -- Leaves verificado
 		Grid = 4,
 	},
 	EnergyPulse4x4 = {
-		CustomId = "",
+		CustomId = "rbxassetid://79068443710510",
 		Fallback = "rbxassetid://136971071117749", -- Ring verificado
 		Grid = 4,
 	},
 	BeamEnergy = {
-		CustomId = "",
+		CustomId = "rbxassetid://74120649061313",
 		Fallback = "rbxassetid://115075243133786", -- Trail verificado
 		Grid = 1,
 	},
 	BeamWind = {
-		CustomId = "",
+		CustomId = "rbxassetid://111242865335424",
 		Fallback = "rbxassetid://122479098668481", -- Streak verificado
 		Grid = 1,
 	},

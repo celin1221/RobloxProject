@@ -2099,9 +2099,20 @@ for _, modName in ipairs({ "VfxAssets", "ImpactJuice", "MeshVfx", "ProcVfxHandle
     assert(m and m:IsA("ModuleScript"), "Missing ReplicatedStorage.VfxKit." .. modName)
 end
 local VfxAssets38 = require(vkFolder38.VfxAssets:Clone())
-for _, texKey in ipairs({ "Explosion4x4", "Smoke4x4", "SlashArc4x4", "ImpactStar4x4", "Electric4x4", "WaterSplash4x4", "PetalSwirl4x4", "EnergyPulse4x4", "BeamEnergy", "BeamWind" }) do
-    local url = VfxAssets38.ResolveTexture(texKey)
-    assert(typeof(url) == "string" and #url > 5, "VfxAssets.ResolveTexture failed for " .. texKey)
+for _, texKey in ipairs({ "Explosion4x4", "Smoke4x4", "SlashArc4x4", "ImpactStar4x4", "Electric4x4", "WaterSplash4x4", "PetalSwirl4x4", "EnergyPulse4x4" }) do
+    local url, isFlip = VfxAssets38.ResolveTexture(texKey)
+    assert(typeof(url) == "string" and #url > 15 and isFlip == true, "Expected custom Grid4x4 Flipbook on " .. texKey .. ", got " .. tostring(url))
+end
+for _, beamKey in ipairs({ "BeamEnergy", "BeamWind" }) do
+    local slot = VfxAssets38.Textures[beamKey]
+    assert(slot and slot.CustomId ~= "", "Expected custom Beam scroll ID on " .. beamKey)
+end
+local vmFolder38 = rs:FindFirstChild("VfxMeshes")
+assert(vmFolder38 and vmFolder38:IsA("Folder"), "Missing ReplicatedStorage.VfxMeshes folder")
+for _, mKey in ipairs({ "SlashCrescent", "ShockDome", "WindVortex", "ImpactRing", "RockSpike", "BeamSpiral", "AuraShell" }) do
+    local mp38 = VfxAssets38.GetMeshTemplate(mKey)
+    assert(mp38 and mp38:IsA("MeshPart") and mp38.MeshId ~= "" and mp38.DoubleSided == true,
+        "Missing or invalid VfxMeshes MeshPart for " .. mKey)
 end
 for _, prof in ipairs({ "Blade", "Punch", "Fire", "Water", "Lightning", "Wind", "Earth", "Ki", "Dark", "Shatter", "Buff", "Heal" }) do
     assert(VfxAssets38.SfxProfiles[prof] ~= nil, "Missing VfxAssets.SfxProfiles." .. prof)
