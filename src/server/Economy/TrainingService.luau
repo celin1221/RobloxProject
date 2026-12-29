@@ -484,6 +484,8 @@ function TrainingService.Start(player: Player, uid, rawTargets): (boolean, strin
 		StartedAt = t0,
 		EndsAt = t0 + duration,
 		Duration = duration,
+		LastOnlineAt = t0,
+		Remaining = duration,
 	}
 
 	syncPlotCapsule(player, BaseService.PlotOf(player))
@@ -603,6 +605,45 @@ local function guarded(fn)
 	end
 end
 
+-- Regra Offline da Maquina de Treinamento (Pre-Lancamento):
+-- Online (inclusive AFK in-game) = 100% sem teto; Offline = 35% da taxa com teto de 4h.
+function TrainingService.StampOnline(data, currentTs: number?)
+	local job = data and data.TrainingMachine and data.TrainingMachine.Job
+	if not job then
+		return
+	end
+	local t = currentTs or now()
+	job.LastOnlineAt = t
+	job.Remaining = math.max(0, (job.EndsAt or t) - t)
+end
+
+function TrainingService.ApplyOfflineProgress(data, currentTs: number?): (boolean, number, number)
+	local job = data and data.TrainingMachine and data.TrainingMachine.Job
+	if not job then
+		return false, 0, 0
+	end
+	local t = currentTs or now()
+	local lastAt = job.LastOnlineAt or job.StartedAt or t
+	local prevRemaining = if typeof(job.Remaining) == "number"
+		then math.max(0, job.Remaining)
+		else math.max(0, (job.EndsAt or t) - lastAt)
+	if t > lastAt then
+		local offlineRaw = t - lastAt
+		local cap = Training.OfflineCapSeconds or (4 * 3600)
+		local eff = Training.OfflineEfficiency or 0.35
+		local cappedDt = math.min(offlineRaw, cap)
+		local progress = cappedDt * eff
+		local newRemaining = math.max(0, prevRemaining - progress)
+		job.Remaining = newRemaining
+		job.EndsAt = t + newRemaining
+		job.LastOnlineAt = t
+		return true, cappedDt, progress
+	end
+	job.LastOnlineAt = t
+	job.Remaining = math.max(0, (job.EndsAt or t) - t)
+	return false, 0, 0
+end
+
 function TrainingService.Init()
 	ensureRemote("TrainingOpen", "RemoteEvent")
 	local rfStart = ensureRemote("TrainingStart", "RemoteFunction")
@@ -623,6 +664,25 @@ function TrainingService.Init()
 		end
 	end
 
+	local function onPlayerLoaded(player: Player)
+		local data = PlayerDataService.Get(player)
+		if not data then
+			return
+		end
+		local updated = TrainingService.ApplyOfflineProgress(data)
+		if updated then
+			PlayerDataService.MarkChanged(player)
+		end
+		syncPlotCapsule(player, BaseService.PlotOf(player))
+	end
+
+	PlayerDataService.Loaded:Connect(onPlayerLoaded)
+	for _, p in ipairs(Players:GetPlayers()) do
+		if PlayerDataService.Get(p) then
+			task.spawn(onPlayerLoaded, p)
+		end
+	end
+
 	BaseService.SetPlotObserver(function(player)
 		syncPlotCapsule(player, BaseService.PlotOf(player))
 	end, function(plot)
@@ -630,16 +690,26 @@ function TrainingService.Init()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
+		local data = PlayerDataService.Get(player)
+		if data then
+			TrainingService.StampOnline(data)
+		end
 		busy[player] = nil
 	end)
 
-	-- Atualiza contagem regressiva e transicao Training -> Ready na etiqueta da cupula a cada 1s
+	-- Atualiza contagem regressiva e carimba LastOnlineAt/Remaining a cada 10s para medicao exata de tempo offline
 	task.spawn(function()
+		local step = 0
 		while true do
 			task.wait(1)
+			step += 1
+			local stamp = (step % 10) == 0
 			for _, player in ipairs(Players:GetPlayers()) do
 				local data = PlayerDataService.Get(player)
 				if data and data.TrainingMachine and data.TrainingMachine.Job then
+					if stamp then
+						TrainingService.StampOnline(data)
+					end
 					syncPlotCapsule(player, BaseService.PlotOf(player))
 				end
 			end

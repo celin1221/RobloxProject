@@ -25,6 +25,8 @@ Training.StatLabels = Genetics.StatLabels
 Training.Step = 20
 Training.Max = 100
 Training.BaseStepSeconds = 60 -- 1 min no basico (Comum, Maquina Nv. 1) para subir +20 uma vez
+Training.OfflineCapSeconds = 4 * 3600 -- teto de 4 horas offline computadas por saida
+Training.OfflineEfficiency = 0.35 -- treino fora do jogo avanca a 35% da velocidade online (online/AFK in-game = 100%)
 Training.MaxOrePerType = 9999
 Training.MaxLevel = 10
 Training.CancelRefundRatio = 0.5

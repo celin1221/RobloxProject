@@ -32,6 +32,36 @@ Benefits.TokenPacks = {
 	PassiveTokens40 = { Name = "40 Tokens de Passiva", Tokens = 40, Robux = 299, Order = 3 },
 }
 
+-- Oferta unica de boas-vindas (24h a partir do primeiro acesso): alta conversao e 100% nao Pay-to-Win
+Benefits.StarterPack = {
+	Id = "StarterPack",
+	Name = "Pacote de Boas-Vindas",
+	Robux = 79,
+	DurationSeconds = 86400,
+	Reward = {
+		Gold = 3000,
+		Tickets = { Premium = 1 },
+		PassiveTokens = 5,
+		Items = { DoceRaro = 3, SeloSuperior = 2 },
+	},
+}
+
+-- Segundos restantes da oferta de Boas-Vindas (0 se ja comprada ou expirada)
+function Benefits.StarterPackRemaining(data, nowTs: number): number
+	if typeof(data) ~= "table" then
+		return 0
+	end
+	local sp = data.StarterPack
+	if typeof(sp) ~= "table" or sp.Bought == true then
+		return 0
+	end
+	local first = tonumber(sp.FirstSeenAt) or 0
+	if first <= 0 then
+		return Benefits.StarterPack.DurationSeconds
+	end
+	return math.max(0, (first + Benefits.StarterPack.DurationSeconds) - nowTs)
+end
+
 Benefits.BagBonus = 20
 Benefits.CollectionBase = 100 -- vagas de personagens (GDD nao define; registrado em PROGRESSO.md)
 Benefits.CollectionBonus = 50

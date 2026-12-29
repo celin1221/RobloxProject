@@ -20,6 +20,8 @@ local KINDS = {
 	SkipSummonAnim = "boolean",
 	FastPassiveRoll = "boolean",
 	AutoHealOn = "boolean",
+	AutoAfkRejoin = "boolean",
+	BattleSpeed2x = "boolean",
 }
 local lastSave = {} -- [Player] = os.clock()
 

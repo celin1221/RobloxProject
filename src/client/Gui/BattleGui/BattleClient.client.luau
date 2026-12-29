@@ -39,6 +39,7 @@ local AwakeningVfx = require(ReplicatedStorage:WaitForChild("AwakeningVfx"))
 local CombatAnimator = require(ReplicatedStorage:WaitForChild("CombatAnimator"))
 local BattleCameraDirector = require(ReplicatedStorage:WaitForChild("BattleCameraDirector"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
+local CS = require(ReplicatedStorage:WaitForChild("ClientSettings"))
 local T = UI.Theme
 
 local BATTLE_FOV = 50
@@ -728,6 +729,39 @@ local function showStatusAlert(title: string, sub: string)
 		end
 	end)
 end
+
+-- Botao Velocidade 1x / 2x (exclusivo em batalhas PvE solo; sempre acessivel sem sobrepor cards ou deck)
+local battleSpeed2x = false
+local battleSpeedBtn = UI.button(root, {
+	Name = "BattleSpeedBtn",
+	Text = "1x",
+	Color = "slot",
+	Corner = T.Corner.Pill,
+	Role = "Body",
+	Size = UDim2.fromOffset(78, 38),
+	Position = UDim2.fromScale(0.985, 0.675),
+	AnchorPoint = Vector2.new(1, 1),
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.85,
+	Visible = false,
+	ZIndex = 14,
+})
+local function syncBattleSpeedButton()
+	UI.setText(battleSpeedBtn, if battleSpeed2x then "2x" else "1x")
+	UI.paint(battleSpeedBtn, if battleSpeed2x then "orange" else "slot")
+end
+battleSpeedBtn.Activated:Connect(function()
+	if not current or not current.AllowSpeed then
+		return
+	end
+	battleSpeed2x = not battleSpeed2x
+	syncBattleSpeedButton()
+	CS.Current.BattleSpeed2x = battleSpeed2x
+	local speedRemote = Remotes:FindFirstChild("BattleSpeed")
+	if speedRemote and speedRemote:IsA("RemoteEvent") then
+		speedRemote:FireServer(battleSpeed2x)
+	end
+end)
 
 --------------------------------------------------------------------
 -- Deck Inferior Unificado (estilo arte conceitual BATALHA: moldura dourada + nuvens/sakura +
@@ -2801,8 +2835,12 @@ StartBattle.OnClientEvent:Connect(function(battleId, payload)
 		State = payload.State,
 		Models = payload.Models or {},
 		SlotModels = unpackSlotModels(payload),
+		AllowSpeed = payload.AllowSpeed == true,
 		Awaiting = false,
 	}
+	battleSpeed2x = current.AllowSpeed and ((typeof(payload.SpeedMult) == "number" and payload.SpeedMult > 1.05) or CS.Current.BattleSpeed2x == true)
+	battleSpeedBtn.Visible = current.AllowSpeed
+	syncBattleSpeedButton()
 	turnPlan = nil
 	replacePlan = nil
 	pendingMoveIndex = nil
@@ -2911,7 +2949,7 @@ BattleUpdate.OnClientEvent:Connect(function(battleId, data)
 					end
 				end
 			end
-			VfxController.PlayMove(ev.MoveId, attackerModel, targetModel, targetModels)
+			VfxController.PlayMove(ev.MoveId, attackerModel, targetModel, targetModels, ev.SpeedMult)
 		elseif ev.Kind == "Damage" or ev.Kind == "StatusDamage" then
 			if ev.Crit then
 				VfxController.CritFlash()

@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 local TweenService = game:GetService("TweenService")
@@ -26,6 +27,7 @@ local TypeChart = require(Data:WaitForChild("TypeChart"))
 local Progression = require(Data:WaitForChild("Progression"))
 local StarterTrack = require(Data:WaitForChild("StarterTrack"))
 local Gyms = require(Data:WaitForChild("Gyms"))
+local Benefits = require(Data:WaitForChild("Benefits"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
@@ -155,6 +157,95 @@ local currentTrackStep = nil
 local currentTrackDone = false
 local claimingTrack = false
 local layoutHud -- forward-declarada para sincronizar tamanho do card recolhido/expandido
+
+-- Atalho compacto do Pacote de Boas-Vindas (24h, abaixo da Trilha Inicial; some ao comprar ou expirar)
+local starterPackBtn, starterPackFace = UI.button(hud, {
+	Name = "StarterPackButton",
+	Color = "lendario",
+	AnimatedBg = true,
+	Size = UDim2.fromOffset(172, 42),
+	Position = UDim2.new(1, -12, 0, 160),
+	AnchorPoint = Vector2.new(1, 0),
+	Corner = 0.28,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 0.95,
+	Visible = false,
+	ZIndex = 5,
+	OnClick = function()
+		if not profile or not profile.StarterChosen then
+			return
+		end
+		UI.open("Shop", "Gemas")
+	end,
+})
+UI.icon(starterPackFace, "gift", {
+	Name = "Icon",
+	Size = UDim2.fromOffset(26, 26),
+	Position = UDim2.new(0, 8, 0.5, 0),
+	AnchorPoint = Vector2.new(0, 0.5),
+	ZIndex = starterPackFace.ZIndex + 2,
+})
+local starterPackTitle = UI.text(starterPackFace, "PACOTE INICIAL", {
+	Name = "Title",
+	Size = UDim2.new(1, -42, 0.48, 0),
+	Position = UDim2.new(0, 38, 0.06, 0),
+	Role = "Small",
+	Color = "onDark",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.55,
+	ZIndex = starterPackFace.ZIndex + 2,
+})
+local starterPackTimer = UI.text(starterPackFace, "24:00:00", {
+	Name = "Timer",
+	Size = UDim2.new(1, -42, 0.40, 0),
+	Position = UDim2.new(0, 38, 0.54, 0),
+	Role = "Small",
+	Color = "goldSoft",
+	AlignX = Enum.TextXAlignment.Left,
+	StrokeMult = 0.5,
+	ZIndex = starterPackFace.ZIndex + 2,
+})
+local _spT = starterPackTitle
+
+local function formatHms(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	local h = sec // 3600
+	local m = (sec % 3600) // 60
+	local s = sec % 60
+	return string.format("%02d:%02d:%02d", h, m, s)
+end
+
+local function refreshStarterPackHud()
+	if not profile or not profile.StarterChosen then
+		starterPackBtn.Visible = false
+		return
+	end
+	local nowTs = os.time() + (ReplicatedStorage:GetAttribute("ClockOffset") or 0)
+	local rem = Benefits.StarterPackRemaining(profile, nowTs)
+	if rem > 0 then
+		starterPackTimer.Text = formatHms(rem)
+		if not starterPackBtn.Visible then
+			starterPackBtn.Visible = true
+			if layoutHud then
+				layoutHud()
+			end
+		end
+	elseif starterPackBtn.Visible then
+		starterPackBtn.Visible = false
+		if layoutHud then
+			layoutHud()
+		end
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if profile and profile.StarterChosen and not UI.inBattle() then
+			refreshStarterPackHud()
+		end
+	end
+end)
 
 local function applyTrackCollapseState()
 	trackToggleBtn.Text = if trackCollapsed then "+" else "-"
@@ -476,6 +567,50 @@ local pvpButton = UI.button(hud, {
 		UI.open("PvP")
 	end,
 })
+local inviteButton = UI.button(hud, {
+	Name = "InviteButton",
+	Icon = "team",
+	Text = "CONVIDAR",
+	Color = "blue",
+	Layout = "row",
+	AnimatedBg = true,
+	Role = "Small",
+	Size = UDim2.fromOffset(118, 48),
+	Position = UDim2.new(1, -170, 0, 10),
+	AnchorPoint = Vector2.new(1, 0),
+	Corner = 0.38,
+	MaxSize = Vector2.new(138, 52),
+	OnClick = function()
+		local okCan, canSend = pcall(SocialService.CanSendGameInviteAsync, SocialService, player)
+		if okCan and canSend then
+			local okPrompt = pcall(SocialService.PromptGameInvite, SocialService, player)
+			if okPrompt then
+				return
+			end
+		end
+		local pct = tonumber(player:GetAttribute("FriendBonusPct")) or 0
+		if pct > 0 then
+			showToast(string.format("B\u{f4}nus de Amigos ativo: +%d%% Gold e XP! (+10%% por amigo, m\u{e1}x. +30%%)", pct))
+		else
+			showToast("Convide amigos do Roblox para este servidor: +10% Gold e XP por amigo (m\u{e1}x. +30%)!")
+		end
+	end,
+})
+local function syncFriendButton()
+	local pct = tonumber(player:GetAttribute("FriendBonusPct")) or 0
+	if pct > 0 then
+		UI.setText(inviteButton, "+" .. tostring(pct) .. "% AMIGOS")
+		UI.paint(inviteButton, "green")
+	else
+		UI.setText(inviteButton, "CONVIDAR")
+		UI.paint(inviteButton, "blue")
+	end
+	if layoutHud then
+		layoutHud()
+	end
+end
+player:GetAttributeChangedSignal("FriendBonusPct"):Connect(syncFriendButton)
+task.defer(syncFriendButton)
 
 -- Layout completo responsivo (PC / Tablet / Celular pequeno 667x375):
 --   - PC (H > 460): trilho VERTICAL unico (1 coluna x 6 icones) na esquerda, sem encostar no topo ou base.
@@ -501,18 +636,35 @@ layoutHud = function()
 	liveRateLabel.Position = UDim2.new(0, marginX + 12, 0, topY + pillH + 2)
 	liveRateLabel.Size = UDim2.fromOffset(120, if compact then 14 else 18)
 
-	-- 3. Direita: Engrenagem + PVP + Trilha Inicial (compacta e recolhivel no celular)
+	-- 3. Direita: Engrenagem + PVP + Convidar/Bonus Amigos + Trilha Inicial (compacta e recolhivel no celular)
 	local gearSz = if compact then math.clamp(math.floor(H * 0.12), 40, 44) else math.clamp(math.floor(H * 0.072), 46, 52)
 	settingsButton.Size = UDim2.fromOffset(gearSz, gearSz)
 	settingsButton.Position = UDim2.new(1, -marginX, 0, topY)
-	local pvpW = if compact then math.clamp(math.floor(gearSz * 1.72), 72, 84) else math.clamp(math.floor(gearSz * 1.9), 84, 102)
+	local pvpW = if compact then math.clamp(math.floor(gearSz * 1.68), 68, 80) else math.clamp(math.floor(gearSz * 1.88), 84, 100)
 	pvpButton.Size = UDim2.fromOffset(pvpW, gearSz)
 	pvpButton.Position = UDim2.new(1, -(marginX + gearSz + 8), 0, topY)
+	local friendPct = tonumber(player:GetAttribute("FriendBonusPct")) or 0
+	local inviteW = if compact
+		then (if friendPct > 0 then 90 else 86)
+		else (if friendPct > 0 then 128 else 118)
+	inviteButton.Size = UDim2.fromOffset(inviteW, gearSz)
+	inviteButton.Position = UDim2.new(1, -(marginX + gearSz + 8 + pvpW + 8), 0, topY)
+	-- Garante que o bloco Top nunca colida com o grupo direito (Invite + PvP + Settings)
+	local rightGroupW = gearSz + pvpW + inviteW + 24
+	local maxSafeTopW = math.max(180, W - rightGroupW - marginX * 2 - 8)
+	top.Size = UDim2.fromOffset(math.min(math.max(180, topW), maxSafeTopW), pillH)
 
 	local trackW = if compact then math.clamp(math.floor(W * 0.27), 166, 204) else 242
 	local trackH = if trackCollapsed then 32 elseif compact then 64 else 80
+	local trackY = topY + gearSz + (if compact then 6 else 12)
 	trackBtn.Size = UDim2.fromOffset(trackW, trackH)
-	trackBtn.Position = UDim2.new(1, -marginX, 0, topY + gearSz + (if compact then 6 else 12))
+	trackBtn.Position = UDim2.new(1, -marginX, 0, trackY)
+
+	local spW = if compact then math.min(trackW, 166) else 184
+	local spH = if compact then 36 else 44
+	local spY = if trackBtn.Visible then (trackY + trackH + (if compact then 5 else 8)) else trackY
+	starterPackBtn.Size = UDim2.fromOffset(spW, spH)
+	starterPackBtn.Position = UDim2.new(1, -marginX, 0, spY)
 
 	-- 4. Menu VERTICAL na lateral esquerda
 	local topClear = topY + pillH + (if liveRateLabel.Visible and not compact then 20 else 5)
@@ -874,16 +1026,27 @@ local function startBannerTurn()
 end
 
 local function postSystemChat(text: string, meta)
+	local isTowerMilestone = meta and meta.Kind == "TowerMilestone"
+	local isGlobal = meta and meta.Global == true
 	local isSecret = meta and meta.Rarity == "Secreto"
 	local isLeg = meta and meta.Rarity == "Lendario"
 	local isShiny = meta and meta.Variant == "Brilhante"
 	local richMsg
-	if meta and meta.PlayerName and meta.CharacterName then
+	if isTowerMilestone and meta and meta.PlayerName and meta.Floor then
+		local pName = escapeRich(meta.PlayerName)
+		local fl = tonumber(meta.Floor) or 25
+		local fmt = escapeRich(meta.Format or "1x1")
+		richMsg = string.format(
+			'<font color="#C88CFF"><b>[GLOBAL \u{b7} TORRE INFINITA]</b></font> <font color="#FFFFFF"><b>%s</b></font> <font color="#FFE79A">alcan\u{e7}ou o</font> <font color="#FFD84A"><b>Andar %d (%s)</b></font><font color="#FFE79A">!</font>',
+			pName, fl, fmt
+		)
+	elseif meta and meta.PlayerName and meta.CharacterName then
 		local tagColor = if isSecret then "#FF4D6D" elseif isShiny then "#73F5FF" else "#FFD84A"
+		local globalPrefix = if isGlobal then "GLOBAL \u{b7} " else ""
 		local tagText = if isSecret and isShiny
-			then "[SECRETO BRILHANTE]"
-			elseif isSecret then "[SECRETO]"
-			elseif isLeg and isShiny then "[LEND\u{c1}RIO BRILHANTE]"
+			then "[" .. globalPrefix .. "SECRETO BRILHANTE]"
+			elseif isSecret then "[" .. globalPrefix .. "SECRETO]"
+			elseif isLeg and isShiny then "[" .. globalPrefix .. "LEND\u{c1}RIO BRILHANTE]"
 			elseif isLeg then "[LEND\u{c1}RIO]"
 			else "[BRILHANTE]"
 		local nameCol = if isSecret then "#FF5E7A" else "#FFB41F"
@@ -929,6 +1092,9 @@ local function drainAnnounceQueue()
 			local item = table.remove(announceQueue, 1)
 			local text, meta = item.Text, item.Meta
 			local isRaidOpen = meta and meta.Kind == "RaidOpen"
+			local isTowerMilestone = meta and meta.Kind == "TowerMilestone"
+			local isGlobal = meta and meta.Global == true
+			local isCross = meta and meta.CrossServer == true
 			local isSecret = meta and meta.Rarity == "Secreto"
 			local isLeg = meta and meta.Rarity == "Lendario"
 			local isShiny = meta and meta.Variant == "Brilhante"
@@ -937,27 +1103,34 @@ local function drainAnnounceQueue()
 			if stroke then
 				stroke.Color = if isSecret
 					then Color3.fromRGB(235, 42, 74)
+					elseif isTowerMilestone then Color3.fromRGB(186, 112, 255)
 					elseif isRaidOpen and (meta.Stars or 3) == 4 then Color3.fromRGB(168, 85, 247)
 					elseif isRaidOpen and (meta.Stars or 3) == 3 then Color3.fromRGB(63, 168, 255)
 					elseif isShiny then Color3.fromRGB(115, 245, 255)
 					else T.Palette.lendario
 			end
 
+			local scopeSuffix = if isCross then " \u{b7} OUTRO SERVIDOR" elseif isGlobal then " \u{b7} GLOBAL" else " NO SERVIDOR"
 			if isRaidOpen then
 				UI.setIcon(bannerTagIcon, if isSecret then "sparkle" else "sword")
 				bannerTagLabel.Text = string.format("RAID GLOBAL %d ESTRELAS ABERTA!", tonumber(meta.Stars) or 3)
 				bannerTagLabel.TextColor3 = if isSecret then Color3.fromRGB(255, 92, 122) else T.Palette.gold
+			elseif isTowerMilestone then
+				UI.setIcon(bannerTagIcon, "trophy")
+				UI.setIcon(bannerFallbackIcon, "trophy")
+				bannerTagLabel.Text = "TORRE INFINITA" .. scopeSuffix
+				bannerTagLabel.TextColor3 = Color3.fromRGB(214, 162, 255)
 			elseif isSecret and isShiny then
 				UI.setIcon(bannerTagIcon, "sparkle")
-				bannerTagLabel.Text = "SECRETO BRILHANTE NO SERVIDOR"
+				bannerTagLabel.Text = "SECRETO BRILHANTE" .. scopeSuffix
 				bannerTagLabel.TextColor3 = Color3.fromRGB(255, 92, 122)
 			elseif isSecret then
 				UI.setIcon(bannerTagIcon, "sparkle")
-				bannerTagLabel.Text = "SECRETO NO SERVIDOR"
+				bannerTagLabel.Text = "SECRETO" .. scopeSuffix
 				bannerTagLabel.TextColor3 = Color3.fromRGB(240, 240, 248)
 			elseif isLeg and isShiny then
 				UI.setIcon(bannerTagIcon, "sparkle")
-				bannerTagLabel.Text = "LEND\u{c1}RIO BRILHANTE NO SERVIDOR"
+				bannerTagLabel.Text = "LEND\u{c1}RIO BRILHANTE" .. scopeSuffix
 				bannerTagLabel.TextColor3 = Color3.fromRGB(115, 245, 255)
 			elseif isLeg then
 				UI.setIcon(bannerTagIcon, "star")
@@ -967,6 +1140,9 @@ local function drainAnnounceQueue()
 				UI.setIcon(bannerTagIcon, "sparkle")
 				bannerTagLabel.Text = "BRILHANTE NO SERVIDOR"
 				bannerTagLabel.TextColor3 = Color3.fromRGB(115, 245, 255)
+			end
+			if not isTowerMilestone then
+				UI.setIcon(bannerFallbackIcon, "star")
 			end
 
 			local targetY = if UI.inBattle() then 0.145 else 0.16
@@ -991,7 +1167,15 @@ local function drainAnnounceQueue()
 				bannerFallbackIcon.Visible = true
 			end
 
-			if meta and meta.PlayerName and meta.CharacterName then
+			if isTowerMilestone and meta and meta.PlayerName and meta.Floor then
+				local pName = escapeRich(meta.PlayerName)
+				local fl = tonumber(meta.Floor) or 25
+				local fmt = escapeRich(meta.Format or "1x1")
+				bannerMainLabel.Text = string.format(
+					'<font color="#FFFFFF"><b>%s</b></font> alcan\u{e7}ou o <font color="#FFD84A"><b>Andar %d</b></font> na Torre Infinita (%s)!',
+					pName, fl, fmt
+				)
+			elseif meta and meta.PlayerName and meta.CharacterName then
 				local pName = escapeRich(meta.PlayerName)
 				local cName = escapeRich(meta.CharacterName)
 				local verb = escapeRich(meta.Verb or "conseguiu")
@@ -1040,6 +1224,29 @@ Remotes:WaitForChild("Announce").OnClientEvent:Connect(function(text, meta)
 	else
 		dispatch()
 	end
+end)
+
+-- Anuncio Global entre servidores (Secreto, Lendario Brilhante e Marcos da Torre Infinita)
+task.spawn(function()
+	local globalEv = Remotes:WaitForChild("GlobalAnnouncement", 20)
+	if not globalEv or not globalEv:IsA("RemoteEvent") then
+		return
+	end
+	globalEv.OnClientEvent:Connect(function(payload)
+		if typeof(payload) ~= "table" or typeof(payload.Text) ~= "string" or #payload.Text == 0 then
+			return
+		end
+		local function dispatch()
+			postSystemChat(payload.Text, payload)
+			table.insert(announceQueue, { Text = payload.Text, Meta = payload })
+			drainAnnounceQueue()
+		end
+		if payload.CrossServer ~= true and payload.SourceKey == "Summon" and payload.UserId == player.UserId then
+			task.delay(3.8, dispatch)
+		else
+			dispatch()
+		end
+	end)
 end)
 
 local function syncAttrs()
@@ -1857,6 +2064,7 @@ local function apply(p)
 	end
 	local _ = isFirst
 	refreshStarterTrack()
+	refreshStarterPackHud()
 	-- Notificacao "!" no botao Album quando ha personagem ou insignia pendente de resgate
 	if menuButtons.Album then
 		local albumPending = false

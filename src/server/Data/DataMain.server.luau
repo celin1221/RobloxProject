@@ -29,12 +29,16 @@ MonetizationService.OnBenefitsChanged(BaseService.RefreshLook)
 MonetizationService.Init()
 local RetentionService = require(script.Parent:WaitForChild("RetentionService"))
 RetentionService.Init()
+local GlobalAnnounceService = require(ServerScriptService:WaitForChild("World"):WaitForChild("GlobalAnnounceService"))
+GlobalAnnounceService.Init()
 require(script.Parent:WaitForChild("SettingsService")).Init()
 local RefugeService = require(ServerScriptService:WaitForChild("World"):WaitForChild("RefugeService"))
 RefugeService.Init()
 local RaidService = require(ServerScriptService.World:WaitForChild("RaidService"))
 RaidService.Init()
 BattleService.SetExtraBusyCheck(RaidService.IsInRaid)
+local AfkAntiKickService = require(ServerScriptService.World:WaitForChild("AfkAntiKickService"))
+AfkAntiKickService.Init()
 local TeamService = require(script.Parent:WaitForChild("TeamService"))
 TeamService.Init()
 local PartyFollowerService = require(ServerScriptService.World:WaitForChild("PartyFollowerService"))
@@ -223,6 +227,22 @@ if RunService:IsStudio() then
 		elseif action == "timescale" then
 			require(ServerScriptService.Battle.BattleConfig).TimeScale = (...)
 			return true
+		elseif action == "setfriends" then
+			RetentionService.SetFriendCountForTest(player, (...))
+			return RetentionService.FriendMultiplier(player)
+		elseif action == "globalannounce" then
+			local kind, a, b, c = ...
+			if kind == "Rare" then
+				return GlobalAnnounceService.PublishRareDrop(player, a, b, c)
+			elseif kind == "Tower" then
+				return GlobalAnnounceService.PublishTowerMilestone(player, a, b)
+			end
+			return false
+		elseif action == "afkreconnect" then
+			return AfkAntiKickService.RequestReconnect(player)
+		elseif action == "trainingoffline" then
+			local data = PlayerDataService.Get(player)
+			return TrainingService.ApplyOfflineProgress(data, (...))
 		end
 	end
 	bridge.Parent = game:GetService("ServerStorage")

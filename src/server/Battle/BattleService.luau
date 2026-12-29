@@ -43,6 +43,31 @@ local SubmitActionRE = Remotes:WaitForChild("SubmitAction")
 local BattleUpdateRE = Remotes:WaitForChild("BattleUpdate")
 local BattleEndRE = Remotes:WaitForChild("BattleEnd")
 
+local SPEED_2X_MULT = 1.75
+
+local function ensureBattleSpeedRemote(): RemoteEvent
+	local existing = Remotes:FindFirstChild("BattleSpeed")
+	if existing and existing:IsA("RemoteEvent") then
+		return existing
+	end
+	local ev = Instance.new("RemoteEvent")
+	ev.Name = "BattleSpeed"
+	ev.Parent = Remotes
+	return ev
+end
+
+local function getPlayerData(player: Player)
+	local dataFolder = ServerScriptService:FindFirstChild("Data")
+	local pdsMod = dataFolder and dataFolder:FindFirstChild("PlayerDataService")
+	if pdsMod and pdsMod:IsA("ModuleScript") then
+		local ok, pds = pcall(require, pdsMod)
+		if ok and pds and typeof(pds.Get) == "function" then
+			return pds.Get(player), pds
+		end
+	end
+	return nil, nil
+end
+
 local sessions = {} -- [Player] = sessao ativa
 local cooldownUntil = {} -- [Player] = os.clock() liberado
 local mustLeaveTrigger = {} -- [Player] = true ate sair do raio da torre
@@ -54,6 +79,33 @@ end
 
 function BattleService.IsInStandardBattle(player: Player): boolean
 	return sessions[player] ~= nil
+end
+
+function BattleService.SetSessionSpeed(player: Player, fastOn: boolean): (boolean, number)
+	local session = sessions[player]
+	if not session or session.PvP then
+		return false, 1
+	end
+	local isFast = fastOn == true
+	session.SpeedMult = if isFast then SPEED_2X_MULT else 1
+	local data, pds = getPlayerData(player)
+	if data then
+		data.Settings = data.Settings or {}
+		data.Settings.BattleSpeed2x = isFast
+		if pds and typeof(pds.MarkChanged) == "function" then
+			pds.MarkChanged(player)
+		end
+	end
+	player:SetAttribute("BattleSpeed2x", isFast)
+	return true, session.SpeedMult
+end
+
+function BattleService.GetSessionSpeed(player: Player): number
+	local session = sessions[player]
+	if not session or session.PvP then
+		return 1
+	end
+	return session.SpeedMult or 1
 end
 
 function BattleService.IsInBattle(player: Player): boolean
@@ -269,6 +321,7 @@ local function present(session, events)
 			payload = table.clone(ev)
 			payload.Model = modelFor(session, ev.Side, ev.FieldSlot)
 			payload.TargetModel = ev.TargetSide and modelFor(session, ev.TargetSide, ev.TargetFieldSlot)
+			payload.SpeedMult = if session.PvP then 1 else (session.SpeedMult or 1)
 			if typeof(ev.Targets) == "table" and #ev.Targets > 1 then
 				local tModels = {}
 				for _, t in ipairs(ev.Targets) do
@@ -342,7 +395,8 @@ local function present(session, events)
 				end
 			end
 		end
-		task.wait(delay * (Config.TimeScale or 1))
+		local spd = if session.PvP then 1 else (session.SpeedMult or 1)
+		task.wait((delay / spd) * (Config.TimeScale or 1))
 	end
 end
 
@@ -565,6 +619,10 @@ function BattleService.StartBattle(player: Player, opts): boolean
 		arena:SetAttribute("InUse", false)
 		return false
 	end
+	local data = getPlayerData(player)
+	local fastOn = data ~= nil and typeof(data.Settings) == "table" and data.Settings.BattleSpeed2x == true
+	local speedMult = if fastOn then SPEED_2X_MULT else 1
+	player:SetAttribute("BattleSpeed2x", fastOn)
 	local session = {
 		Id = HttpService:GenerateGUID(false),
 		Player = player,
@@ -573,6 +631,7 @@ function BattleService.StartBattle(player: Player, opts): boolean
 		Opts = opts,
 		Models = {},
 		SlotModels = { Player = {}, Enemy = {} },
+		SpeedMult = speedMult,
 		Busy = true,
 	}
 	sessions[player] = session
@@ -607,6 +666,8 @@ function BattleService.StartBattle(player: Player, opts): boolean
 		SlotModels = slotModels,
 		State = battle:Snapshot(),
 		TowerRunHud = opts.TowerRunHud,
+		AllowSpeed = true,
+		SpeedMult = session.SpeedMult,
 	})
 
 	task.spawn(function()
@@ -976,6 +1037,14 @@ local function sanitizeAction(raw, allowItems: boolean)
 end
 
 function BattleService.Init()
+	local BattleSpeedRE = ensureBattleSpeedRemote()
+	BattleSpeedRE.OnServerEvent:Connect(function(player, fastOn)
+		if typeof(fastOn) ~= "boolean" then
+			return
+		end
+		BattleService.SetSessionSpeed(player, fastOn)
+	end)
+
 	local lastSubmit = {}
 	SubmitActionRE.OnServerEvent:Connect(function(player, battleId, action)
 		local t = os.clock()

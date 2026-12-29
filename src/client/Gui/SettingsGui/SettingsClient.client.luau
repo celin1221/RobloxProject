@@ -187,6 +187,14 @@ local auraFace = generalRow(4, "star", "Auras dos personagens", "Auras, raios e 
 auraFace.Desc.Size = UDim2.fromScale(0.60, 0.40)
 toggleButton(auraFace, "CharacterAuras")
 
+local afkFace = generalRow(5, "clock", "Anti-AFK Autom\u{e1}tico", "Reconecta automaticamente aos 18 min inativo para manter Base e Treino a 100% sem cair do servidor.", "teal")
+afkFace.Desc.Size = UDim2.fromScale(0.60, 0.40)
+toggleButton(afkFace, "AutoAfkRejoin")
+
+local spdFace = generalRow(6, "sword", "Velocidade 2x em Batalha", "Acelera anima\u{e7}\u{f5}es e turnos em batalhas PvE solo (desativado no PvP e Raid).", "orange")
+spdFace.Desc.Size = UDim2.fromScale(0.60, 0.40)
+toggleButton(spdFace, "BattleSpeed2x")
+
 --------------------------------------------------------------------
 -- ABA 2: GAMEPASSES (Somente recursos ativos/QoL; passivas como 2x Gold/XP sempre ligadas)
 --------------------------------------------------------------------

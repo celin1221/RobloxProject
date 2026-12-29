@@ -36,6 +36,8 @@ local PlayerDataService = require(ServerScriptService:WaitForChild("Data"):WaitF
 local AccountLevelService = require(ServerScriptService.Data:WaitForChild("AccountLevelService"))
 local ProgressionService = require(ServerScriptService.Data:WaitForChild("ProgressionService"))
 local RetentionService = require(ServerScriptService.Data:WaitForChild("RetentionService"))
+local AnalyticsHelper = require(ServerScriptService.Data:WaitForChild("AnalyticsHelper"))
+local GlobalAnnounceService = require(ServerScriptService:WaitForChild("World"):WaitForChild("GlobalAnnounceService"))
 local AwakeningService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("AwakeningService"))
 local PassiveRerollService = require(ServerScriptService.Economy:WaitForChild("PassiveRerollService"))
 local ShinyTransferService = require(ServerScriptService.Economy:WaitForChild("ShinyTransferService"))
@@ -174,12 +176,16 @@ local function submitSeason(player: Player, floor: number, format: string): bool
 	return record
 end
 
-local function eventGold(gold: number, lines): number
+local function eventGold(gold: number, lines, player: Player?): number
 	local mult = Retention.GoldMultiplier(Clock.Now())
 	if mult > 1 then
 		table.insert(lines, "Evento de fim de semana: " .. Retention.EventNames.Gold .. ".")
 	end
-	return gold * mult
+	local friendMult = if player then RetentionService.FriendMultiplier(player) else 1
+	if friendMult > 1 then
+		table.insert(lines, string.format("B\u{f4}nus de Amigos: +%d%% de Gold!", math.floor((friendMult - 1) * 100 + 0.5)))
+	end
+	return math.floor(gold * mult * friendMult + 0.5)
 end
 
 --------------------------------------------------------------------
@@ -1040,7 +1046,7 @@ local function completeMode(player: Player, run, lines)
 	local tSlot = towerSlot(data, run.Format)
 	local mode = Tower.Modes[run.Mode]
 	local popItems = {}
-	local gold = eventGold(mode.Reward.Gold, lines)
+	local gold = eventGold(mode.Reward.Gold, lines, player)
 	data.Gold += gold
 	table.insert(lines, "Torre " .. run.Format .. " " .. mode.Name .. " conclu\u{ed}da! +" .. gold .. " gold.")
 	table.insert(popItems, { Icon = "coin", Label = "+" .. gold .. " Gold", Tone = "gold" })
@@ -1156,7 +1162,7 @@ local function completeGym(player: Player, run, lines)
 		if unlockedNewBanner then
 			table.insert(lines, "Banner de " .. gym.AnimeName .. " desbloqueado no Portal de Invoca\u{e7}\u{e3}o!")
 		end
-		local gold = eventGold(gym.FirstReward.Gold or 0, lines)
+		local gold = eventGold(gym.FirstReward.Gold or 0, lines, player)
 		if gold > 0 then
 			data.Gold += gold
 			table.insert(popItems, { Icon = "coin", Label = "+" .. gold .. " Gold", Tone = "gold" })
@@ -1186,7 +1192,7 @@ local function completeGym(player: Player, run, lines)
 		end
 		table.insert(lines, "Recompensa do Gin\u{e1}sio: " .. table.concat(rewardParts, ", ") .. "!")
 	else
-		local gold = eventGold(gym.RepeatReward.Gold or 0, lines)
+		local gold = eventGold(gym.RepeatReward.Gold or 0, lines, player)
 		if gold > 0 then
 			data.Gold += gold
 			table.insert(popItems, { Icon = "coin", Label = "+" .. gold .. " Gold", Tone = "gold" })
@@ -1219,6 +1225,7 @@ local function completeGym(player: Player, run, lines)
 		end
 	end
 	AccountLevelService.AddXp(player, AccountLevel.XpSources.GymWin, gym.Name, true)
+	AnalyticsHelper.LogCustom(player, "GymWin", 1)
 	table.insert(popItems, { Icon = "sparkle", Label = "+" .. AccountLevel.XpSources.GymWin .. " XP Conta", Tone = "blue" })
 	run.CompletionPopup = {
 		Title = string.upper(gym.Name) .. " VENCIDO!",
@@ -1331,7 +1338,8 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 
 		local floorPopItems = {}
 		-- XP na hora para quem participou (permitido mesmo com personagem trancado na run!)
-		local xpMult = (1 + (ctx.XpMult or 0)) * Retention.XpMultiplier(Clock.Now())
+		local friendMultInf = RetentionService.FriendMultiplier(player)
+		local xpMult = (1 + (ctx.XpMult or 0)) * Retention.XpMultiplier(Clock.Now()) * friendMultInf
 		local enemyLvSum = 0
 		for _, foe in ipairs(battle.Sides.Enemy.Team) do
 			enemyLvSum += (foe.Level or 1)
@@ -1397,6 +1405,10 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			table.insert(lines, "Novo recorde (" .. run.Format .. "): andar " .. floor .. ".")
 		end
 		submitSeason(player, floor, run.Format)
+		AnalyticsHelper.LogCustom(player, "InfiniteFloor", floor)
+		if GlobalAnnounceService.IsTowerMilestone(floor) then
+			GlobalAnnounceService.PublishTowerMilestone(player, floor, run.Format)
+		end
 
 		-- Farm para Bolsa da Run + Fichas da Torre
 		local wasElite = savedRun.NextElite == true
@@ -1405,7 +1417,7 @@ local function onBattleEnd(player: Player, run, battle, result: string)
 			savedRun.CurseFloors -= 1
 		end
 		local eliteGoldMult = if wasElite then (1 + (TowerRelics.EliteChallenge.GoldBonus or 0.50)) else 1
-		local gold = eventGold(math.floor(Tower.FloorGold(floor) * (1 + (ctx.GoldMult or 0)) * eliteGoldMult + 0.5), lines)
+		local gold = eventGold(math.floor(Tower.FloorGold(floor) * (1 + (ctx.GoldMult or 0)) * eliteGoldMult + 0.5), lines, player)
 		loot.Gold = (loot.Gold or 0) + gold
 		local tokGain = Tower.FloorTokens(floor) + (ctx.BonusTokensPerFloor or 0) + (if wasElite then (TowerRelics.EliteChallenge.BonusTokens or 3) else 0)
 		savedRun.Tokens = (savedRun.Tokens or 0) + tokGain

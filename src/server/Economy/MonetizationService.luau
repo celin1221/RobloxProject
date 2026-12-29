@@ -21,6 +21,9 @@ local Benefits = require(Data.Benefits)
 local ProductIds = require(Data.ProductIds)
 
 local PlayerDataService = require(ServerScriptService:WaitForChild("Data"):WaitForChild("PlayerDataService"))
+local AnalyticsHelper = require(ServerScriptService.Data:WaitForChild("AnalyticsHelper"))
+local Clock = require(ServerScriptService.Data:WaitForChild("Clock"))
+local RewardPopupService = require(ServerScriptService:WaitForChild("Battle"):WaitForChild("RewardPopupService"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -202,14 +205,46 @@ function MonetizationService.ProcessReceipt(receiptInfo)
 	local packId = packForProduct(receiptInfo.ProductId)
 	local gemPack = packId and Benefits.GemPacks[packId]
 	local tokenPack = packId and Benefits.TokenPacks[packId]
-	if not gemPack and not tokenPack then
+	local isStarterPack = packId == "StarterPack"
+	if not gemPack and not tokenPack and not isStarterPack then
 		warn("[Monetization] Produto desconhecido: " .. tostring(receiptInfo.ProductId))
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	local starterGranted = false
 	if gemPack then
 		data.Gems += gemPack.Gems
 	elseif tokenPack then
 		data.PassiveTokens = math.min(99999, (data.PassiveTokens or 0) + tokenPack.Tokens)
+	elseif isStarterPack then
+		data.StarterPack = data.StarterPack or { FirstSeenAt = Clock.Now(), Bought = false }
+		if data.StarterPack.Bought ~= true then
+			local r = Benefits.StarterPack.Reward
+			if (r.Gold or 0) > 0 then
+				data.Gold = (data.Gold or 0) + r.Gold
+				player:SetAttribute("LiveGold", data.Gold)
+			end
+			if typeof(r.Tickets) == "table" then
+				data.Tickets = data.Tickets or { Comum = 0, Premium = 0 }
+				for tKey, qty in pairs(r.Tickets) do
+					if qty > 0 then
+						data.Tickets[tKey] = (data.Tickets[tKey] or 0) + qty
+					end
+				end
+			end
+			if (r.PassiveTokens or 0) > 0 then
+				data.PassiveTokens = math.min(99999, (data.PassiveTokens or 0) + r.PassiveTokens)
+			end
+			if typeof(r.Items) == "table" then
+				data.Bag = data.Bag or {}
+				for itemId, qty in pairs(r.Items) do
+					if qty > 0 then
+						data.Bag[itemId] = math.min(99, (data.Bag[itemId] or 0) + qty)
+					end
+				end
+			end
+			data.StarterPack.Bought = true
+			starterGranted = true
+		end
 	end
 	data.Receipts[key] = os.time()
 	pruneReceipts(data.Receipts)
@@ -220,9 +255,29 @@ function MonetizationService.ProcessReceipt(receiptInfo)
 	end
 	PlayerDataService.MarkChanged(player)
 	if gemPack then
+		AnalyticsHelper.LogEconomy(player, "Source", "Gems", gemPack.Gems, data.Gems or 0, "IAP", packId)
 		notify(player, "+" .. fmt(gemPack.Gems) .. " gemas! Obrigado pela compra.")
 	elseif tokenPack then
+		AnalyticsHelper.LogEconomy(player, "Source", "PassiveTokens", tokenPack.Tokens, data.PassiveTokens or 0, "IAP", packId)
 		notify(player, "+" .. fmt(tokenPack.Tokens) .. " Tokens de Passiva! Obrigado pela compra.")
+	elseif isStarterPack and starterGranted then
+		local r = Benefits.StarterPack.Reward
+		AnalyticsHelper.LogEconomy(player, "Source", "Gold", r.Gold or 0, data.Gold or 0, "IAP", "StarterPack")
+		AnalyticsHelper.LogEconomy(player, "Source", "PassiveTokens", r.PassiveTokens or 0, data.PassiveTokens or 0, "IAP", "StarterPack")
+		RewardPopupService.Show(player, {
+			Title = "PACOTE DE BOAS-VINDAS!",
+			Subtitle = "Oferta \u{fa}nica entregue com sucesso!",
+			Accent = "lendario",
+			Items = {
+				{ Icon = "coin", Label = "+" .. fmt(r.Gold or 0) .. " Gold", Tone = "gold" },
+				{ Icon = "ticket", Label = "+1 Ticket Premium", Tone = "lendario" },
+				{ Icon = "sparkle", Label = "+" .. tostring(r.PassiveTokens or 0) .. " Tokens Passiva", Tone = "epico" },
+				{ Icon = "doce_raro", Label = "+3 Doces Raros", Tone = "raro" },
+				{ Icon = "seal_superior", Label = "+2 Selos Superiores", Tone = "lendario" },
+			},
+		})
+	elseif isStarterPack then
+		notify(player, "Pacote de Boas-Vindas j\u{e1} foi adquirido nesta conta.")
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -270,12 +325,21 @@ function MonetizationService.Init()
 	for _, p in ipairs(Players:GetPlayers()) do
 		onPlayer(p)
 	end
-	PlayerDataService.Loaded:Connect(function(player)
+	local function onLoaded(player: Player)
+		local data = PlayerDataService.Get(player)
+		if data then
+			data.StarterPack = data.StarterPack or { FirstSeenAt = 0, Bought = false }
+			if data.StarterPack.Bought ~= true and (tonumber(data.StarterPack.FirstSeenAt) or 0) <= 0 then
+				data.StarterPack.FirstSeenAt = Clock.Now()
+				PlayerDataService.MarkChanged(player)
+			end
+		end
 		MonetizationService.RefreshPasses(player)
-	end)
+	end
+	PlayerDataService.Loaded:Connect(onLoaded)
 	for _, p in ipairs(Players:GetPlayers()) do
 		if PlayerDataService.Get(p) then
-			task.spawn(MonetizationService.RefreshPasses, p)
+			task.spawn(onLoaded, p)
 		end
 	end
 	Players.PlayerRemoving:Connect(function(player)

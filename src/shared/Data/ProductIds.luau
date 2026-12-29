@@ -21,6 +21,7 @@
 	  PassiveTokens5    "5 Tokens Passiva"     49 Robux
 	  PassiveTokens15   "15 Tokens Passiva"   129 Robux
 	  PassiveTokens40   "40 Tokens Passiva"   299 Robux
+	  StarterPack       "Pacote Boas-Vindas"   79 Robux  (oferta unica 24h)
 ]]
 
 return {
@@ -42,5 +43,6 @@ return {
 		PassiveTokens5 = 0,
 		PassiveTokens15 = 0,
 		PassiveTokens40 = 0,
+		StarterPack = 0,
 	},
 }

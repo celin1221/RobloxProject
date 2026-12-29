@@ -30,6 +30,7 @@ local CharacterFilter = require(ReplicatedStorage:WaitForChild("CharacterFilter"
 local DataFolder = ServerScriptService:WaitForChild("Data")
 local PlayerDataService = require(DataFolder:WaitForChild("PlayerDataService"))
 local AccountLevelService = require(DataFolder:WaitForChild("AccountLevelService"))
+local AnalyticsHelper = require(DataFolder:WaitForChild("AnalyticsHelper"))
 local ProgressionService = require(DataFolder:WaitForChild("ProgressionService"))
 local AlbumService = require(DataFolder:WaitForChild("AlbumService"))
 local RetentionService = require(DataFolder:WaitForChild("RetentionService"))
@@ -205,6 +206,7 @@ function SummonService.Summon(player: Player, portalId: string, count: number, b
 		end
 		if data.DevInfinite ~= true then
 			data[field] -= cost
+			AnalyticsHelper.LogEconomy(player, "Sink", field, cost, data[field] or 0, "Gameplay", "Summon_" .. tostring(portalId) .. "_" .. tostring(bannerCfg.Id))
 		end
 	end
 

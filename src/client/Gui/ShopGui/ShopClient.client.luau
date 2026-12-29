@@ -151,7 +151,182 @@ local benefitList = UI.scroll(benefitPage, {
 })
 UI.fillBetween(benefitList, promoBar, nil, 6)
 
-local packList = page("Gemas", 3, 0.98)
+local gemsPage = UI.frame(trayFace, { Name = "Gemas", Size = UDim2.fromScale(1, 1), Visible = false, ZIndex = trayFace.ZIndex + 1 })
+pages["Gemas"] = gemsPage
+
+-- Card promocional de boas-vindas (Starter Pack 24h — some automaticamente apos comprar ou expirar)
+local spBanner, spFace = UI.panel(gemsPage, {
+	Name = "StarterPackBanner",
+	Size = UDim2.fromScale(0.98, 0.30),
+	Position = UDim2.fromScale(0.01, 0.015),
+	Color = "panel",
+	Corner = 0.14,
+	Shadow = false,
+	StrokeColor = T.GoldTrim,
+	StrokeMult = 1.35,
+	Visible = false,
+	ZIndex = gemsPage.ZIndex + 1,
+})
+UI.shine(spBanner)
+UI.orb(spFace, "gift", "lendario", {
+	Name = "StarterOrb",
+	Size = UDim2.fromScale(0.11, 0.72),
+	Position = UDim2.fromScale(0.02, 0.5),
+	AnchorPoint = Vector2.new(0, 0.5),
+	AnimatedBg = true,
+	GoldRim = true,
+	ZIndex = spFace.ZIndex + 1,
+})
+UI.text(spFace, "PACOTE DE BOAS-VINDAS \u{b7} OFERTA \u{da}NICA", {
+	Name = "Title",
+	Size = UDim2.fromScale(0.54, 0.26),
+	Position = UDim2.fromScale(0.135, 0.08),
+	Role = "Body",
+	Color = "gold",
+	AlignX = Enum.TextXAlignment.Left,
+	ZIndex = spFace.ZIndex + 1,
+})
+local spTimerLabel = UI.text(spFace, "24:00:00", {
+	Name = "Countdown",
+	Size = UDim2.fromScale(0.18, 0.24),
+	Position = UDim2.fromScale(0.74, 0.09),
+	AnchorPoint = Vector2.new(1, 0),
+	Role = "Small",
+	Color = "goldSoft",
+	AlignX = Enum.TextXAlignment.Right,
+	ZIndex = spFace.ZIndex + 1,
+})
+local spRewardsRow = UI.frame(spFace, {
+	Name = "RewardsRow",
+	Size = UDim2.fromScale(0.60, 0.52),
+	Position = UDim2.fromScale(0.135, 0.39),
+	ZIndex = spFace.ZIndex + 1,
+})
+do
+	local rl = Instance.new("UIListLayout")
+	rl.FillDirection = Enum.FillDirection.Horizontal
+	rl.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	rl.VerticalAlignment = Enum.VerticalAlignment.Center
+	rl.Padding = UDim.new(0.015, 0)
+	rl.SortOrder = Enum.SortOrder.LayoutOrder
+	rl.Parent = spRewardsRow
+	local spItems = {
+		{ Icon = "coin", Text = "3.000 Gold", Color = "gold" },
+		{ Icon = "ticket", Text = "1 Premium", Color = "lendario" },
+		{ Icon = "sparkle", Text = "5 Passivas", Color = "purple" },
+		{ Icon = "doce_raro", Text = "3 Doces R.", Color = "blue" },
+		{ Icon = "seal_superior", Text = "2 Selos Sup.", Color = "orange" },
+	}
+	for idx, it in ipairs(spItems) do
+		local chip, cface = UI.panel(spRewardsRow, {
+			Name = "Item_" .. idx,
+			Color = "slot",
+			Corner = 0.22,
+			Shadow = false,
+			StrokeColor = T.Palette[it.Color] or T.GoldTrim,
+			StrokeMult = 0.65,
+			Size = UDim2.fromScale(0.186, 0.92),
+			LayoutOrder = idx,
+			ZIndex = spRewardsRow.ZIndex + 1,
+		})
+		local _ = chip
+		UI.icon(cface, it.Icon, {
+			Name = "Icon",
+			Size = UDim2.fromScale(0.54, 0.52),
+			Position = UDim2.fromScale(0.5, 0.08),
+			AnchorPoint = Vector2.new(0.5, 0),
+			AspectAxis = Enum.DominantAxis.Height,
+			ZIndex = cface.ZIndex + 1,
+		})
+		UI.text(cface, it.Text, {
+			Name = "Lbl",
+			Size = UDim2.fromScale(0.94, 0.36),
+			Position = UDim2.fromScale(0.03, 0.60),
+			Role = "Small",
+			Color = "onDark",
+			StrokeMult = 0.4,
+			ZIndex = cface.ZIndex + 1,
+		})
+	end
+end
+local spBuyBtn = UI.button(spFace, {
+	Name = "BuyStarterPack",
+	Text = "79 R$",
+	Color = "green",
+	Corner = T.Corner.Pill,
+	Size = UDim2.fromScale(0.22, 0.56),
+	Position = UDim2.fromScale(0.975, 0.5),
+	AnchorPoint = Vector2.new(1, 0.5),
+	Role = "Body",
+	Sound = false,
+	ZIndex = spFace.ZIndex + 2,
+	OnClick = function()
+		local curId = ProductIds.DevProducts.StarterPack or 0
+		if curId == 0 then
+			show(false, "Pacote de Boas-Vindas dispon\u{ed}vel assim que o produto for publicado no Creator Hub!")
+			return
+		end
+		UI.play("click")
+		MarketplaceService:PromptProductPurchase(player, curId)
+	end,
+})
+
+local packList = UI.scroll(gemsPage, {
+	Name = "PackGrid",
+	Size = UDim2.fromScale(1, 0.67),
+	Position = UDim2.fromScale(0, 0.33),
+	Columns = 3,
+	CellAspect = 0.98,
+	Gap = 0.025,
+	Flat = true,
+	ZIndex = gemsPage.ZIndex + 1,
+})
+
+local function formatCountdown(sec: number): string
+	sec = math.max(0, math.floor(sec))
+	local h = sec // 3600
+	local m = (sec % 3600) // 60
+	local s = sec % 60
+	return string.format("%02d:%02d:%02d", h, m, s)
+end
+
+local function updateStarterPackBanner()
+	if not profile then
+		spBanner.Visible = false
+		packList.Position = UDim2.fromScale(0, 0)
+		packList.Size = UDim2.fromScale(1, 1)
+		return
+	end
+	local nowTs = os.time() + (ReplicatedStorage:GetAttribute("ClockOffset") or 0)
+	local rem = Benefits.StarterPackRemaining(profile, nowTs)
+	local showSp = rem > 0
+	spBanner.Visible = showSp
+	if showSp then
+		spTimerLabel.Text = "RESTA " .. formatCountdown(rem)
+		local prodId = ProductIds.DevProducts.StarterPack or 0
+		if prodId > 0 then
+			UI.setText(spBuyBtn, tostring(Benefits.StarterPack.Robux) .. " R$")
+			UI.paint(spBuyBtn, "green")
+		else
+			UI.setText(spBuyBtn, "EM BREVE")
+			UI.paint(spBuyBtn, "grey")
+		end
+		packList.Position = UDim2.fromScale(0, 0.335)
+		packList.Size = UDim2.fromScale(1, 0.665)
+	else
+		packList.Position = UDim2.fromScale(0, 0)
+		packList.Size = UDim2.fromScale(1, 1)
+	end
+end
+
+task.spawn(function()
+	while true do
+		task.wait(1)
+		if win.IsOpen() and tab == "Gemas" and profile then
+			updateStarterPackBanner()
+		end
+	end
+end)
 
 -- Adapta colunas das grades no celular (Itens: 3 celular / 4 PC; GamePasses: 2 celular / 3 PC)
 local function adaptGridCols(scrollObj: ScrollingFrame, compactCols: number, desktopCols: number)
@@ -426,6 +601,7 @@ end
 
 -- Pacotes de gemas e Tokens de Passiva (Developer Products em Robux).
 local function refreshPacks()
+	updateStarterPackBanner()
 	UI.clear(packList)
 	local ids = Benefits.SortedPacks()
 	for i, id in ipairs(ids) do

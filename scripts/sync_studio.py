@@ -2232,7 +2232,88 @@ local lsScr39 = rf:FindFirstChild("LoadingScreen")
 assert(lsScr39 and lsScr39.Source:find('"HomeSpawned"', 1, true) and lsScr39.Source:find("BloomEffect", 1, true) and not lsScr39.Source:find("RequestStreamAroundAsync", 1, true),
     "LoadingScreen must wait for server HomeSpawned + bake Lighting/Bloom without calling server-only RequestStreamAroundAsync on client")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + PlaytestPolishBatch (Test 39) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
+-- Test 40: PreLaunchPackage (Analytics, FriendBonus +30%, Cross-Server GlobalAnnounce, Offline 4h/35% Cap Base+Training, Anti-AFK 18m Rejoin, StarterPack 24h, BattleSpeed 1x/2x PvE)
+local Base40 = require(dataClone:WaitForChild("Base"))
+local Training40 = require(dataClone:WaitForChild("Training"))
+local Retention40 = require(dataClone:WaitForChild("Retention"))
+local Benefits40 = require(dataClone:WaitForChild("Benefits"))
+local ProductIds40 = require(dataClone:WaitForChild("ProductIds"))
+local Audio40 = require(dataClone:WaitForChild("Audio"))
+assert(Base40.OfflineCapHours == 4 and math.abs((Base40.OfflineEfficiency or 0) - 0.35) < 1e-6 and Base40.MaxOfflineMiningCycles == 120,
+    "Base must enforce 4h offline cap + 35% offline efficiency + 120 max offline cycles")
+assert(Training40.OfflineCapSeconds == 4 * 3600 and math.abs((Training40.OfflineEfficiency or 0) - 0.35) < 1e-6,
+    "Training must enforce 4h offline cap + 35% offline efficiency")
+assert(Retention40.FriendBonus and math.abs(Retention40.FriendBonus.PerFriend - 0.10) < 1e-6 and math.abs(Retention40.FriendBonus.MaxBonus - 0.30) < 1e-6,
+    "Retention.FriendBonus must define +10% per friend, max +30%")
+assert(ProductIds40.DevProducts.StarterPack ~= nil, "ProductIds.DevProducts.StarterPack must exist")
+assert(Benefits40.StarterPack and Benefits40.StarterPack.Robux == 79 and Benefits40.StarterPack.DurationSeconds == 86400
+    and Benefits40.StarterPack.Reward.Gold == 3000 and Benefits40.StarterPack.Reward.Tickets.Premium == 1
+    and Benefits40.StarterPack.Reward.PassiveTokens == 5 and Benefits40.StarterPack.Reward.Items.DoceRaro == 3
+    and Benefits40.StarterPack.Reward.Items.SeloSuperior == 2,
+    "Benefits.StarterPack reward config mismatch")
+local now40 = 1000000
+assert(Benefits40.StarterPackRemaining({ StarterPack = { FirstSeenAt = now40 - 3600, Bought = false } }, now40) == 82800,
+    "StarterPackRemaining must return exact remaining seconds within 24h")
+assert(Benefits40.StarterPackRemaining({ StarterPack = { FirstSeenAt = now40 - 90000, Bought = false } }, now40) == 0,
+    "StarterPackRemaining must return 0 after 24h expiration")
+assert(Benefits40.StarterPackRemaining({ StarterPack = { FirstSeenAt = now40 - 100, Bought = true } }, now40) == 0,
+    "StarterPackRemaining must return 0 once Bought=true")
+assert(Audio40.DefaultSettings.AutoAfkRejoin == true and Audio40.DefaultSettings.BattleSpeed2x == false,
+    "Audio.DefaultSettings must define AutoAfkRejoin=true and BattleSpeed2x=false")
+
+-- Server modules & functional assertions
+local ahMod40 = sss.Data:FindFirstChild("AnalyticsHelper")
+assert(ahMod40 and ahMod40:IsA("ModuleScript"), "Missing ServerScriptService.Data.AnalyticsHelper")
+assert(ahMod40.Source:find("LogOnboardingFunnelStepEvent", 1, true) and ahMod40.Source:find("LogEconomyEvent", 1, true) and ahMod40.Source:find("LogCustomEvent", 1, true),
+    "AnalyticsHelper must wrap Onboarding, Economy and Custom AnalyticsService calls")
+local gasMod40 = sss.World:FindFirstChild("GlobalAnnounceService")
+assert(gasMod40 and gasMod40:IsA("ModuleScript"), "Missing ServerScriptService.World.GlobalAnnounceService")
+local gasClone40 = gasMod40:Clone()
+gasClone40.Parent = sandbox
+local Gas40 = require(gasClone40)
+assert(Gas40.IsTowerMilestone(25) and Gas40.IsTowerMilestone(50) and Gas40.IsTowerMilestone(75) and Gas40.IsTowerMilestone(100) and not Gas40.IsTowerMilestone(24) and not Gas40.IsTowerMilestone(51),
+    "GlobalAnnounceService.IsTowerMilestone must match 25, 50, 75, 100 only")
+assert(Gas40.ShouldPublishRareDrop("Sukuna", nil) == true and Gas40.ShouldPublishRareDrop("BarbaBranca", "Brilhante") == true
+    and Gas40.ShouldPublishRareDrop("BarbaBranca", nil) == false and Gas40.ShouldPublishRareDrop("Kaen", "Brilhante") == false,
+    "GlobalAnnounceService.ShouldPublishRareDrop must match Secreto or Lendario+Brilhante only")
+
+local afkSvc40 = sss.World:FindFirstChild("AfkAntiKickService")
+assert(afkSvc40 and afkSvc40:IsA("ModuleScript") and afkSvc40.Source:find("RequestAfkReconnect", 1, true) and afkSvc40.Source:find("TeleportService:Teleport", 1, true) and afkSvc40.Source:find("SaveNow", 1, true),
+    "AfkAntiKickService must exist and save before TeleportService:Teleport")
+local sps40 = game:GetService("StarterPlayer"):FindFirstChild("StarterPlayerScripts")
+local afkCli40 = sps40 and sps40:FindFirstChild("AfkAntiKickClient")
+assert(afkCli40 and afkCli40:IsA("LocalScript") and afkCli40.Source:find("RECONNECT_SECONDS = 18 * 60", 1, true) and afkCli40.Source:find("RequestAfkReconnect", 1, true),
+    "StarterPlayerScripts.AfkAntiKickClient must exist with 18 min auto-rejoin trigger")
+
+assert(sss.Data.PlayerDataService.Source:find("StarterPack = { FirstSeenAt = 0, Bought = false }", 1, true) and sss.Data.PlayerDataService.Source:find("Analytics = { Steps = {} }", 1, true),
+    "PlayerDataService must default StarterPack and Analytics.Steps")
+assert(sss.Data.SettingsService.Source:find('AutoAfkRejoin = "boolean"', 1, true) and sss.Data.SettingsService.Source:find('BattleSpeed2x = "boolean"', 1, true),
+    "SettingsService must validate AutoAfkRejoin and BattleSpeed2x")
+assert(sss.Data.RetentionService.Source:find("FriendMultiplier", 1, true) and sss.Data.RetentionService.Source:find("FriendBonusPct", 1, true) and sss.Data.RetentionService.Source:find("LogOnboardingStep", 1, true),
+    "RetentionService must track FriendMultiplier/FriendBonusPct and onboarding analytics")
+assert(sss.Economy.BaseService.Source:find("Base.OfflineEfficiency", 1, true) and sss.Economy.BaseService.Source:find("RetentionService.FriendMultiplier", 1, true),
+    "BaseService must apply Base.OfflineEfficiency offline and RetentionService.FriendMultiplier online")
+assert(sss.Economy.TrainingService.Source:find("ApplyOfflineProgress", 1, true) and sss.Economy.TrainingService.Source:find("Training.OfflineEfficiency", 1, true) and sss.Economy.TrainingService.Source:find("StampOnline", 1, true),
+    "TrainingService must implement ApplyOfflineProgress (4h cap / 35% eff) and StampOnline")
+assert(sss.Economy.MonetizationService.Source:find("isStarterPack", 1, true) and sss.Economy.MonetizationService.Source:find("data.StarterPack.Bought", 1, true) and sss.Economy.MonetizationService.Source:find("RewardPopupService.Show", 1, true),
+    "MonetizationService must deliver 1x StarterPack atomically with RewardPopupService")
+assert(sss.Battle.BattleService.Source:find("SPEED_2X_MULT = 1.75", 1, true) and sss.Battle.BattleService.Source:find("SetSessionSpeed", 1, true) and sss.Battle.BattleService.Source:find("payload.SpeedMult", 1, true),
+    "BattleService must implement PvE-only 1.75x BattleSpeed")
+
+-- Client HUD/Shop/Settings/Battle wiring checks
+local hudSrc40 = sg.HudGui.HudClient.Source
+assert(hudSrc40:find("InviteButton", 1, true) and hudSrc40:find("FriendBonusPct", 1, true) and hudSrc40:find("GlobalAnnouncement", 1, true) and hudSrc40:find("StarterPackButton", 1, true),
+    "HudClient must include InviteButton, FriendBonusPct, GlobalAnnouncement, and StarterPackButton")
+local shopSrc40 = sg.ShopGui.ShopClient.Source
+assert(shopSrc40:find("StarterPackBanner", 1, true) and shopSrc40:find("BuyStarterPack", 1, true) and shopSrc40:find("StarterPackRemaining", 1, true),
+    "ShopClient must render StarterPackBanner with countdown and BuyStarterPack")
+local setSrc40 = sg.SettingsGui.SettingsClient.Source
+assert(setSrc40:find('"AutoAfkRejoin"', 1, true) and setSrc40:find('"BattleSpeed2x"', 1, true),
+    "SettingsClient must expose AutoAfkRejoin and BattleSpeed2x toggles")
+assert(bcSrc37:find("BattleSpeedBtn", 1, true) and bcSrc37:find('"BattleSpeed"', 1, true) and bcSrc37:find("ev.SpeedMult", 1, true),
+    "BattleClient must include BattleSpeedBtn (1x/2x) and pass ev.SpeedMult into VfxController.PlayMove")
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + PlaytestPolishBatch (Test 39) + PreLaunchPackage (Test 40) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

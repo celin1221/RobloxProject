@@ -160,14 +160,16 @@ local function rollMiningCycles(data, cycles: number)
 end
 
 -- Soma a producao desde o ultimo calculo.
--- offline = true (ate 8h fora): gold e minerios acumulam em Pending para coletar.
--- liveOnline = true (jogador online): gold cai direto na carteira a cada segundo!
-local function accrue(data, offline: boolean, liveOnline: boolean?)
+-- offline = true (ate 4h fora, 35% da taxa online): gold e minerios acumulam em Pending para coletar.
+-- liveOnline = true (jogador online, inclusive AFK no jogo): 100% + Bonus de Amigos, sem teto de horas!
+local function accrue(data, offline: boolean, liveOnline: boolean?, player: Player?)
 	local b = data.Base
 	local t = now()
-	local goldMult = Retention.GoldMultiplier(Clock.Now())
+	local friendMult = if (not offline and player) then RetentionService.FriendMultiplier(player) else 1
+	local goldMult = Retention.GoldMultiplier(Clock.Now()) * friendMult
+	local eff = if offline then (Base.OfflineEfficiency or 0.35) else 1
 	local goldRate, oreRate, goldPerSec = Base.Rates(data, rarityOf)
-	local liveRate = (goldPerSec or (goldRate / 3600)) * goldMult
+	local liveRate = (goldPerSec or (goldRate / 3600)) * Retention.GoldMultiplier(Clock.Now()) * (if player then RetentionService.FriendMultiplier(player) else 1)
 	-- sem marca ainda, ou marca no futuro (relogio adiantado em teste): recomeca a contar agora
 	if (b.LastTick or 0) <= 0 or b.LastTick > t then
 		b.LastTick = t
@@ -178,11 +180,11 @@ local function accrue(data, offline: boolean, liveOnline: boolean?)
 	end
 	local dt = math.max(0, t - b.LastTick)
 	if offline then
-		dt = math.min(dt, Base.OfflineCapHours * 3600)
+		dt = math.min(dt, (Base.OfflineCapHours or 4) * 3600)
 	end
-	-- fim de semana com 2x gold (secao 13): vale para a producao do periodo
-	local gold = goldRate * dt / 3600 * goldMult
-	local ore = oreRate * dt / 3600
+	-- fim de semana com 2x gold (secao 13) + bonus de amigos online; offline aplica eficiencia de 35% (teto 4h)
+	local gold = goldRate * dt / 3600 * goldMult * eff
+	local ore = oreRate * dt / 3600 * eff
 	local credited = 0
 	if liveOnline and not offline then
 		b.GoldCarry = (b.GoldCarry or 0) + gold
@@ -198,7 +200,7 @@ local function accrue(data, offline: boolean, liveOnline: boolean?)
 
 	local minerPower = Base.MinerPower(data, rarityOf)
 	if minerPower > 0 and dt > 0 then
-		b.MiningProgress = (b.MiningProgress or 0) + (dt / Base.MiningCycleSeconds) * minerPower
+		b.MiningProgress = (b.MiningProgress or 0) + (dt / Base.MiningCycleSeconds) * minerPower * eff
 		local cycles = math.floor(b.MiningProgress)
 		if cycles >= 1 then
 			b.MiningProgress -= cycles
@@ -213,7 +215,7 @@ BaseService.Accrue = accrue
 
 local function syncLiveRateAttr(player: Player, data)
 	local goldRate, _, goldPerSec = Base.Rates(data, rarityOf)
-	local liveRate = (goldPerSec or (goldRate / 3600)) * Retention.GoldMultiplier(Clock.Now())
+	local liveRate = (goldPerSec or (goldRate / 3600)) * Retention.GoldMultiplier(Clock.Now()) * RetentionService.FriendMultiplier(player)
 	player:SetAttribute("LiveGoldRate", math.floor(liveRate * 100 + 0.5) / 100)
 end
 
@@ -965,15 +967,17 @@ local function onLoaded(player: Player)
 		end
 	end)
 	sanitizeBase(data)
-	local gold, ore, dt = accrue(data, true) -- tempo fora, ate 8 horas
+	local gold, ore, dt = accrue(data, true) -- tempo fora: 35% offline, ate 4 horas
 	syncNPCs(player)
 	syncLiveRateAttr(player, data)
 	player:SetAttribute("LiveGold", data.Gold)
 	PlayerDataService.MarkChanged(player)
 	if dt >= 60 and (gold >= 1 or ore >= 1) then
+		local effPct = math.floor((Base.OfflineEfficiency or 0.35) * 100 + 0.5)
+		local capH = Base.OfflineCapHours or 4
 		task.delay(4, function()
 			if player.Parent then
-				notify(player, string.format("Enquanto voc\u{ea} esteve fora (%.1f h), sua base produziu %s gold e %s de min\u{e9}rio. Colete no menu Base.", dt / 3600, fmt(gold), fmt(ore)))
+				notify(player, string.format("Fora do jogo (%.1f h \u{b7} %d%% offline, m\u{e1}x. %dh): +%s gold e +%s min\u{e9}rio na Base. Online rende 100%%!", dt / 3600, effPct, capH, fmt(gold), fmt(ore)))
 			end
 		end)
 	end
@@ -1015,7 +1019,7 @@ function BaseService.Init()
 	Players.PlayerRemoving:Connect(function(player)
 		local data = PlayerDataService.Get(player)
 		if data then
-			accrue(data, false, true)
+			accrue(data, false, true, player)
 		end
 		releasePlot(player)
 		busy[player] = nil
@@ -1042,7 +1046,7 @@ function BaseService.Init()
 					if gone then
 						syncNPCs(player)
 					end
-					local credited, _, _, liveRate = accrue(data, false, true)
+					local credited, _, _, liveRate = accrue(data, false, true, player)
 					local roundedRate = math.floor((liveRate or 0) * 100 + 0.5) / 100
 					if player:GetAttribute("LiveGoldRate") ~= roundedRate then
 						player:SetAttribute("LiveGoldRate", roundedRate)

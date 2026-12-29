@@ -33,6 +33,8 @@ local RaidEngine = require(Core:WaitForChild("RaidEngine"))
 local DataSvc = ServerScriptService:WaitForChild("Data")
 local PlayerDataService = require(DataSvc:WaitForChild("PlayerDataService"))
 local AccountLevelService = require(DataSvc:WaitForChild("AccountLevelService"))
+local AnalyticsHelper = require(DataSvc:WaitForChild("AnalyticsHelper"))
+local RetentionService = require(DataSvc:WaitForChild("RetentionService"))
 local ProgressionService = require(DataSvc:WaitForChild("ProgressionService"))
 local PassiveRerollService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("PassiveRerollService"))
 local ShinyTransferService = require(ServerScriptService:WaitForChild("Economy"):WaitForChild("ShinyTransferService"))
@@ -686,7 +688,13 @@ local function runRaidLoop(raid)
 					markClaimedSlot(data, raid.SlotKey)
 					local isMvp = (engine.MvpSlot == slotIdx)
 					rewards = Raids.ComputeRewards(raid.Stars, isMvp)
+					local fMult = RetentionService.FriendMultiplier(p)
+					if fMult > 1 then
+						rewards.Gold = math.floor((rewards.Gold or 0) * fMult + 0.5)
+						rewards.CharXp = math.floor((rewards.CharXp or 0) * fMult + 0.5)
+					end
 					data.Gold += rewards.Gold
+					AnalyticsHelper.LogCustom(p, "RaidWin", raid.Stars)
 					AccountLevelService.AddXp(p, rewards.AccountXp, "Raid")
 					if slotState and slotState.Uid and data.Collection[slotState.Uid] then
 						ProgressionService.AddXp(p, slotState.Uid, rewards.CharXp)

@@ -15,7 +15,8 @@ Base.MaxActive = 6
 Base.StartMiningSlots = 2
 Base.MaxMiningSlots = 6
 Base.SlotUpgradeCost = { 5000, 15000, 40000, 100000 } -- 3a, 4a, 5a e 6a vaga
-Base.OfflineCapHours = 8
+Base.OfflineCapHours = 4 -- teto de 4 horas acumuladas fora do jogo
+Base.OfflineEfficiency = 0.35 -- fora do jogo rende 35% da taxa online (online/AFK in-game = 100% sem teto!)
 Base.OrePerGem = 100
 Base.DailyGemCap = 50
 Base.OreMax = 10000
@@ -35,7 +36,7 @@ Base.States = { Walk = "Passeando", Mine = "Minerando" }
 -- Niveis da Mineracao (Nv. 1..10): libera minerios de Defesa, Velocidade e Ataque e equilibra chances
 Base.MaxMiningLevel = 10
 Base.MiningCycleSeconds = 60 -- intervalo base (1 min) por minerador Comum (10 min/h = 1.0 ciclo/min)
-Base.MaxOfflineMiningCycles = 480 -- limite de 8h no ciclo base por personagem
+Base.MaxOfflineMiningCycles = 120 -- limite coerente com 4h offline a 35% de eficiencia
 
 Base.MiningUpgradeCost = {
 	[2] = 500,

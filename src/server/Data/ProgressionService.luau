@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local Data = ReplicatedStorage:WaitForChild("Data")
 local Characters = require(Data.Characters)
@@ -18,12 +19,33 @@ local Genetics = require(Data:WaitForChild("Genetics"))
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local AccountLevelService = require(script.Parent:WaitForChild("AccountLevelService"))
 local AlbumService = require(script.Parent.AlbumService)
+local AnalyticsHelper = require(script.Parent:WaitForChild("AnalyticsHelper"))
 local Summon = require(Data.Summon)
 local Benefits = require(Data.Benefits)
 local Retention = require(Data:WaitForChild("Retention"))
 local Clock = require(script.Parent:WaitForChild("Clock"))
 
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local function getGlobalAnnounce()
+	local world = ServerScriptService:FindFirstChild("World")
+	local mod = world and world:FindFirstChild("GlobalAnnounceService")
+	if mod and mod:IsA("ModuleScript") then
+		return require(mod)
+	end
+	return nil
+end
+
+local function friendMultiplierOf(player: Player): number
+	local retMod = script.Parent:FindFirstChild("RetentionService")
+	if retMod and retMod:IsA("ModuleScript") then
+		local ok, ret = pcall(require, retMod)
+		if ok and ret and typeof(ret.FriendMultiplier) == "function" then
+			return ret.FriendMultiplier(player)
+		end
+	end
+	return 1
+end
 
 local ProgressionService = {}
 ProgressionService.Listeners = {} -- function(player, battle, result) no fim de cada batalha (missoes)
@@ -60,6 +82,19 @@ function ProgressionService.AnnounceRareDrop(player: Player, characterId: string
 	local isShiny = variant == "Brilhante"
 	if not isRareTier and not isShiny then
 		return
+	end
+	if def.Rarity == "Secreto" then
+		AnalyticsHelper.LogCustom(player, "SecretPull", 1)
+	end
+	if isShiny then
+		AnalyticsHelper.LogCustom(player, "ShinyPull", 1)
+	end
+	-- Anuncio global entre servidores para Secreto ou Lendario Brilhante (evita duplicar banner local)
+	local globalSvc = getGlobalAnnounce()
+	if globalSvc and globalSvc.ShouldPublishRareDrop(characterId, variant) then
+		if globalSvc.PublishRareDrop(player, characterId, variant, sourceKey) then
+			return
+		end
 	end
 	local src = SOURCE_INFO[sourceKey or "Reward"] or SOURCE_INFO.Reward
 	local displayName = if player.DisplayName and #player.DisplayName > 0 then player.DisplayName else player.Name
@@ -230,6 +265,7 @@ function ProgressionService.ChooseStarter(player: Player, characterId): (boolean
 	-- Banners de anime comecam trancados (somente Recrutas/Generico aberto no inicio);
 	-- cada banner de anime e desbloqueado ao vencer o respectivo Ginasio na Torre!
 	data.UnlockedBanners = data.UnlockedBanners or {}
+	AnalyticsHelper.LogOnboardingStep(player, data, 2, "StarterChosen")
 	PlayerDataService.MarkChanged(player)
 	task.spawn(PlayerDataService.SaveNow, player) -- evento importante: salva ja
 	return true
@@ -381,6 +417,11 @@ function ProgressionService.OnBattleFinished(player: Player, battle, result: str
 	if eventMult > 1 then
 		xp = math.floor(xp * eventMult)
 		table.insert(lines, "Evento de fim de semana: " .. Retention.EventNames.Xp .. ".")
+	end
+	local friendMult = friendMultiplierOf(player)
+	if friendMult > 1 then
+		xp = math.floor(xp * friendMult + 0.5)
+		table.insert(lines, string.format("B\u{f4}nus de Amigos: +%d%% de XP!", math.floor((friendMult - 1) * 100 + 0.5)))
 	end
 	local benchXp = math.floor(xp * (Progression.BenchXpRatio or 0.40) + 0.5)
 	local benchLeveled = {}

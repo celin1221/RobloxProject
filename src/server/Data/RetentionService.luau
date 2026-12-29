@@ -27,6 +27,7 @@ local Awakening = require(Data:WaitForChild("Awakening"))
 local PlayerDataService = require(script.Parent.PlayerDataService)
 local AccountLevelService = require(script.Parent:WaitForChild("AccountLevelService"))
 local ProgressionService = require(script.Parent.ProgressionService)
+local AnalyticsHelper = require(script.Parent:WaitForChild("AnalyticsHelper"))
 local Clock = require(script.Parent.Clock)
 local Codes = require(ServerStorage:WaitForChild("Codes"))
 
@@ -42,6 +43,91 @@ local busy = {}
 local codeTries = {} -- [Player] = { Start, Count }
 local lastTopCheck = {}
 local storeCache = {}
+local friendCount: { [Player]: number } = {}
+local friendOverride: { [Player]: number } = {} -- so em testes no Studio
+
+local function friendCfg()
+	return Retention.FriendBonus or { PerFriend = 0.10, MaxBonus = 0.30 }
+end
+
+local function applyFriendAttrs(player: Player)
+	if not player or not player.Parent then
+		return
+	end
+	local cfg = friendCfg()
+	local cnt = math.max(0, math.floor(friendOverride[player] or friendCount[player] or 0))
+	local frac = math.min(cfg.MaxBonus or 0.30, cnt * (cfg.PerFriend or 0.10))
+	local pct = math.floor(frac * 100 + 0.5)
+	player:SetAttribute("FriendsInServer", cnt)
+	player:SetAttribute("FriendBonusPct", pct)
+end
+
+local function recomputeFriendCounts()
+	local list = Players:GetPlayers()
+	if #list <= 1 then
+		for _, p in ipairs(list) do
+			friendCount[p] = 0
+			applyFriendAttrs(p)
+		end
+		return
+	end
+	task.spawn(function()
+		local counts: { [Player]: number } = {}
+		for _, p in ipairs(list) do
+			counts[p] = 0
+		end
+		for i = 1, #list do
+			local a = list[i]
+			if a.Parent and a.UserId > 0 then
+				for j = i + 1, #list do
+					local b = list[j]
+					if b.Parent and b.UserId > 0 then
+						local ok, isFriend = pcall(a.IsFriendsWith, a, b.UserId)
+						if ok and isFriend == true then
+							counts[a] = (counts[a] or 0) + 1
+							counts[b] = (counts[b] or 0) + 1
+						end
+					end
+				end
+			end
+		end
+		for _, p in ipairs(list) do
+			if p.Parent then
+				friendCount[p] = counts[p] or 0
+				applyFriendAttrs(p)
+			end
+		end
+	end)
+end
+
+function RetentionService.FriendCount(player: Player?): number
+	if not player then
+		return 0
+	end
+	return math.max(0, math.floor(friendOverride[player] or friendCount[player] or 0))
+end
+
+function RetentionService.FriendBonusFraction(player: Player?): number
+	local cfg = friendCfg()
+	local cnt = RetentionService.FriendCount(player)
+	return math.min(cfg.MaxBonus or 0.30, cnt * (cfg.PerFriend or 0.10))
+end
+
+function RetentionService.FriendMultiplier(player: Player?): number
+	return 1 + RetentionService.FriendBonusFraction(player)
+end
+
+function RetentionService.SetFriendCountForTest(player: Player, count: number?)
+	if not RunService:IsStudio() then
+		return
+	end
+	if count == nil then
+		friendOverride[player] = nil
+	else
+		friendOverride[player] = math.max(0, math.floor(count))
+	end
+	applyFriendAttrs(player)
+end
 
 local function notify(player: Player, text: string)
 	Remotes.Notify:FireClient(player, text)
@@ -625,6 +711,7 @@ function RetentionService.ClaimStarterStep(player: Player, stepId)
 	data.StarterTrack.Claimed[stepId] = true
 	local lines = grant(player, data, step.Reward or {})
 	AccountLevelService.AddXp(player, AccountLevel.XpSources.StarterStep, "Trilha Inicial", false)
+	AnalyticsHelper.LogOnboardingStep(player, data, 2 + (step.Index or 1), "StarterTrack_" .. tostring(step.Id))
 	changed(player, true)
 	return true, step.Title .. ": " .. table.concat(lines, ", ") .. "!"
 end
@@ -640,7 +727,9 @@ local function prepare(player: Player)
 	local a = refresh(player, data, Clock.Now())
 	local b = ensureSeason(player, data)
 	applyCosmetics(player, data)
-	if a or b then
+	applyFriendAttrs(player)
+	local loggedOnboarding = AnalyticsHelper.LogOnboardingStep(player, data, 1, "ProfileLoaded")
+	if a or b or loggedOnboarding then
 		changed(player, b)
 	end
 	task.spawn(function()
@@ -684,6 +773,11 @@ function RetentionService.Init()
 	for _, p in ipairs(Players:GetPlayers()) do
 		task.spawn(prepare, p)
 	end
+	Players.PlayerAdded:Connect(function(p)
+		applyFriendAttrs(p)
+		recomputeFriendCounts()
+	end)
+	recomputeFriendCounts()
 
 	-- Batalhas: vitorias, torre e captura contam nas missoes
 	table.insert(ProgressionService.Listeners, function(player, battle, result)
@@ -738,6 +832,9 @@ function RetentionService.Init()
 		busy[player] = nil
 		codeTries[player] = nil
 		lastTopCheck[player] = nil
+		friendCount[player] = nil
+		friendOverride[player] = nil
+		task.defer(recomputeFriendCounts)
 	end)
 end
 

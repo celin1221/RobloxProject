@@ -40,6 +40,8 @@ Audio.DefaultSettings = {
 	SkipSummonAnim = true,
 	FastPassiveRoll = true,
 	AutoHealOn = true,
+	AutoAfkRejoin = true,
+	BattleSpeed2x = false,
 }
 
 return Audio

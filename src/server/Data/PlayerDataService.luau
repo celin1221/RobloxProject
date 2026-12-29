@@ -140,7 +140,12 @@ local function defaultProfile()
 			SkipSummonAnim = true,
 			FastPassiveRoll = true,
 			AutoHealOn = true,
+			AutoAfkRejoin = true,
+			BattleSpeed2x = false,
 		},
+		-- Oferta unica de Boas-Vindas (24h desde o primeiro acesso) e passos de funil ja reportados ao AnalyticsService
+		StarterPack = { FirstSeenAt = 0, Bought = false },
+		Analytics = { Steps = {} },
 		-- Refugio (secao 14): nivel da Forja, contadores, Bau ({ {Id, Qty} }), selvagens pendentes e ultimo surgimento
 		Refuge = { Forja = 1, WildDefeated = 0, Captures = 0, Bau = {}, Pending = {}, LastSpawn = 0, NextId = 1 },
 		-- Raid Global 4x1: janelas horarias UTC ja resgatadas e total de vitorias

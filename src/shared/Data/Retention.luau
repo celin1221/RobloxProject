@@ -140,6 +140,12 @@ function Retention.SeasonGems(best: number): number
 	return 0
 end
 
+-- Bonus de Amigos no mesmo servidor (+10% Gold e +10% XP por amigo, teto +30%)
+Retention.FriendBonus = {
+	PerFriend = 0.10,
+	MaxBonus = 0.30,
+}
+
 -- Fim de semana (sabado e domingo UTC): alterna 2x gold e 2x XP a cada semana, sem custo
 Retention.Weekend = { Rotation = { "Gold", "Xp" }, Multiplier = 2 }
 Retention.EventNames = { Gold = "2x gold", Xp = "2x XP" }
