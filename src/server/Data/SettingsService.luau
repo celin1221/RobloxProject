@@ -22,7 +22,9 @@ local KINDS = {
 	AutoHealOn = "boolean",
 	AutoAfkRejoin = "boolean",
 	BattleSpeed2x = "boolean",
+	Language = "string",
 }
+local VALID_LANGUAGES = { auto = true, pt = true, en = true }
 local lastSave = {} -- [Player] = os.clock()
 
 function SettingsService.Apply(player: Player, incoming): (boolean, string?)
@@ -50,6 +52,10 @@ function SettingsService.Apply(player: Player, incoming): (boolean, string?)
 					return false, "Valor inv\u{e1}lido."
 				end
 				v = math.clamp(math.floor(v + 0.5), 0, 100)
+			elseif key == "Language" then
+				if not VALID_LANGUAGES[v] then
+					return false, "Valor inv\u{e1}lido."
+				end
 			end
 			data.Settings[key] = v
 		end

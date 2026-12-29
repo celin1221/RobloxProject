@@ -29,6 +29,7 @@ local StarterTrack = require(Data:WaitForChild("StarterTrack"))
 local Gyms = require(Data:WaitForChild("Gyms"))
 local Benefits = require(Data:WaitForChild("Benefits"))
 local UI = require(ReplicatedStorage:WaitForChild("UI"))
+local I18n = require(ReplicatedStorage:WaitForChild("I18n"))
 local TeamCards = require(ReplicatedStorage:WaitForChild("TeamCards"))
 local T = UI.Theme
 
@@ -1064,18 +1065,20 @@ local function postSystemChat(text: string, meta)
 	end
 
 	local shown = false
+	local finalRich = I18n.Translate(richMsg)
+	local finalPlain = I18n.Translate(text)
 	pcall(function()
 		local channels = TextChatService:FindFirstChild("TextChannels")
 		local general = channels and channels:FindFirstChild("RBXGeneral")
 		if general then
-			general:DisplaySystemMessage(richMsg)
+			general:DisplaySystemMessage(finalRich)
 			shown = true
 		end
 	end)
 	if not shown then
 		pcall(function()
 			StarterGui:SetCore("ChatMakeSystemMessage", {
-				Text = text,
+				Text = finalPlain,
 				Color = if isSecret then Color3.fromRGB(255, 77, 109) elseif isShiny then Color3.fromRGB(115, 245, 255) else Color3.fromRGB(255, 216, 74),
 			})
 		end)

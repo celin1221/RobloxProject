@@ -195,6 +195,54 @@ local spdFace = generalRow(6, "sword", "Velocidade 2x em Batalha", "Acelera anim
 spdFace.Desc.Size = UDim2.fromScale(0.60, 0.40)
 toggleButton(spdFace, "BattleSpeed2x")
 
+-- Seletor de idioma (AUTO / PT-BR / EN) — troca ao vivo toda a interface e placas 3D do mapa
+local langFace = generalRow(7, "book", "Idioma / Language", "Escolha o idioma do jogo (AUTO segue o idioma da sua conta Roblox).", "blue")
+langFace.Desc.Size = UDim2.fromScale(0.42, 0.40)
+local langOpts = {
+	{ Id = "auto", Text = "AUTO" },
+	{ Id = "pt", Text = "PT-BR" },
+	{ Id = "en", Text = "EN" },
+}
+local langButtons = {}
+local langRow = UI.frame(langFace, {
+	Name = "LangButtons",
+	Size = UDim2.fromScale(0.39, 0.64),
+	Position = UDim2.fromScale(0.975, 0.5),
+	AnchorPoint = Vector2.new(1, 0.5),
+})
+do
+	local ll = Instance.new("UIListLayout")
+	ll.FillDirection = Enum.FillDirection.Horizontal
+	ll.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	ll.VerticalAlignment = Enum.VerticalAlignment.Center
+	ll.Padding = UDim.new(0.03, 0)
+	ll.SortOrder = Enum.SortOrder.LayoutOrder
+	ll.Parent = langRow
+	for idx, opt in ipairs(langOpts) do
+		local lb = UI.button(langRow, {
+			Name = "Lang_" .. opt.Id,
+			Text = opt.Text,
+			Color = "grey",
+			Corner = T.Corner.Pill,
+			Size = UDim2.fromScale(0.31, 1),
+			Role = "Small",
+			LayoutOrder = idx,
+			OnClick = function()
+				CS.set("Language", opt.Id)
+			end,
+		})
+		lb:SetAttribute("NoLocalize", true)
+		UI.clampHeight(lb, T.TouchMin, 46)
+		langButtons[opt.Id] = lb
+	end
+end
+table.insert(refreshers, function()
+	local cur = CS.Current.Language or "auto"
+	for id, lb in pairs(langButtons) do
+		UI.paint(lb, if cur == id then "green" else "grey")
+	end
+end)
+
 --------------------------------------------------------------------
 -- ABA 2: GAMEPASSES (Somente recursos ativos/QoL; passivas como 2x Gold/XP sempre ligadas)
 --------------------------------------------------------------------

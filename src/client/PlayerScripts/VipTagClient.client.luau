@@ -1,7 +1,9 @@
 -- Tags no chat e titulo acima da cabeca: [VIP], [Lenda PvP] / [Top 100 PvP] e [Top 100 Infinito].
 -- O servidor marca os atributos VIP, PvPTitle e SeasonTop no jogador (zero emojis/simbolos Unicode).
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextChatService = game:GetService("TextChatService")
+local I18n = require(ReplicatedStorage:WaitForChild("I18n"))
 
 local function updateOverhead(p: Player)
 	local pvpTitle = p:GetAttribute("PvPTitle")
@@ -76,10 +78,10 @@ TextChatService.OnIncomingMessage = function(message: TextChatMessage)
 	local pvpTitle = p:GetAttribute("PvPTitle")
 	if typeof(pvpTitle) == "string" and pvpTitle ~= "" then
 		local col = if pvpTitle == "Lenda PvP" then "#FFD84A" else "#5CE6FF"
-		prefix ..= string.format("<font color=\"%s\">[%s]</font> ", col, pvpTitle)
+		prefix ..= string.format("<font color=\"%s\">[%s]</font> ", col, I18n.Translate(pvpTitle))
 	end
 	if p:GetAttribute("SeasonTop") then
-		prefix ..= "<font color=\"#C8A0FF\">[Top 100 Infinito]</font> "
+		prefix ..= "<font color=\"#C8A0FF\">[" .. I18n.Translate("Top 100 Infinito") .. "]</font> "
 	end
 	if prefix == "" then
 		return nil

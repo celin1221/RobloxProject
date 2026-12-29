@@ -2313,7 +2313,95 @@ assert(setSrc40:find('"AutoAfkRejoin"', 1, true) and setSrc40:find('"BattleSpeed
 assert(bcSrc37:find("BattleSpeedBtn", 1, true) and bcSrc37:find('"BattleSpeed"', 1, true) and bcSrc37:find("ev.SpeedMult", 1, true),
     "BattleClient must include BattleSpeedBtn (1x/2x) and pass ev.SpeedMult into VfxController.PlayMove")
 
-return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + PlaytestPolishBatch (Test 39) + PreLaunchPackage (Test 40) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
+-- Test 41: LocalizationEN_PT (I18n Engine, 100% Data/Moves/Passives/Relics/Prompts EN coverage with 0 accent leaks, Live Language Switcher, Frame-0 LoadingScreen EN)
+assert(Audio40.DefaultSettings.Language == "auto", "Audio.DefaultSettings.Language must default to 'auto'")
+assert(sss.Data.PlayerDataService.Source:find('Language = "auto"', 1, true), "PlayerDataService must default Settings.Language = 'auto'")
+assert(sss.Data.SettingsService.Source:find('Language = "string"', 1, true) and sss.Data.SettingsService.Source:find("VALID_LANGUAGES", 1, true),
+    "SettingsService must validate Language enum (auto/pt/en)")
+assert(rs:FindFirstChild("I18n") and dataClone:FindFirstChild("LocaleEN_Data") and dataClone:FindFirstChild("LocaleEN_UI"),
+    "Missing I18n / LocaleEN_Data / LocaleEN_UI")
+local locCli41 = sps40 and sps40:FindFirstChild("LocalizationClient")
+assert(locCli41 and locCli41:IsA("LocalScript") and locCli41.Source:find("NoLocalize", 1, true) and locCli41.Source:find("ProximityPrompt", 1, true),
+    "StarterPlayerScripts.LocalizationClient must exist and track PlayerGui + Workspace ProximityPrompts")
+assert(setSrc40:find("LangButtons", 1, true) and setSrc40:find('"Language"', 1, true) and setSrc40:find('"NoLocalize"', 1, true),
+    "SettingsClient must expose AUTO / PT-BR / EN language selector with NoLocalize")
+assert(lsScr39.Source:find("LocalizationService", 1, true) and lsScr39.Source:find("LOADING ADVENTURE", 1, true) and lsScr39.Source:find("SKIP", 1, true),
+    "LoadingScreen must detect RobloxLocaleId at Frame 0 for EN/PT-BR")
+assert(hudSrc40:find("I18n.Translate", 1, true), "HudClient must translate system chat messages via I18n.Translate")
+local vipCli41 = sps40 and sps40:FindFirstChild("VipTagClient")
+assert(vipCli41 and vipCli41.Source:find("I18n.Translate", 1, true), "VipTagClient must translate chat tags via I18n.Translate")
+
+local i18nClone41 = rs.I18n:Clone()
+i18nClone41.Source = i18nClone41.Source:gsub('ReplicatedStorage:WaitForChild%("Data"%)', 'script.Parent:WaitForChild("Data")')
+i18nClone41.Parent = sandbox
+local I18n41 = require(i18nClone41)
+-- Mode switching: PT returns original untouched; EN translates cleanly
+I18n41.SetMode("pt")
+assert(I18n41.Lang() == "pt" and I18n41.Translate("EQUIPE") == "EQUIPE" and I18n41.Translate("Barba Alva") == "Barba Alva",
+    "I18n PT mode must return original Portuguese unchanged")
+I18n41.SetMode("en")
+assert(I18n41.Lang() == "en" and I18n41.Translate("EQUIPE") == "TEAM" and I18n41.Translate("Barba Alva") == "Palebeard",
+    "I18n EN mode must translate core labels & Palebeard")
+assert(I18n41.Translate("Setero usou Colapso Púrpura contra Barba Alva!") == "Setero used Hollow Purple on Palebeard!",
+    "I18n pattern translation failed for battle move log")
+assert(I18n41.Translate("+20% AMIGOS") == "+20% FRIENDS", "I18n pattern translation failed for Friend Bonus")
+assert(I18n41.Translate("AFK ATIVO · Base/Treino 100% · Reconexão em 14 min") == "AFK ACTIVE · Base/Training 100% · Rejoin in 14 min",
+    "I18n pattern translation failed for AFK pill")
+local richOut41 = I18n41.Translate('<font color="#FF4D6D"><b>[GLOBAL · SECRETO]</b></font> <font color="#FFE79A">invocou</font>')
+assert(richOut41:find('<font color="#FF4D6D"><b>', 1, true) and richOut41:find("SECRET", 1, true) and richOut41:find("summoned", 1, true),
+    "I18n must preserve RichText tags while translating content: " .. tostring(richOut41))
+
+-- Exhaustive 0-accent-leak audit across all 102 Moves, 21 Passives, Items, Relics, Benefits, Gyms, StarterTrack, Characters & Workspace 3D prompts/signs
+local PT_ACCENTS_41 = { "á","à","â","ã","é","ê","í","ó","ô","õ","ú","ç","Á","À","Â","Ã","É","Ê","Í","Ó","Ô","Õ","Ú","Ç" }
+local function assertNoPtAccent41(tag: string, pt: string?)
+    if typeof(pt) ~= "string" or #pt == 0 then return end
+    local en = I18n41.ToEnglish(pt)
+    for _, ch in ipairs(PT_ACCENTS_41) do
+        assert(not string.find(en, ch, 1, true), string.format("EN accent leak in %s: '%s' -> '%s'", tag, pt, en))
+    end
+end
+for id, mv in pairs(Moves.List) do
+    assertNoPtAccent41("Move:" .. id, mv.Name)
+    assertNoPtAccent41("MoveDesc:" .. id, Moves.Describe(mv))
+end
+for id, p in pairs(Passives.List) do
+    assertNoPtAccent41("Passive:" .. id, p.Name)
+    assertNoPtAccent41("PassiveDesc:" .. id, p.Desc)
+    assertNoPtAccent41("PassiveShort:" .. id, p.Short)
+end
+local Items41 = require(dataClone:WaitForChild("Items"))
+for id, it in pairs(Items41.List) do
+    assertNoPtAccent41("Item:" .. id, it.Name)
+    assertNoPtAccent41("ItemDesc:" .. id, it.Description)
+end
+local TR41 = require(dataClone:WaitForChild("TowerRelics"))
+for id, r in pairs(TR41.List) do
+    assertNoPtAccent41("Relic:" .. id, r.Name)
+    assertNoPtAccent41("RelicDesc:" .. id, r.Desc)
+end
+for id, g in pairs(Gyms.List) do
+    assertNoPtAccent41("Gym:" .. id, g.Name)
+    assertNoPtAccent41("GymBadge:" .. id, g.BadgeName)
+    for i, st in ipairs(g.Stages) do
+        assertNoPtAccent41("GymStage:" .. id .. i, st.Title)
+    end
+end
+local ST41 = require(dataClone:WaitForChild("StarterTrack"))
+for _, s in ipairs(ST41.Steps) do
+    assertNoPtAccent41("ST:" .. s.Id, s.Title)
+    assertNoPtAccent41("STDesc:" .. s.Id, s.Desc)
+    assertNoPtAccent41("STReward:" .. s.Id, s.RewardText)
+end
+for _, d in ipairs(workspace:GetDescendants()) do
+    if d:IsA("ProximityPrompt") then
+        assertNoPtAccent41("PromptAct", d.ActionText)
+        assertNoPtAccent41("PromptObj", d.ObjectText)
+    elseif (d:IsA("TextLabel") or d:IsA("TextButton")) and #d.Text > 1 and d.Text ~= "—" then
+        assertNoPtAccent41("WorldGui", d.Text)
+    end
+end
+
+return string.format("PASS: 1x1 GDD [12..14] (%d turns), 2x2 Doubles (%d turns), %d Passives + Awakening + HollowPurple + Secreto/Sukuna + Domain/Fuga + Jujutsu/DragonBall + GlobalRaid4x1 + PvPQueues/PokemonBSTs (%d chars) + DMCA-Safe Names + RecruitsBanner8x + FavSellBulk + 3BoardPlaza + SummonChamber5Tiers + AwakeningVisuals3x + PassiveRerollMachine + BetaReady + BetaFeedbackBatch1 + RaidReadyEquipBest + RaidBehindCam&SpecialDirector + StatusesVfxToxicRaidFixes + Buffs25AndHealPP5 + SarutobiDragons3D + UpdateBatch2 + PolishBatch3 + TorreRogueLike + TorreEtapa2 + VfxOverhaulAAA (%d/%d VFX) + PlaytestPolishBatch (Test 39) + PreLaunchPackage (Test 40) + LocalizationEN_PT (Test 41) + UI Guardrails", b.Turn, simTurns, #Passives.Order, activeCharCount, moveVfxOk38, totalMoves)
 end)
 sandbox:Destroy()
 assert(ok, res)

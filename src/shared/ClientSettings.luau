@@ -80,10 +80,19 @@ function CS.applyCharacterAuras()
 	end
 end
 
+function CS.applyLanguage()
+	local lang = CS.Current.Language or "auto"
+	local pg = Players.LocalPlayer and Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if pg then
+		pg:SetAttribute("Language", lang)
+	end
+end
+
 local function applyAll()
 	CS.applySound()
 	CS.applyMapFx()
 	CS.applyCharacterAuras()
+	CS.applyLanguage()
 	changed:Fire(CS.Current)
 end
 

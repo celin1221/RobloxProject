@@ -42,6 +42,7 @@ Audio.DefaultSettings = {
 	AutoHealOn = true,
 	AutoAfkRejoin = true,
 	BattleSpeed2x = false,
+	Language = "auto",
 }
 
 return Audio

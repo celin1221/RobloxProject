@@ -142,6 +142,7 @@ local function defaultProfile()
 			AutoHealOn = true,
 			AutoAfkRejoin = true,
 			BattleSpeed2x = false,
+			Language = "auto",
 		},
 		-- Oferta unica de Boas-Vindas (24h desde o primeiro acesso) e passos de funil ja reportados ao AnalyticsService
 		StarterPack = { FirstSeenAt = 0, Bought = false },

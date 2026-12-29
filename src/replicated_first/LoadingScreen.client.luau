@@ -13,11 +13,24 @@
 
 local ContentProvider = game:GetService("ContentProvider")
 local Lighting = game:GetService("Lighting")
+local LocalizationService = game:GetService("LocalizationService")
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+
+local IS_EN = (function(): boolean
+	local ok, loc = pcall(function()
+		return LocalizationService.RobloxLocaleId
+	end)
+	local id = if ok and typeof(loc) == "string" then string.lower(loc) else ""
+	return string.sub(id, 1, 2) ~= "pt"
+end)()
+
+local function L(pt: string, en: string): string
+	return if IS_EN then en else pt
+end
 
 pcall(function()
 	ReplicatedFirst:RemoveDefaultLoadingScreen()
@@ -53,7 +66,14 @@ local COL_OUTLINE = Color3.fromRGB(11, 14, 34)
 local COL_SOFT = Color3.fromRGB(182, 198, 238)
 local FONT_MAIN = Font.fromEnum(Enum.Font.FredokaOne)
 
-local TIPS = {
+local TIPS = if IS_EN then {
+	"Tip: Place heroes in your Base to earn Gold & Ores even while offline!",
+	"Tip: Beat Gyms in the Tower to earn Badges and unlock new Banners!",
+	"Tip: Enter the cave in your Base to battle and capture wild heroes in the Refuge!",
+	"Tip: Use code BETATEST in Rewards > Codes for a welcome starter kit!",
+	"Tip: Visit the Passive Machine via the East Gate to roll passives for your heroes!",
+	"Tip: 4v1 Global Raids open every hour at the Central Plaza Rift!",
+} else {
 	"Dica: Coloque her\u{f3}is na sua Base para gerar Gold e Min\u{e9}rios mesmo offline!",
 	"Dica: Ven\u{e7}a Gin\u{e1}sios na Torre para conquistar Ins\u{ed}gnias e liberar novos Banners!",
 	"Dica: Entre na caverna da sua Base para enfrentar e capturar selvagens no Ref\u{fa}gio!",
@@ -134,7 +154,7 @@ titleLbl.Position = UDim2.fromScale(0.5, 0.36)
 titleLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 titleLbl.BackgroundTransparency = 1
 titleLbl.FontFace = FONT_MAIN
-titleLbl.Text = "CARREGANDO AVENTURA"
+titleLbl.Text = L("CARREGANDO AVENTURA", "LOADING ADVENTURE")
 titleLbl.TextColor3 = COL_GOLD
 titleLbl.TextScaled = true
 titleLbl.Parent = card
@@ -150,7 +170,7 @@ betaBadge.Position = UDim2.fromScale(0.5, 0.475)
 betaBadge.AnchorPoint = Vector2.new(0.5, 0.5)
 betaBadge.BackgroundColor3 = Color3.fromRGB(108, 56, 214)
 betaBadge.FontFace = FONT_MAIN
-betaBadge.Text = "VERS\u{c3}O BETA"
+betaBadge.Text = L("VERS\u{c3}O BETA", "BETA VERSION")
 betaBadge.TextColor3 = Color3.new(1, 1, 1)
 betaBadge.TextScaled = true
 betaBadge.Parent = card
@@ -218,7 +238,7 @@ statusLbl.Position = UDim2.fromScale(0.5, 0.74)
 statusLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 statusLbl.BackgroundTransparency = 1
 statusLbl.FontFace = FONT_MAIN
-statusLbl.Text = "Conectando ao servidor..."
+statusLbl.Text = L("Conectando ao servidor...", "Connecting to server...")
 statusLbl.TextColor3 = Color3.new(1, 1, 1)
 statusLbl.TextScaled = true
 statusLbl.Parent = card
@@ -248,7 +268,7 @@ skipBtn.Position = UDim2.new(0.5, 0, 0.90, 0)
 skipBtn.AnchorPoint = Vector2.new(0.5, 0.5)
 skipBtn.BackgroundColor3 = Color3.fromRGB(39, 48, 102)
 skipBtn.FontFace = FONT_MAIN
-skipBtn.Text = "PULAR"
+skipBtn.Text = L("PULAR", "SKIP")
 skipBtn.TextColor3 = COL_GOLD
 skipBtn.TextScaled = true
 skipBtn.Visible = false
@@ -304,7 +324,7 @@ local function finishLoading()
 	targetFrac = 1
 	fill.Size = UDim2.fromScale(1, 1)
 	pctLbl.Text = "100%"
-	statusLbl.Text = "Pronto!"
+	statusLbl.Text = L("Pronto!", "Ready!")
 	skipBtn.Visible = false
 
 	if spinConn then
@@ -393,7 +413,7 @@ end
 
 task.spawn(function()
 	if not game:IsLoaded() then
-		setProgress(0.08, "Carregando mapa...")
+		setProgress(0.08, L("Carregando mapa...", "Loading map..."))
 		game.Loaded:Wait()
 	end
 	if skipped or closed then
@@ -401,7 +421,7 @@ task.spawn(function()
 	end
 
 	-- 0) Pre-carrega Lighting (Sky, Atmosphere, Bloom, ColorCorrection) e garante Bloom da Praca ativo desde o 1o frame
-	setProgress(0.14, "Carregando ilumina\u{e7}\u{e3}o e efeitos...")
+	setProgress(0.14, L("Carregando ilumina\u{e7}\u{e3}o e efeitos...", "Loading lighting & effects..."))
 	pcall(function()
 		local lightKids = Lighting:GetChildren()
 		if #lightKids > 0 then
@@ -425,7 +445,7 @@ task.spawn(function()
 		return
 	end
 
-	setProgress(0.18, "Preparando interface...")
+	setProgress(0.18, L("Preparando interface...", "Preparing interface..."))
 	local uiMod = ReplicatedStorage:WaitForChild("UI", 5)
 	local dataFolder = ReplicatedStorage:WaitForChild("Data", 5)
 	local audioMod = dataFolder and dataFolder:WaitForChild("Audio", 4)
@@ -467,13 +487,13 @@ task.spawn(function()
 		end
 	end
 
-	preloadBatches(uiAssetIds, 12, 0.20, 0.58, "Carregando \u{ed}cones e sons")
+	preloadBatches(uiAssetIds, 12, 0.20, 0.58, L("Carregando \u{ed}cones e sons", "Loading icons & sounds"))
 	if skipped or closed then
 		return
 	end
 
 	-- 2) Pre-carrega modelos 3D dos personagens (CharacterPreviews) e meshes VFX (VfxMeshes)
-	setProgress(0.60, "Preparando personagens e VFX 3D...")
+	setProgress(0.60, L("Preparando personagens e VFX 3D...", "Preparing 3D heroes & VFX..."))
 	local previews = ReplicatedStorage:WaitForChild("CharacterPreviews", 4)
 	local vfxMeshes = ReplicatedStorage:FindFirstChild("VfxMeshes")
 	local modelAssets: { any } = {}
@@ -488,14 +508,14 @@ task.spawn(function()
 		end
 	end
 	if #modelAssets > 0 then
-		preloadBatches(modelAssets, 6, 0.62, 0.88, "Carregando modelos 3D")
+		preloadBatches(modelAssets, 6, 0.62, 0.88, L("Carregando modelos 3D", "Loading 3D models"))
 	end
 	if skipped or closed then
 		return
 	end
 
 	-- 3) Aguarda o servidor concluir TeleportHome + streaming da Base/Praca (HomeSpawned) e aquece o grid de iluminacao/Bloom atras da tela
-	setProgress(0.90, "Preparando sua Base e a Pra\u{e7}a...")
+	setProgress(0.90, L("Preparando sua Base e a Pra\u{e7}a...", "Preparing your Base & Plaza..."))
 	local waitStart = os.clock()
 	while not skipped and not closed and (os.clock() - waitStart) < 4.2 do
 		local char = player.Character
@@ -506,7 +526,7 @@ task.spawn(function()
 		task.wait(0.08)
 	end
 	if not skipped and not closed then
-		setProgress(0.95, "Carregando ilumina\u{e7}\u{e3}o e brilho do cen\u{e1}rio...")
+		setProgress(0.95, L("Carregando ilumina\u{e7}\u{e3}o e brilho do cen\u{e1}rio...", "Loading plaza lighting & bloom..."))
 		pcall(function()
 			Lighting.Brightness = 1.32
 			Lighting.ExposureCompensation = 0.02
@@ -532,7 +552,7 @@ task.spawn(function()
 	end
 
 	if not closed then
-		setProgress(1.0, "Pronto!")
+		setProgress(1.0, L("Pronto!", "Ready!"))
 		task.wait(0.15)
 		finishLoading()
 	end
