@@ -15,13 +15,13 @@
 	  SorteEmDobro      "Sorte em Dobro"      549 Robux  (ID: 2114923676)
 
 	Developer Products (Produtos de desenvolvedor)
-	  Gems500           "500 Gemas"            49 Robux
-	  Gems1500          "1.500 Gemas"         129 Robux
-	  Gems5000          "5.000 Gemas"         399 Robux
-	  PassiveTokens5    "5 Tokens Passiva"     49 Robux
-	  PassiveTokens15   "15 Tokens Passiva"   129 Robux
-	  PassiveTokens40   "40 Tokens Passiva"   299 Robux
-	  StarterPack       "Pacote Boas-Vindas"   79 Robux  (oferta unica 24h)
+	  Gems500           "500 Gemas"            49 Robux  (ID: 3755734130)
+	  Gems1500          "1.500 Gemas"         129 Robux  (ID: 3755734771)
+	  Gems5000          "5.000 Gemas"         399 Robux  (ID: 3755735025)
+	  PassiveTokens5    "5 Tokens Passiva"     49 Robux  (ID: 3755735465)
+	  PassiveTokens15   "15 Tokens Passiva"   129 Robux  (ID: 3755736130)
+	  PassiveTokens40   "40 Tokens Passiva"   299 Robux  (ID: 3755736505)
+	  StarterPack       "Pacote Boas-Vindas"   79 Robux  (ID: 3755736877, oferta unica 24h)
 ]]
 
 return {
@@ -37,12 +37,12 @@ return {
 		DepositoAmpliado = 2114411866,
 	},
 	DevProducts = {
-		Gems500 = 0,
-		Gems1500 = 0,
-		Gems5000 = 0,
-		PassiveTokens5 = 0,
-		PassiveTokens15 = 0,
-		PassiveTokens40 = 0,
-		StarterPack = 0,
+		Gems500 = 3755734130,
+		Gems1500 = 3755734771,
+		Gems5000 = 3755735025,
+		PassiveTokens5 = 3755735465,
+		PassiveTokens15 = 3755736130,
+		PassiveTokens40 = 3755736505,
+		StarterPack = 3755736877,
 	},
 }

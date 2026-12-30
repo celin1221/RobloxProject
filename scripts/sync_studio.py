@@ -2245,7 +2245,14 @@ assert(Training40.OfflineCapSeconds == 4 * 3600 and math.abs((Training40.Offline
     "Training must enforce 4h offline cap + 35% offline efficiency")
 assert(Retention40.FriendBonus and math.abs(Retention40.FriendBonus.PerFriend - 0.10) < 1e-6 and math.abs(Retention40.FriendBonus.MaxBonus - 0.30) < 1e-6,
     "Retention.FriendBonus must define +10% per friend, max +30%")
-assert(ProductIds40.DevProducts.StarterPack ~= nil, "ProductIds.DevProducts.StarterPack must exist")
+assert(ProductIds40.DevProducts.StarterPack == 3755736877
+    and ProductIds40.DevProducts.Gems500 == 3755734130
+    and ProductIds40.DevProducts.Gems1500 == 3755734771
+    and ProductIds40.DevProducts.Gems5000 == 3755735025
+    and ProductIds40.DevProducts.PassiveTokens5 == 3755735465
+    and ProductIds40.DevProducts.PassiveTokens15 == 3755736130
+    and ProductIds40.DevProducts.PassiveTokens40 == 3755736505,
+    "All 7 DevProducts must be wired to live Creator Hub IDs")
 assert(Benefits40.StarterPack and Benefits40.StarterPack.Robux == 79 and Benefits40.StarterPack.DurationSeconds == 86400
     and Benefits40.StarterPack.Reward.Gold == 3000 and Benefits40.StarterPack.Reward.Tickets.Premium == 1
     and Benefits40.StarterPack.Reward.PassiveTokens == 5 and Benefits40.StarterPack.Reward.Items.DoceRaro == 3
